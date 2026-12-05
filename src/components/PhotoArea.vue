@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, watch } from 'vue'
+import { useSnapshotDomReapply } from '../editor/propertyRuntime'
 const props = defineProps<{
   frameId: string
   source: string
@@ -12,6 +13,7 @@ const props = defineProps<{
 const imageRef = ref<HTMLImageElement | null>(null)
 const naturalWidth = ref(0)
 const naturalHeight = ref(0)
+useSnapshotDomReapply()
 
 const imageStyle = computed(() => ({
   objectPosition: props.objectPosition ?? 'center center',

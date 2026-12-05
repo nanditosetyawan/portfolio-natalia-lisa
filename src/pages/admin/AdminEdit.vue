@@ -56,7 +56,12 @@ import {
   propertyTokenMetadata,
   reusableComponentRegistry
 } from '../../editor/designSystemRegistry'
-import { applyRegisteredObjectProperties, applyRegisteredSnapshotProperties, restoreRegisteredSnapshotProperties } from '../../editor/propertyRuntime'
+import {
+  applyRegisteredObjectProperties,
+  applyRegisteredSnapshotProperties,
+  provideSnapshotDomReapply,
+  restoreRegisteredSnapshotProperties
+} from '../../editor/propertyRuntime'
 import { resolveObjectDomTarget } from '../../editor/objectDomTarget'
 import {
   deleteEditorInstanceChanges,
@@ -127,6 +132,7 @@ import {
 } from '../../editor/responsiveLayout'
 import type {
   DraftMediaReference,
+  EditorCommand,
   EditorCommandType,
   EditorObjectType,
   EditorObjectUxMetadata,
@@ -136,9 +142,10 @@ import type {
   PropertyRegistryEntry,
   PropertyVisibilityContext
 } from '../../types/editor'
-import type { AnimationSettings, LayoutSettings, SnapshotMediaModel, SnapshotMediaReference } from '../../types/editorSnapshot'
+import type { AnimationSettings, EditorSnapshot, LayoutSettings, SnapshotMediaModel, SnapshotMediaReference } from '../../types/editorSnapshot'
 import type { MediaLibraryAsset } from '../../types/mediaLibrary'
 import { validateMediaUploadFile } from '../../lib/mediaUploadRules'
+import { sanitizeLegacyMediaOutlines } from '../../editor/editorSnapshot'
 import { resolveMediaSource } from '../../repositories/mediaRepository'
 import type {
   ButtonSizeId,
@@ -197,6 +204,45 @@ interface ContextMenuState {
   open: boolean
   x: number
   y: number
+}
+
+type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se'
+
+interface ResizeOverlayBox {
+  left: number
+  top: number
+  width: number
+  height: number
+  angleDeg: number
+  scale: number
+}
+
+interface CornerResizeState {
+  pointerId: number
+  objectId: string
+  element: HTMLElement
+  corner: ResizeCorner
+  sx: -1 | 1
+  sy: -1 | 1
+  startClientX: number
+  startClientY: number
+  startWidth: number
+  startHeight: number
+  aspectRatio: number
+  angleRad: number
+  oppViewportX: number
+  oppViewportY: number
+  startLayoutX: EditorValue
+  startLayoutY: EditorValue
+  originalWidth: string
+  originalHeight: string
+  originalTranslate: string
+  canReposition: boolean
+  moved: boolean
+  lastWidth: number
+  lastHeight: number
+  lastDriftX: number
+  lastDriftY: number
 }
 
 interface PreviewDragState {
@@ -281,9 +327,137 @@ let panScrollTop = 0
 let selectionBoxMoved = false
 let selectionBoxAdditive = false
 let previewDrag: PreviewDragState | null = null
+const resizeOverlayBox = ref<ResizeOverlayBox | null>(null)
+let cornerResize: CornerResizeState | null = null
 let unregisterSave: (() => void) | null = null
 let unregisterPublish: (() => void) | null = null
 let reducedMotionQuery: MediaQueryList | null = null
+
+const offlineBlobDataUrls = new Map<string, string>()
+const PERSISTED_WORKSPACE_KEY = 'portfolio:editor-unsaved-workspace:v1'
+let persistWorkspaceTimer: number | null = null
+
+interface PersistedUnsavedWorkspace {
+  version: 1
+  userId: string | null
+  draftRevisionId: string | null
+  draftRevisionNumber: number | null
+  draftLockVersion: number | null
+  baseRevisionNumber: number | null
+  publishedRevisionNumber: number | null
+  savedContentSignature: string
+  activeCanvasPresetId: ResponsiveCanvasPresetId
+  snapshot: EditorSnapshot
+  mediaReferences: DraftMediaReference[]
+  transientPreviews?: Record<string, string>
+  commandHistory?: EditorCommand[]
+  redoHistory?: EditorCommand[]
+}
+
+function clearPersistedUnsavedWorkspace(): void {
+  if (typeof window === 'undefined') return
+  if (persistWorkspaceTimer !== null) {
+    window.clearTimeout(persistWorkspaceTimer)
+    persistWorkspaceTimer = null
+  }
+  try { window.sessionStorage.removeItem(PERSISTED_WORKSPACE_KEY) } catch { /* storage is optional */ }
+}
+
+function readPersistedUnsavedWorkspace(): PersistedUnsavedWorkspace | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(PERSISTED_WORKSPACE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PersistedUnsavedWorkspace> | null
+    const userId = auth.session?.user?.id ?? null
+    if (!parsed || parsed.version !== 1 || parsed.userId !== userId) return null
+    if (typeof parsed.savedContentSignature !== 'string' || !parsed.snapshot || typeof parsed.snapshot !== 'object') return null
+    if (!parsed.snapshot.content || !parsed.snapshot.session) return null
+    return parsed as PersistedUnsavedWorkspace
+  } catch {
+    return null
+  }
+}
+
+function collectTransientPreviews(snapshot: EditorSnapshot): Record<string, string> {
+  const previews: Record<string, string> = {}
+  for (const reference of snapshot.media.references) {
+    const fallback = offlineBlobDataUrls.get(reference.assetId)
+    if (fallback && reference.uri.startsWith('blob:')) previews[reference.assetId] = fallback
+  }
+  return previews
+}
+
+function flushPersistedUnsavedWorkspace(): void {
+  if (typeof window === 'undefined' || !editorReady.value || editor.isSavingDraft) return
+  if (persistWorkspaceTimer !== null) {
+    window.clearTimeout(persistWorkspaceTimer)
+    persistWorkspaceTimer = null
+  }
+  if (!editor.hasUnsavedChanges && !editorHasChanges.value) {
+    clearPersistedUnsavedWorkspace()
+    return
+  }
+  editor.setViewport({
+    selectedEntityId: editor.selectedObjectId,
+    selectedSection: editor.selectedSection,
+    activeAccordion: editor.activeAccordion,
+    previewScrollTop: canvasScroll.value?.scrollTop ?? editor.draftSnapshot.session.previewScrollTop,
+    previewScrollLeft: canvasScroll.value?.scrollLeft ?? editor.draftSnapshot.session.previewScrollLeft,
+    zoom: previewScale.value,
+    userZoom: userZoom.value
+  }, false)
+  const snapshot = cloneEditorData(editor.draftSnapshot)
+  const payload: PersistedUnsavedWorkspace = {
+    version: 1,
+    userId: auth.session?.user?.id ?? null,
+    draftRevisionId: editor.draftRevisionId,
+    draftRevisionNumber: editor.draftRevisionNumber,
+    draftLockVersion: editor.draftLockVersion,
+    baseRevisionNumber: editor.baseRevisionNumber,
+    publishedRevisionNumber: editor.publishedRevisionNumber,
+    savedContentSignature: editor.savedContentSignature,
+    activeCanvasPresetId: activeCanvasPresetId.value,
+    snapshot,
+    mediaReferences: cloneEditorData(editor.draftMediaReferences),
+    transientPreviews: collectTransientPreviews(snapshot),
+    commandHistory: cloneEditorData(editor.commandHistory),
+    redoHistory: cloneEditorData(editor.redoHistory)
+  }
+  try {
+    window.sessionStorage.setItem(PERSISTED_WORKSPACE_KEY, JSON.stringify(payload))
+  } catch {
+    try {
+      window.sessionStorage.setItem(PERSISTED_WORKSPACE_KEY, JSON.stringify({ ...payload, commandHistory: [], redoHistory: [] }))
+    } catch {
+      try {
+        // Drop only offline data-URL blobs on extreme uploads so core edits never lose persistence.
+        window.sessionStorage.setItem(PERSISTED_WORKSPACE_KEY, JSON.stringify({ ...payload, transientPreviews: {}, commandHistory: [], redoHistory: [] }))
+      } catch {
+        // Storage quota exceeded on very large snapshots; keep in-memory state active.
+      }
+    }
+  }
+}
+
+function schedulePersistedUnsavedWorkspace(): void {
+  if (typeof window === 'undefined' || !editorReady.value) return
+  if (persistWorkspaceTimer !== null) window.clearTimeout(persistWorkspaceTimer)
+  persistWorkspaceTimer = window.setTimeout(() => {
+    persistWorkspaceTimer = null
+    flushPersistedUnsavedWorkspace()
+  }, 60)
+}
+
+function workspaceMatchesRequestedDraft(
+  requestedDraftId: string | undefined,
+  candidateDraftId: string | null,
+  activeDraftId: string | null
+): boolean {
+  if (requestedDraftId === 'new') return candidateDraftId === null
+  if (requestedDraftId) return candidateDraftId === requestedDraftId
+  return candidateDraftId === null || candidateDraftId === activeDraftId
+}
 
 function cloneEditorData<T>(value: T): T {
   const raw = value && typeof value === 'object' ? toRaw(value as object) : value
@@ -1057,6 +1231,10 @@ watch(() => editor.previewMutation.version, async () => {
     reconcileEditorInstances()
   }
   schedulePreviewObjects(mutation.objectIds)
+  if (editorReady.value) {
+    if (editor.hasUnsavedChanges || editorHasChanges.value) schedulePersistedUnsavedWorkspace()
+    else clearPersistedUnsavedWorkspace()
+  }
 })
 
 watch([previewScale, userZoom], ([zoom, nextUserZoom]) => {
@@ -1151,7 +1329,7 @@ function reconcileEditorInstances(projectObjectIds: string[] = []): void {
   for (const objectId of new Set([...result.created, ...projectObjectIds])) applyEditorPreviewObject(root, objectId)
 }
 
-function applyEditorPreviewSnapshot(root: HTMLElement): void {
+function applyEditorPreviewSnapshot(root: HTMLElement, options: { autoplayEntrance?: boolean } = {}): void {
   renderDynamicInstances(root, editor.draftSnapshot, { resolveMediaUrl: editorMediaUrl })
   restoreResponsiveSnapshotProperties(root)
   applyRegisteredSnapshotProperties(root, editor.draftSnapshot)
@@ -1160,8 +1338,28 @@ function applyEditorPreviewSnapshot(root: HTMLElement): void {
       applyResponsiveObjectProperties(root, editor.draftSnapshot, descriptorFor(object), activeBreakpoint.value)
     }
   }
-  applyAnimationRuntime(root, editor.draftSnapshot, { breakpoint: activeBreakpoint.value, autoplayEntrance: true, respectReducedMotion: true })
+  applyAnimationRuntime(root, editor.draftSnapshot, {
+    breakpoint: activeBreakpoint.value,
+    autoplayEntrance: options.autoplayEntrance ?? true,
+    respectReducedMotion: true
+  })
 }
+
+let reapplyingPreviewDom = false
+
+function reapplyPreviewSnapshotDom(): void {
+  if (reapplyingPreviewDom || previewDrag?.moved || cornerResize?.moved || !editorReady.value || !previewStage.value) return
+  reapplyingPreviewDom = true
+  try {
+    applyEditorPreviewSnapshot(previewStage.value, { autoplayEntrance: false })
+    setDesignThemeVariables()
+    decoratePreviewEntitiesDom(previewStage.value)
+  } finally {
+    reapplyingPreviewDom = false
+  }
+}
+
+provideSnapshotDomReapply(reapplyPreviewSnapshotDom)
 
 async function initializeEditor(): Promise<void> {
   initializationError.value = ''
@@ -1181,42 +1379,111 @@ async function initializeEditor(): Promise<void> {
   try {
     await certificates.loadInitial()
     const requestedDraftId = typeof route.query.draft === 'string' ? route.query.draft : undefined
-    const savedDraft = requestedDraftId === 'new' ? null : await editorDraftRepository.loadDraft(requestedDraftId)
-    if (requestedDraftId && requestedDraftId !== 'new' && !savedDraft) throw new Error('The requested Draft could not be found. Retry or return to the Draft Library.')
-    const published = await guestPublishedRepository.loadPublishedSnapshot()
-    if (!published) site.resetToSeed()
-    const publishedSnapshot = published
-      ? await guestPublishedRepository.resolvePublishedMedia(published.snapshot)
-      : loadDefaultRuntimeTemplate().snapshot
+    const inMemoryDirty = editor.savedContentSignature !== '' && (editor.hasUnsavedChanges || editorHasChanges.value)
+    const persistedBackup = readPersistedUnsavedWorkspace()
 
-    if (savedDraft) {
-      editor.initialize(savedDraft.revision.snapshot, {
-        draftRevisionId: savedDraft.revision.id,
-        draftRevisionNumber: savedDraft.revision.revision_number,
-        draftLockVersion: savedDraft.revision.lock_version,
-        baseRevisionNumber: published?.revision.source_draft_revision_id === savedDraft.revision.id
-          ? published.revision.revision_number
-          : savedDraft.revision.base_revision_number,
-        publishedRevisionNumber: published?.revision.revision_number ?? null
-      })
-      editor.draftMediaReferences = savedDraft.mediaReferences
-      draftScope.value = savedDraft.revision.id
+    let savedDraft: Awaited<ReturnType<typeof editorDraftRepository.loadDraft>> = null
+    let restoredUnsaved = false
+    let restoredFromStorage = false
+
+    const inMemoryLookupId = requestedDraftId === 'new' ? undefined : (requestedDraftId ?? editor.draftRevisionId ?? undefined)
+    const canCheckInMemoryDraft = inMemoryDirty
+      && (requestedDraftId === undefined || requestedDraftId === 'new' || requestedDraftId === editor.draftRevisionId)
+    const activeInMemoryDraft = canCheckInMemoryDraft && editor.draftRevisionId && requestedDraftId !== 'new'
+      ? await editorDraftRepository.loadDraft(inMemoryLookupId)
+      : null
+
+    if (canCheckInMemoryDraft && workspaceMatchesRequestedDraft(requestedDraftId, editor.draftRevisionId, activeInMemoryDraft?.revision.id ?? null)) {
+      savedDraft = activeInMemoryDraft
+      restoredUnsaved = true
+      draftScope.value = editor.draftRevisionId ?? draftScope.value
     } else {
-      editor.initialize(publishedSnapshot, {
-        publishedRevisionNumber: published?.revision.revision_number ?? null,
-        baseRevisionNumber: published?.revision.revision_number ?? null
-      })
-      editor.draftSnapshot.certificateCards = certificates.editableCards.map(({ origin: _origin, ...card }) => card)
-      editor.draftMediaReferences = []
+      const storageLookupId = requestedDraftId === 'new'
+        ? undefined
+        : (requestedDraftId ?? persistedBackup?.draftRevisionId ?? undefined)
+      savedDraft = requestedDraftId === 'new' ? null : await editorDraftRepository.loadDraft(storageLookupId)
+      if (!savedDraft && requestedDraftId === undefined && persistedBackup?.draftRevisionId) {
+        savedDraft = await editorDraftRepository.loadDraft()
+      }
+      if (requestedDraftId && requestedDraftId !== 'new' && !savedDraft) {
+        if (persistedBackup && persistedBackup.draftRevisionId === requestedDraftId) clearPersistedUnsavedWorkspace()
+        throw new Error('The requested Draft could not be found. Retry or return to the Draft Library.')
+      }
+      const published = await guestPublishedRepository.loadPublishedSnapshot()
+      if (!published) site.resetToSeed()
+      const publishedSnapshot = published
+        ? await guestPublishedRepository.resolvePublishedMedia(published.snapshot)
+        : loadDefaultRuntimeTemplate().snapshot
+
+      const canRestoreFromStorage = persistedBackup !== null
+        && workspaceMatchesRequestedDraft(requestedDraftId, persistedBackup.draftRevisionId, savedDraft?.revision.id ?? null)
+
+      if (canRestoreFromStorage && persistedBackup) {
+        mediaPreviewUrls.clear()
+        for (const [assetId, dataUrl] of Object.entries(persistedBackup.transientPreviews ?? {})) {
+          mediaPreviewUrls.set(assetId, dataUrl)
+          offlineBlobDataUrls.set(assetId, dataUrl)
+        }
+        editor.restoreWorkspace({
+          snapshot: persistedBackup.snapshot,
+          revision: {
+            draftRevisionId: persistedBackup.draftRevisionId,
+            draftRevisionNumber: persistedBackup.draftRevisionNumber,
+            draftLockVersion: persistedBackup.draftLockVersion,
+            baseRevisionNumber: persistedBackup.baseRevisionNumber,
+            publishedRevisionNumber: published?.revision.revision_number ?? persistedBackup.publishedRevisionNumber
+          },
+          savedContentSignature: persistedBackup.savedContentSignature,
+          commandHistory: persistedBackup.commandHistory ?? [],
+          redoHistory: persistedBackup.redoHistory ?? [],
+          draftMediaReferences: persistedBackup.mediaReferences
+        })
+        if (responsiveCanvasPresets.some((preset) => preset.id === persistedBackup.activeCanvasPresetId)) {
+          activeCanvasPresetId.value = persistedBackup.activeCanvasPresetId
+        }
+        draftScope.value = persistedBackup.draftRevisionId ?? draftScope.value
+        restoredUnsaved = true
+        restoredFromStorage = true
+      } else {
+        if (persistedBackup) clearPersistedUnsavedWorkspace()
+        if (savedDraft) {
+          editor.initialize(savedDraft.revision.snapshot, {
+            draftRevisionId: savedDraft.revision.id,
+            draftRevisionNumber: savedDraft.revision.revision_number,
+            draftLockVersion: savedDraft.revision.lock_version,
+            baseRevisionNumber: published?.revision.source_draft_revision_id === savedDraft.revision.id
+              ? published.revision.revision_number
+              : savedDraft.revision.base_revision_number,
+            publishedRevisionNumber: published?.revision.revision_number ?? null
+          })
+          editor.draftMediaReferences = savedDraft.mediaReferences
+          draftScope.value = savedDraft.revision.id
+        } else {
+          editor.initialize(publishedSnapshot, {
+            publishedRevisionNumber: published?.revision.revision_number ?? null,
+            baseRevisionNumber: published?.revision.revision_number ?? null
+          })
+          editor.draftSnapshot.certificateCards = certificates.editableCards.map(({ origin: _origin, ...card }) => card)
+          editor.draftMediaReferences = []
+        }
+      }
     }
 
     hydrateEditorPreviewSnapshot()
     await nextTick()
     editor.registerObjects(editorEntities.value)
+    const repairedLegacyOutline = sanitizeDraftMediaOutlines()
 
     managedMediaAreaIds.clear()
     for (const assignment of editor.draftSnapshot.media.assignments) {
       if (photoRegistry.find(assignment.entityId)) managedMediaAreaIds.add(assignment.entityId)
+    }
+    if (restoredUnsaved || repairedLegacyOutline) {
+      await restoreDraftMedia(editor.draftMediaReferences)
+      editor.refreshDirtyState()
+    } else if (savedDraft) {
+      await restoreDraftMedia(savedDraft.mediaReferences)
+      editor.syncSavedBaseline()
     }
     restoreSelectionFromSession()
     const requestedObjectId = typeof route.query.object === 'string' ? route.query.object : ''
@@ -1226,14 +1493,12 @@ async function initializeEditor(): Promise<void> {
       canvasScroll.value.scrollTop = editor.draftSnapshot.session.previewScrollTop
       canvasScroll.value.scrollLeft = editor.draftSnapshot.session.previewScrollLeft
     }
-    if (savedDraft) {
-      await restoreDraftMedia(savedDraft.mediaReferences)
-      editor.syncSavedBaseline()
-    }
 
-    editorHasChanges.value = false
-    editorSaveStatus.value = ''
-    saveStatus.value = ''
+    editorHasChanges.value = restoredUnsaved ? editor.hasUnsavedChanges : false
+    editorSaveStatus.value = editorHasChanges.value ? 'Unsaved Changes' : ''
+    saveStatus.value = restoredFromStorage && editor.hasUnsavedChanges
+      ? 'Restored unsaved edits from this browser tab session.'
+      : ''
     editorReady.value = true
     unregisterSave = registerEditorSave(saveDraft)
     unregisterPublish = registerEditorPublish(publishCurrentDraft)
@@ -1259,6 +1524,15 @@ function handleDesignSystemPageHide(): void {
   if (designSystem.hasPendingCloudSave) void designSystem.flushCloudSync()
 }
 
+function handleEditorPageHide(): void {
+  handleDesignSystemPageHide()
+  flushPersistedUnsavedWorkspace()
+}
+
+function handleEditorVisibilityChange(): void {
+  if (document.visibilityState === 'hidden') flushPersistedUnsavedWorkspace()
+}
+
 watch(
   [() => auth.isAdmin, () => auth.session?.user?.id],
   ([isAdmin]) => {
@@ -1269,7 +1543,9 @@ watch(
 
 onMounted(() => {
   window.addEventListener('keydown', handleEditorKeydown)
-  window.addEventListener('pagehide', handleDesignSystemPageHide)
+  window.addEventListener('pagehide', handleEditorPageHide)
+  window.addEventListener('beforeunload', flushPersistedUnsavedWorkspace)
+  document.addEventListener('visibilitychange', handleEditorVisibilityChange)
   document.addEventListener('pointerdown', closeContextMenuOnOutside)
   reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   reducedMotionActive.value = prefersReducedMotion()
@@ -1291,14 +1567,18 @@ watch(() => route.query.object, (nextObject, prevObject) => {
 })
 
 onBeforeUnmount(() => {
+  flushPersistedUnsavedWorkspace()
   window.removeEventListener('keydown', handleEditorKeydown)
-  window.removeEventListener('pagehide', handleDesignSystemPageHide)
+  window.removeEventListener('pagehide', handleEditorPageHide)
+  window.removeEventListener('beforeunload', flushPersistedUnsavedWorkspace)
+  document.removeEventListener('visibilitychange', handleEditorVisibilityChange)
   void designSystem.flushCloudSync()
   document.removeEventListener('pointerdown', closeContextMenuOnOutside)
   reducedMotionQuery?.removeEventListener('change', handleReducedMotionChange)
   reducedMotionQuery = null
   endCanvasPan()
   endPreviewObjectDrag()
+  endCornerResize()
   endSelectionBox()
   clearMediaDropTarget()
   if (previewFrameRequest) cancelAnimationFrame(previewFrameRequest)
@@ -1361,6 +1641,7 @@ function availableGroups(entity: EditorRuntimeObject): string[] {
 
 function defaultAccordion(entity: EditorRuntimeObject): string {
   const groups = availableGroups(entity).filter((category) => category !== 'content' && category !== 'advanced')
+  if (entity.type === 'Button' && groups.includes('button')) return 'button'
   if (entity.type === 'Text' && groups.includes('font')) return 'font'
   if (entity.type === 'Image' && groups.includes('media')) return 'media'
   return groups[0] ?? (availableGroups(entity).includes('advanced') ? 'advanced' : '')
@@ -1421,7 +1702,7 @@ function fallbackRuntimeValue(metadata: PropertyRegistryEntry): EditorValue {
   return property?.read()
 }
 
-function readPanelValue(property: PanelProperty): string | number | boolean | null {
+function readPanelValue(property: PanelProperty, useDefaultFallback = true): string | number | boolean | null {
   if (property.responsiveProperty && selectedEntity.value) {
     return primitiveValue(readResponsiveLayoutPropertyState(
       property.responsiveProperty,
@@ -1472,7 +1753,7 @@ function readPanelValue(property: PanelProperty): string | number | boolean | nu
     editor.draftSnapshot,
     selectedEntity.value.id,
     activeBreakpoint.value,
-    fallbackRuntimeValue(metadata) ?? metadata.defaultValue
+    fallbackRuntimeValue(metadata) ?? (useDefaultFallback ? metadata.defaultValue : '')
   )
   return primitiveValue(metadata.serializer.deserialize(state.value))
 }
@@ -1797,8 +2078,11 @@ function resolvedInspectorStyle(property: InspectorPanelProperty): string | unde
   return element ? window.getComputedStyle(element).getPropertyValue(property.presentation.resolvedStyle) : undefined
 }
 
+const resolvedFallbackAdapters = new Set(['font-weight', 'font-family', 'color'])
+
 function readInspectorValue(property: InspectorPanelProperty): string | number | boolean | null {
-  const canonicalValue = readPanelValue(property)
+  const useDefaultFallback = !resolvedFallbackAdapters.has(property.presentation.adapter) || property.advancedRaw
+  const canonicalValue = readPanelValue(property, useDefaultFallback)
   if (property.advancedRaw) return canonicalValue
   return formatInspectorValue(property.presentation, canonicalValue, resolvedInspectorStyle(property))
 }
@@ -2273,6 +2557,7 @@ async function removeSelectedMedia(commandType: EditorCommandType): Promise<void
     productFeedback.success('Image removed', 'Only the page instance was removed; the reusable asset remains available.')
     return
   }
+  const isFrameSlot = !site.current.mediaUsages.some((usage) => usage.id === target.id)
   const currentMedia = cloneEditorData(editor.draftSnapshot.media)
   const remainingAssignments = currentMedia.assignments.filter((candidate) => candidate.entityId !== target.id)
   const assetStillAssigned = remainingAssignments.some((candidate) => candidate.assetId === assignment.assetId)
@@ -2285,18 +2570,31 @@ async function removeSelectedMedia(commandType: EditorCommandType): Promise<void
       : currentMedia.references.filter((reference) => reference.assetId !== assignment.assetId),
     assignments: remainingAssignments
   }
-  editor.apply({
-    type: commandType,
-    entityId: entity.id,
-    propertyPath: 'media',
-    previousValue: currentMedia as unknown as EditorValue,
-    nextValue: nextMedia as unknown as EditorValue,
-    timestamp: Date.now(),
-    metadata: { assetId: assignment.assetId, photoAreaId: target.id, interaction: 'remove-reference' }
-  })
+  const changes: Array<{ propertyPath: string; nextValue: EditorValue }> = [
+    { propertyPath: 'media', nextValue: nextMedia as unknown as EditorValue },
+    ...(!isFrameSlot
+      ? [
+          ...removeResponsiveObjectChanges(editor.draftSnapshot, entity.id),
+          { propertyPath: `layout.${entity.id}`, nextValue: undefined },
+          { propertyPath: `media.styles.${entity.id}`, nextValue: undefined },
+          { propertyPath: `backgrounds.${entity.id}`, nextValue: undefined }
+        ]
+      : [])
+  ]
+  editor.setProperties(entity.id, changes, {
+    assetId: assignment.assetId,
+    photoAreaId: target.id,
+    interaction: 'remove-reference'
+  }, commandType)
+  if (!assetStillAssigned && !assetStillUsedAsBackground) mediaPreviewUrls.delete(assignment.assetId)
   managedMediaAreaIds.add(target.id)
   await photoRegistry.updateSource(target.id, '')
   markEditorChanged()
+  await nextTick()
+  applyEditorPreviewStyles()
+  if (!isFrameSlot && entity.id !== editor.draftSnapshot.content.profile.mediaUsageId) {
+    clearSelection()
+  }
   saveStatus.value = 'Media reference removed from this object. The Asset Library item was not deleted.'
   productFeedback.success('Media removed', `The reference was removed from ${entity.label}. The library asset remains available.`)
 }
@@ -2392,6 +2690,15 @@ async function uploadMediaAssetToLibrary(file: File): Promise<MediaLibraryAsset 
   try {
     validateMediaUploadFile(file, 'image')
     const asset = await mediaLibrary.upload(file)
+    if (asset.sourceUrl.startsWith('blob:') && file.size <= 1_500_000 && typeof FileReader !== 'undefined') {
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') return
+        offlineBlobDataUrls.set(asset.id, reader.result)
+        if (editorReady.value && (editor.hasUnsavedChanges || editorHasChanges.value)) schedulePersistedUnsavedWorkspace()
+      }
+      reader.readAsDataURL(file)
+    }
     mediaInputVersion.value += 1
     return asset
   } catch (error) {
@@ -2414,10 +2721,23 @@ async function uploadNewMediaAsset(file: File): Promise<void> {
   await insertMediaAssetInstance(asset, context)
 }
 
+function sanitizeDraftMediaOutlines(): boolean {
+  const unsupported = new Set<string>()
+  for (const entity of editor.objects) {
+    if (entity.capabilities.includes('media-outline')) continue
+    unsupported.add(entity.id)
+    for (const bp of ['laptop', 'tablet', 'mobile'] as const) {
+      unsupported.add(responsiveSnapshotEntityId(bp, entity.id))
+    }
+  }
+  return sanitizeLegacyMediaOutlines(editor.draftSnapshot, unsupported)
+}
+
 async function saveDraft(): Promise<void> {
   editor.isSavingDraft = true
   editorSaveStatus.value = 'Saving...'
   try {
+    sanitizeDraftMediaOutlines()
     editor.setViewport({
       selectedEntityId: editor.selectedObjectId,
       selectedSection: editor.selectedSection,
@@ -2447,6 +2767,7 @@ async function saveDraft(): Promise<void> {
     if (route.query.draft === 'new') {
       void router.replace({ query: { draft: result.revision.id } })
     }
+    clearPersistedUnsavedWorkspace()
     editorHasChanges.value = false
     editorSaveStatus.value = 'Saved'
     saveStatus.value = 'Saved'
@@ -2544,6 +2865,7 @@ async function discardDraft(): Promise<void> {
     restoreSelectionFromSession()
     userZoom.value = editor.draftSnapshot.session.userZoom ?? null
     editor.syncSavedBaseline()
+    clearPersistedUnsavedWorkspace()
     editorHasChanges.value = false
     editorSaveStatus.value = 'Saved'
     saveStatus.value = 'Draft discarded. Published-derived workspace restored.'
@@ -2559,6 +2881,7 @@ async function restoreDraftMedia(references: DraftMediaReference[]): Promise<voi
   for (const reference of references) {
     try {
       const previewUrl = await editorDraftRepository.getDraftMediaUrl(reference)
+      if (previewUrl.startsWith('blob:') && mediaPreviewUrls.get(reference.assetId)?.startsWith('data:')) continue
       mediaPreviewUrls.set(reference.assetId, previewUrl)
     } catch {
       saveStatus.value = 'One or more Draft media previews could not be restored.'
@@ -2594,6 +2917,7 @@ async function syncSnapshotMediaToPreview(): Promise<void> {
       }
     }
     if (previewUrl) await photoRegistry.updateSource(assignment.entityId, previewUrl)
+    if (assignment.objectPosition) await photoRegistry.updateObjectPosition(assignment.entityId, assignment.objectPosition)
   }
 }
 
@@ -2601,6 +2925,7 @@ function updatePreviewMetrics(): void {
   const viewportWidth = canvasScroll.value?.clientWidth ?? 900
   const nextScale = Math.min(1, Math.max(0.18, (viewportWidth - 48) / activeCanvasWidth.value))
   if (fitScale.value !== nextScale) fitScale.value = nextScale
+  updateResizeOverlay()
 }
 
 function schedulePreviewMetrics(): void {
@@ -2681,7 +3006,235 @@ function beginCanvasPan(event: PointerEvent): void {
   window.addEventListener('pointerup', endCanvasPan, { once: true })
 }
 
+const canResizeSelectedMedia = computed(() => {
+  if (!editorReady.value || editor.selectedObjectIds.length !== 1 || !selectedEntity.value || selectedObjectLocked.value || selectedObjectHidden.value) return false
+  const entity = selectedEntity.value
+  const isMediaOrFrame = entity.type === 'Image' || entity.kind === 'frame'
+  return isMediaOrFrame && entity.capabilities.includes('media-dimensions')
+})
+
+function parseCssRotateDeg(raw: string): number {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed === 'none') return 0
+  const degMatch = trimmed.match(/(-?\d+(?:\.\d+)?)deg\s*$/i)
+  if (degMatch) return Number(degMatch[1])
+  const radMatch = trimmed.match(/(-?\d+(?:\.\d+)?)rad\s*$/i)
+  if (radMatch) return (Number(radMatch[1]) * 180) / Math.PI
+  const turnMatch = trimmed.match(/(-?\d+(?:\.\d+)?)turn\s*$/i)
+  return turnMatch ? Number(turnMatch[1]) * 360 : 0
+}
+
+function elementVisualAngleDeg(element: HTMLElement): number {
+  const cs = getComputedStyle(element)
+  const matrix = new DOMMatrix()
+  const rotateDeg = parseCssRotateDeg(cs.rotate)
+  if (rotateDeg) matrix.rotateSelf(rotateDeg)
+  if (cs.transform && cs.transform !== 'none') matrix.multiplySelf(new DOMMatrix(cs.transform))
+  const angle = (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI
+  return Number.isFinite(angle) ? angle : 0
+}
+
+function updateResizeOverlay(): void {
+  const stage = previewStage.value
+  if (!canResizeSelectedMedia.value || !stage) {
+    resizeOverlayBox.value = null
+    return
+  }
+  const element = preferredPreviewElement(editor.selectedObjectId)
+  if (!element || !element.isConnected || !element.getClientRects().length) {
+    resizeOverlayBox.value = null
+    return
+  }
+  const scale = previewScale.value || 1
+  const stageRect = stage.getBoundingClientRect()
+  const rect = element.getBoundingClientRect()
+  const width = element.offsetWidth || (rect.width / scale)
+  const height = element.offsetHeight || (rect.height / scale)
+  if (width <= 0 || height <= 0) {
+    resizeOverlayBox.value = null
+    return
+  }
+  const centerX = ((rect.left + rect.right) / 2 - stageRect.left) / scale
+  const centerY = ((rect.top + rect.bottom) / 2 - stageRect.top) / scale
+  const next: ResizeOverlayBox = {
+    left: centerX - width / 2,
+    top: centerY - height / 2,
+    width,
+    height,
+    angleDeg: elementVisualAngleDeg(element),
+    scale
+  }
+  const prev = resizeOverlayBox.value
+  if (
+    prev
+    && prev.left === next.left
+    && prev.top === next.top
+    && prev.width === next.width
+    && prev.height === next.height
+    && prev.angleDeg === next.angleDeg
+    && prev.scale === next.scale
+  ) return
+  resizeOverlayBox.value = next
+}
+
+function beginCornerResize(event: PointerEvent, corner: ResizeCorner): void {
+  if (event.button !== 0 || !canResizeSelectedMedia.value || !selectedEntity.value) return
+  const element = preferredPreviewElement(selectedEntity.value.id)
+  if (!element || !element.isConnected) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (inlineTextEdit.value) void commitInlineTextEdit()
+
+  const cs = getComputedStyle(element)
+  const scale = previewScale.value || 1
+  const rect = element.getBoundingClientRect()
+  const startWidth = element.offsetWidth || Number.parseFloat(cs.width) || (rect.width / scale)
+  const startHeight = element.offsetHeight || Number.parseFloat(cs.height) || (rect.height / scale)
+  if (startWidth <= 0 || startHeight <= 0) return
+
+  const sx: -1 | 1 = corner.includes('e') ? 1 : -1
+  const sy: -1 | 1 = corner.includes('s') ? 1 : -1
+  const angleRad = (elementVisualAngleDeg(element) * Math.PI) / 180
+  const cosA = Math.cos(angleRad)
+  const sinA = Math.sin(angleRad)
+  const cx = (rect.left + rect.right) / 2
+  const cy = (rect.top + rect.bottom) / 2
+  const oppLx = -sx * (startWidth / 2)
+  const oppLy = -sy * (startHeight / 2)
+  const oppViewportX = cx + (oppLx * cosA - oppLy * sinA) * scale
+  const oppViewportY = cy + (oppLx * sinA + oppLy * cosA) * scale
+  const layout = effectiveResponsiveLayout(editor.draftSnapshot, selectedEntity.value.id, activeBreakpoint.value)
+
+  cornerResize = {
+    pointerId: event.pointerId,
+    objectId: selectedEntity.value.id,
+    element,
+    corner,
+    sx,
+    sy,
+    startClientX: event.clientX,
+    startClientY: event.clientY,
+    startWidth,
+    startHeight,
+    aspectRatio: startWidth / Math.max(1, startHeight),
+    angleRad,
+    oppViewportX,
+    oppViewportY,
+    startLayoutX: layout.x,
+    startLayoutY: layout.y,
+    originalWidth: element.style.width,
+    originalHeight: element.style.height,
+    originalTranslate: element.style.translate,
+    canReposition: selectedEntity.value.capabilities.includes('position'),
+    moved: false,
+    lastWidth: Math.round(startWidth),
+    lastHeight: Math.round(startHeight),
+    lastDriftX: 0,
+    lastDriftY: 0
+  }
+  window.addEventListener('pointermove', moveCornerResize)
+  window.addEventListener('pointerup', endCornerResize, { once: true })
+  window.addEventListener('pointercancel', cancelCornerResize, { once: true })
+}
+
+function moveCornerResize(event: PointerEvent): void {
+  const resize = cornerResize
+  if (!resize || resize.pointerId !== event.pointerId) return
+  const rawDx = event.clientX - resize.startClientX
+  const rawDy = event.clientY - resize.startClientY
+  if (!resize.moved && Math.hypot(rawDx, rawDy) < 2) return
+  event.preventDefault()
+  resize.moved = true
+
+  const scale = previewScale.value || 1
+  const stageDx = rawDx / scale
+  const stageDy = rawDy / scale
+  const cosNeg = Math.cos(-resize.angleRad)
+  const sinNeg = Math.sin(-resize.angleRad)
+  const localDx = stageDx * cosNeg - stageDy * sinNeg
+  const localDy = stageDx * sinNeg + stageDy * cosNeg
+
+  const fw = (resize.startWidth + resize.sx * localDx) / resize.startWidth
+  const fh = (resize.startHeight + resize.sy * localDy) / resize.startHeight
+  const factor = Math.abs(fw - 1) >= Math.abs(fh - 1) ? fw : fh
+  const minW = Math.max(24, Math.round(24 * resize.aspectRatio))
+  const nextW = Math.max(minW, Math.min(4000, Math.round(resize.startWidth * factor)))
+  const nextH = Math.max(24, Math.round(nextW / resize.aspectRatio))
+
+  resize.element.style.width = `${nextW}px`
+  resize.element.style.height = `${nextH}px`
+  resize.lastWidth = nextW
+  resize.lastHeight = nextH
+
+  if (resize.canReposition) {
+    resize.element.style.translate = resize.originalTranslate
+    const rect = resize.element.getBoundingClientRect()
+    const bw = resize.element.offsetWidth || nextW
+    const bh = resize.element.offsetHeight || nextH
+    const cosA = Math.cos(resize.angleRad)
+    const sinA = Math.sin(resize.angleRad)
+    const cx = (rect.left + rect.right) / 2
+    const cy = (rect.top + rect.bottom) / 2
+    const oppLx = -resize.sx * (bw / 2)
+    const oppLy = -resize.sy * (bh / 2)
+    const curOppX = cx + (oppLx * cosA - oppLy * sinA) * scale
+    const curOppY = cy + (oppLx * sinA + oppLy * cosA) * scale
+    const driftX = (resize.oppViewportX - curOppX) / scale
+    const driftY = (resize.oppViewportY - curOppY) / scale
+    resize.lastDriftX = Number.isFinite(driftX) ? driftX : 0
+    resize.lastDriftY = Number.isFinite(driftY) ? driftY : 0
+    resize.element.style.translate = offsetCssTranslate(resize.originalTranslate, resize.lastDriftX, resize.lastDriftY)
+  }
+  updateResizeOverlay()
+}
+
+function cancelCornerResize(): void {
+  if (cornerResize) cornerResize.moved = false
+  endCornerResize()
+}
+
+function endCornerResize(): void {
+  window.removeEventListener('pointermove', moveCornerResize)
+  window.removeEventListener('pointerup', endCornerResize)
+  window.removeEventListener('pointercancel', cancelCornerResize)
+  const resize = cornerResize
+  if (!resize) return
+  cornerResize = null
+  selectionBoxMoved = true
+  window.setTimeout(() => { selectionBoxMoved = false }, 0)
+  resize.element.style.width = resize.originalWidth
+  resize.element.style.height = resize.originalHeight
+  resize.element.style.translate = resize.originalTranslate
+  if (!resize.moved) {
+    updateResizeOverlay()
+    return
+  }
+  const round2 = (v: number) => Math.round(v * 100) / 100
+  const changes: Array<{ propertyPath: string; nextValue: EditorValue }> = [
+    { propertyPath: responsiveLayoutFieldPath(resize.objectId, 'width', activeBreakpoint.value), nextValue: `${resize.lastWidth}px` },
+    { propertyPath: responsiveLayoutFieldPath(resize.objectId, 'height', activeBreakpoint.value), nextValue: `${resize.lastHeight}px` }
+  ]
+  if (resize.canReposition && Math.abs(resize.lastDriftX) >= 0.5) {
+    changes.push({ propertyPath: responsiveLayoutFieldPath(resize.objectId, 'x', activeBreakpoint.value), nextValue: offsetValue(resize.startLayoutX, round2(resize.lastDriftX)) })
+  }
+  if (resize.canReposition && Math.abs(resize.lastDriftY) >= 0.5) {
+    changes.push({ propertyPath: responsiveLayoutFieldPath(resize.objectId, 'y', activeBreakpoint.value), nextValue: offsetValue(resize.startLayoutY, round2(resize.lastDriftY)) })
+  }
+  if (editor.setProperties(resize.objectId, changes, {
+    objectIds: [resize.objectId],
+    breakpoint: activeBreakpoint.value,
+    interaction: 'corner-resize'
+  }, 'SET_PROPERTY')) {
+    markEditorChanged()
+    if (previewStage.value) applyEditorPreviewObject(previewStage.value, resize.objectId)
+    saveStatus.value = `Resized to ${resize.lastWidth} × ${resize.lastHeight}px.`
+  }
+  reapplyPreviewSnapshotDom()
+  updateSelectedOutline()
+}
+
 function beginPreviewPointer(event: PointerEvent): void {
+  if ((event.target as HTMLElement).closest('[contenteditable="true"]')) return
   const target = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
   const objectId = target?.dataset.editorObjectId
   if (!target || !objectId) {
@@ -2709,6 +3262,19 @@ function beginPreviewPointer(event: PointerEvent): void {
   window.addEventListener('pointercancel', cancelPreviewObjectDrag, { once: true })
 }
 
+function offsetCssTranslate(base: string, dx: number, dy: number): string {
+  const parts = base.trim().split(/\s+/).filter(Boolean)
+  const bx = !parts.length || parts[0] === 'none' ? '0px' : parts[0]!
+  const by = !parts.length || parts[0] === 'none' ? '0px' : (parts[1] ?? '0px')
+  const shift = (token: string, delta: number) => {
+    const match = token.match(/^(-?\d+(?:\.\d+)?)px$/i)
+    if (match) return `${Number((Number(match[1]) + delta).toFixed(3))}px`
+    if (token === '0') return `${Number(delta.toFixed(3))}px`
+    return `calc(${token} + ${Number(delta.toFixed(3))}px)`
+  }
+  return `${shift(bx, dx)} ${shift(by, dy)}`
+}
+
 function movePreviewObjectDrag(event: PointerEvent): void {
   const drag = previewDrag
   if (!drag || drag.pointerId !== event.pointerId) return
@@ -2722,8 +3288,9 @@ function movePreviewObjectDrag(event: PointerEvent): void {
   const y = clientY / (previewScale.value || 1)
   for (const item of drag.elements) {
     item.element.classList.add('editor-preview-dragging')
-    item.element.style.translate = `${x}px ${y}px`
+    item.element.style.translate = offsetCssTranslate(item.originalTranslate, x, y)
   }
+  updateResizeOverlay()
 }
 
 function cancelPreviewObjectDrag(): void {
@@ -2749,6 +3316,7 @@ function endPreviewObjectDrag(event?: PointerEvent): void {
   const offsets = new Map(drag.elements.map((item) => [item.objectId, { x, y }]))
   if (applySelectionOffsets(offsets, 'NUDGE') && previewStage.value) {
     for (const item of drag.elements) applyEditorPreviewObject(previewStage.value, item.objectId)
+    reapplyPreviewSnapshotDom()
     updateSelectedOutline()
     saveStatus.value = `Moved ${drag.elements.length} object${drag.elements.length === 1 ? '' : 's'}.`
   }
@@ -2800,7 +3368,17 @@ function selectPreviewEntity(event: MouseEvent): void {
   }
   event.preventDefault()
   if ((event.target as HTMLElement).closest('a')) event.stopPropagation()
-  selectEntity(entityId, target, event.shiftKey ? 'range' : event.ctrlKey || event.metaKey ? 'additive' : 'replace')
+  const mode = event.shiftKey ? 'range' : event.ctrlKey || event.metaKey ? 'additive' : 'replace'
+  if (inlineTextEdit.value && (mode !== 'replace' || inlineTextEdit.value.entity.id !== entityId)) {
+    void commitInlineTextEdit()
+  }
+  selectEntity(entityId, target, mode)
+  if (mode === 'replace') {
+    const entity = editorEntities.value.find((candidate) => candidate.id === entityId)
+    if (entity?.type === 'Text' && !editor.objectState(entityId).locked) {
+      void beginInlineTextEdit(event, { placeCaretAtPoint: true })
+    }
+  }
 }
 
 function handleCanvasScrollClick(event: MouseEvent): void {
@@ -2812,9 +3390,7 @@ function handleCanvasScrollClick(event: MouseEvent): void {
   if (!target) clearSelection()
 }
 
-function decoratePreviewEntities(): void {
-  const root = previewStage.value
-  if (!root) return
+function decoratePreviewEntitiesDom(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>('[data-editor-object-id], [data-editor-entity-id]').forEach((element) => {
     delete element.dataset.editorEntityId
     delete element.dataset.editorObjectId
@@ -2836,6 +3412,12 @@ function decoratePreviewEntities(): void {
     element.classList.toggle('editor-preview-locked', state.locked)
     element.classList.toggle('editor-preview-hidden', state.hidden)
   }
+}
+
+function decoratePreviewEntities(): void {
+  const root = previewStage.value
+  if (!root) return
+  decoratePreviewEntitiesDom(root)
   updateSelectedOutline()
 }
 
@@ -2854,13 +3436,13 @@ function updateSelectedOutline(): void {
     : preferredPreviewElement(editor.selectedObjectId)
   selected?.classList.add('editor-preview-selected', 'editor-preview-selected--primary')
   selectedPreviewElement = selected ?? null
+  updateResizeOverlay()
 }
 
 function applyEditorPreviewStyles(): void {
   if (previewStage.value) applyEditorPreviewSnapshot(previewStage.value)
   setDesignThemeVariables()
   decoratePreviewEntities()
-  updateSelectedOutline()
 }
 
 function focusPreviewObject(objectId: string): void {
@@ -3268,7 +3850,47 @@ function editableTextTarget(target: HTMLElement, boundary: HTMLElement): HTMLEle
   return boundary.querySelector<HTMLElement>('h1,h2,h3,h4,h5,h6,p,a,button,span')
 }
 
-async function beginInlineTextEdit(event: MouseEvent): Promise<void> {
+function placeInlineCaret(element: HTMLElement, event: MouseEvent, selectAll: boolean): void {
+  const selection = window.getSelection()
+  if (!selection) return
+  if (!selectAll) {
+    const caretDoc = document as Document & {
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+      caretRangeFromPoint?: (x: number, y: number) => Range | null
+    }
+    let pointRange: Range | null = null
+    if (event.clientX || event.clientY) {
+      if (typeof caretDoc.caretPositionFromPoint === 'function') {
+        const pos = caretDoc.caretPositionFromPoint(event.clientX, event.clientY)
+        if (pos && element.contains(pos.offsetNode)) {
+          pointRange = document.createRange()
+          pointRange.setStart(pos.offsetNode, pos.offset)
+          pointRange.collapse(true)
+        }
+      } else if (typeof caretDoc.caretRangeFromPoint === 'function') {
+        const candidate = caretDoc.caretRangeFromPoint(event.clientX, event.clientY)
+        if (candidate && element.contains(candidate.startContainer)) {
+          candidate.collapse(true)
+          pointRange = candidate
+        }
+      }
+    }
+    if (!pointRange) {
+      pointRange = document.createRange()
+      pointRange.selectNodeContents(element)
+      pointRange.collapse(false)
+    }
+    selection.removeAllRanges()
+    selection.addRange(pointRange)
+    return
+  }
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+async function beginInlineTextEdit(event: MouseEvent, options: { placeCaretAtPoint?: boolean } = {}): Promise<void> {
   const boundary = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
   const entityId = boundary?.dataset.editorObjectId
   const entity = entityId ? editorEntities.value.find((candidate) => candidate.id === entityId) : undefined
@@ -3280,6 +3902,14 @@ async function beginInlineTextEdit(event: MouseEvent): Promise<void> {
   if (!boundary || !entity || entity.type === 'Image' || !contentProperties.length || editor.objectState(entity.id).locked) return
   const element = editableTextTarget(event.target as HTMLElement, boundary)
   if (!element) return
+  if (inlineTextEdit.value?.element === element && element.isContentEditable) {
+    if (!options.placeCaretAtPoint) {
+      event.preventDefault()
+      event.stopPropagation()
+      placeInlineCaret(element, event, true)
+    }
+    return
+  }
   const visibleText = element.innerText.trim().replace(/\s+/g, ' ')
   const property = contentProperties.find((candidate) => String(candidate.read()).trim().replace(/\s+/g, ' ') === visibleText)
     ?? (contentProperties.length === 1 ? contentProperties[0] : undefined)
@@ -3287,7 +3917,7 @@ async function beginInlineTextEdit(event: MouseEvent): Promise<void> {
   event.preventDefault()
   event.stopPropagation()
   if (inlineTextEdit.value) await commitInlineTextEdit()
-  selectEntity(entity.id, boundary)
+  if (editor.selectedObjectId !== entity.id) selectEntity(entity.id, boundary)
   const originalValue = String(property.read())
   inlineTextEdit.value = { entity, property, element, originalValue }
   element.classList.add('editor-inline-text-edit')
@@ -3295,11 +3925,7 @@ async function beginInlineTextEdit(event: MouseEvent): Promise<void> {
   element.setAttribute('role', 'textbox')
   element.setAttribute('aria-label', `Edit ${entity.label}`)
   element.focus({ preventScroll: true })
-  const range = document.createRange()
-  range.selectNodeContents(element)
-  const selection = window.getSelection()
-  selection?.removeAllRanges()
-  selection?.addRange(range)
+  placeInlineCaret(element, event, !options.placeCaretAtPoint)
   element.addEventListener('blur', handleInlineBlur, { once: true })
 }
 
@@ -3309,6 +3935,7 @@ function finishInlineElement(edit: InlineTextEdit): void {
   edit.element.removeAttribute('role')
   edit.element.removeAttribute('aria-label')
   edit.element.classList.remove('editor-inline-text-edit')
+  window.getSelection()?.removeAllRanges()
 }
 
 async function commitInlineTextEdit(): Promise<void> {
@@ -3356,6 +3983,11 @@ function handleEditorKeydown(event: KeyboardEvent): void {
       cancelInlineTextEdit()
     }
     contextMenu.value.open = false
+    return
+  }
+  if (inlineTextEdit.value && event.key === 'Enter' && !event.shiftKey && inlineTextEdit.value.property.metadata.control !== 'textarea') {
+    event.preventDefault()
+    void commitInlineTextEdit()
     return
   }
   if (isTextEntryTarget(event.target)) return
@@ -3507,6 +4139,8 @@ async function discardAndContinue(): Promise<void> {
   if (!destination) return
   showUnsavedModal.value = false
   pendingLibrary.value = null
+  clearPersistedUnsavedWorkspace()
+  editor.syncSavedBaseline()
   editorHasChanges.value = false
   await router.push({ name: destination })
 }
@@ -3837,6 +4471,32 @@ function cancelLibrarySwitch(): void {
               <HomePage editor-preview />
               <ContactDetail editor-preview />
             </div>
+            <div
+              v-if="resizeOverlayBox"
+              class="editor-resize-overlay"
+              :style="{
+                left: `${resizeOverlayBox.left}px`,
+                top: `${resizeOverlayBox.top}px`,
+                width: `${resizeOverlayBox.width}px`,
+                height: `${resizeOverlayBox.height}px`,
+                transform: `rotate(${resizeOverlayBox.angleDeg}deg)`,
+                '--resize-handle-size': `${Math.max(8, 11 / resizeOverlayBox.scale)}px`,
+                '--resize-handle-border': `${Math.max(1.5, 2.2 / resizeOverlayBox.scale)}px`
+              }"
+              aria-hidden="true"
+            >
+              <button
+                v-for="corner in (['nw', 'ne', 'sw', 'se'] as const)"
+                :key="corner"
+                type="button"
+                tabindex="-1"
+                class="editor-resize-handle"
+                :class="`editor-resize-handle--${corner}`"
+                :data-resize-corner="corner"
+                @pointerdown.stop="beginCornerResize($event, corner)"
+                @click.stop
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -3984,7 +4644,7 @@ function cancelLibrarySwitch(): void {
 .property-group--inline .accordion-content { padding: 0; }
 .accordion-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; border: 0; border-left: 3px solid transparent; padding: .85rem .9rem .85rem .78rem; background: #fff8ef; color: #5a3e35; font: inherit; font-size: .78rem; font-weight: 850; letter-spacing: .1em; text-align: left; cursor: pointer; transition: background-color .18s ease,border-color .18s ease,color .18s ease; border-top-left-radius: 12px; border-top-right-radius: 12px; }
 .accordion-toggle[aria-expanded='false'] { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
-.property-group[data-property-category='font'] .accordion-toggle,.property-group[data-property-category='media'] .accordion-toggle { background: #fff5eb; border-left-color: #c98a8f; }
+.property-group[data-property-category='button'] .accordion-toggle,.property-group[data-property-category='font'] .accordion-toggle,.property-group[data-property-category='media'] .accordion-toggle { background: #fff5eb; border-left-color: #c98a8f; }
 .property-group[data-property-category='layout'] .accordion-toggle,.property-group[data-property-category='visibility'] .accordion-toggle { background: #f7f0e7; border-left-color: #bba694; }
 .property-group[data-property-category='effects'] .accordion-toggle,.property-group[data-property-category='interaction'] .accordion-toggle,.property-group[data-property-category='color'] .accordion-toggle { background: #fff8ef; border-left-color: #d9b6b6; }
 .property-group[data-property-category='animation'] .accordion-toggle { background: #fff0ed; border-left-color: #b85b69; }
@@ -4020,14 +4680,21 @@ function cancelLibrarySwitch(): void {
 .canvas-label { position: absolute; z-index: 1000; top: .75rem; right: 1rem; padding: .35rem .55rem; border-radius: 999px; background: rgba(35,28,25,.78); color: #fff; font: 600 .68rem/1 system-ui; letter-spacing: .08em; }
 .canvas-scroll { width: 100%; height: calc(100% - 2.2rem); min-width: 0; min-height: 0; overflow-x: auto; overflow-y: auto; touch-action: pan-x pan-y; background: #fff; scrollbar-gutter: stable; }.canvas-scroll.is-panning,.canvas-scroll.is-panning :deep(*) { cursor: grabbing !important; user-select: none !important; }
 .preview-frame { position: relative; margin: 1.5rem auto 7rem; background: #fff; box-shadow: 0 1rem 2rem rgba(73,54,47,.12); }
-.preview-stage { transform-origin: top left; }
-.editor-preview-runtime :deep([data-editor-object-id]) { cursor: pointer; outline-offset: 3px; }
+.preview-stage { position: relative; transform-origin: top left; }
+.editor-resize-overlay { position: absolute; z-index: 1500; pointer-events: none; box-sizing: border-box; }
+.editor-resize-handle { position: absolute; width: var(--resize-handle-size, 12px); height: var(--resize-handle-size, 12px); padding: 0; border: var(--resize-handle-border, 2px) solid #b85b69; border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgba(45,32,28,.28); pointer-events: auto; transform: translate(-50%, -50%); transition: transform .1s ease, background-color .1s ease; }
+.editor-resize-handle:hover { background: #fff0ed; transform: translate(-50%, -50%) scale(1.18); }
+.editor-resize-handle--nw { top: 0; left: 0; cursor: nwse-resize; }
+.editor-resize-handle--ne { top: 0; left: 100%; cursor: nesw-resize; }
+.editor-resize-handle--sw { top: 100%; left: 0; cursor: nesw-resize; }
+.editor-resize-handle--se { top: 100%; left: 100%; cursor: nwse-resize; }
+.editor-preview-runtime :deep([data-editor-object-id]) { cursor: pointer; outline-offset: 3px; user-select: none; }
 .editor-preview-runtime :deep([data-editor-object-id]:hover) { outline: 1px dashed rgba(184,91,105,.55); }
 .editor-preview-runtime :deep(.editor-preview-selected) { outline: 1.5px solid rgba(184,91,105,.78) !important; outline-offset: 3px !important; }.editor-preview-runtime :deep(.editor-preview-selected--primary) { outline-width: 3px !important; outline-color: rgba(184,91,105,.98) !important; outline-offset: 4px !important; }
 .editor-preview-runtime :deep(.editor-media-drop-target) { outline: 4px solid rgba(172,78,94,.98) !important; outline-offset: 6px !important; border-radius: 9px; background: rgba(255,244,236,.12) !important; box-shadow: 0 0 0 5px rgba(255,255,255,.72),0 0 0 9px rgba(172,78,94,.18); }
 .editor-preview-runtime :deep(.editor-preview-locked) { cursor: default; }.editor-preview-runtime :deep(.editor-preview-locked.editor-preview-selected) { outline-style: dashed !important; outline-color: rgba(139,100,65,.95) !important; }
 .editor-preview-runtime :deep(.editor-preview-hidden) { opacity: .08 !important; pointer-events: none; }.editor-preview-runtime :deep(.editor-preview-hidden.editor-preview-selected) { opacity: .2 !important; outline-style: dotted !important; }
-.editor-preview-runtime :deep(.editor-inline-text-edit) { min-width: 1ch; cursor: text !important; outline: 2px solid rgba(184,91,105,.92) !important; outline-offset: 3px !important; border-radius: 3px; caret-color: #8d363a; background: transparent !important; }
+.editor-preview-runtime :deep(.editor-inline-text-edit) { min-width: 1ch; cursor: text !important; user-select: text !important; outline: 2px solid rgba(184,91,105,.92) !important; outline-offset: 3px !important; border-radius: 3px; caret-color: #8d363a; background: transparent !important; }
 .editor-preview-runtime :deep(img), .editor-preview-runtime :deep(a) { -webkit-user-drag: none; user-select: none; }
 .editor-preview-runtime :deep(.editor-preview-dragging) { cursor: move !important; will-change: translate; }
 .editor-preview-runtime :deep(.editor-responsive-stack > *) { grid-area: 1 / 1; }

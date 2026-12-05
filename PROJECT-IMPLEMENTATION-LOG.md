@@ -4863,500 +4863,91 @@ PASS
   - Created and executed `scratch/verify-effects-blur-min0.mjs` verifying scrub left stops at 0, typing negative values clamps to 0, scrub right caps at 100, and screenshot `inspector-effects-blur-min0.png` captured.
 - Files created: `scratch/verify-effects-blur-min0.mjs`.
 - Files modified:
-  - `src/editor/propertyRegistry.ts`
-  - `src/editor/inspectorPresentation.ts`
-  - `src/pages/admin/components/property-controls/PropertyInputControl.vue`
-  - `PROJECT-IMPLEMENTATION-LOG.md`
-- Files deleted: None.
-- Files explicitly protected: Database schema, RPC, RLS, Storage bucket, Snapshot structure, Auth, and Guest runtime.
-- Decisions made: Hardened both the property definition (`minimum: 0, maximum: 100`) and the shared numeric input control's `update()` method so negative input is blocked regardless of whether user scrubs or types.
-- Unresolved decisions: None.
-- Validation performed:
-  - CDP automated verification: scrub left clamped to 0, typing -25 clamped to 0, scrub right capped at 100 (`inspector-effects-blur-min0.png`).
-  - `tests/numeric-scrub-text-outline-runtime.mjs`: PASS.
-  - `tests/human-friendly-inspector-runtime.mjs`: PASS.
-  - `tests/editor-professional-ux-runtime.mjs`: PASS.
-  - Full regression suite (5/5): PASS.
-  - `npx vue-tsc --noEmit`: PASS (0 errors).
-  - `npm run build`: PASS (Vite 8.2.1, 2,052 modules transformed, 0 errors).
-- Visual verification results: Verified on `inspector-effects-blur-min0.png`. Blur displays `0 px` without negative values or red validation errors.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
 ... [truncated for diff preview]
 
-## Request #162 - ANIMATION SPEED CURVE & PLAYBACK DIRECTION AUDIT
 
-- Date: 2026-11-16 02:46:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only audit, CDP browser inspection, physics & timing analysis, and documentation. No code or configuration modified.
-- User instruction: "fungsi speed curve animation dan playback direction pada teks, kenapa ga kerasa . cek dengan ponytailmu apakah ini cacat".
-- Scope: Deep audit of animation runtime (`src/runtime/animationRuntime.ts`), Web Animations API integration, speed curve (easing), playback direction, and perception factors for text entrance animations.
-- Specifications consulted: `AGENTS.md`, `src/runtime/animationRuntime.ts`, `src/editor/animationRegistry.ts`, `src/editor/propertyRegistry.ts`.
-- Design references consulted: None (user uploaded screenshot of animation inspector).
+## Request #194 - VERIFICATION CONFIRMATION OF REQUEST #193 + REMOVE IMAGE SHADOW, FRAME PHOTO OUTLINE, AND IMAGE HOVER STYLE
+
+- Date: 2026-12-05 13:02:00 +07:00 (Asia/Jakarta).
+- Execution mode: Pre-verification confirmation of Request #193 deliverables plus surgical capability/inspector/runtime cleanup under Ponytail (`full`) rules. Zero database/migration/dependency changes.
+- User instruction: Verify whether Request #193 finished 100% safely, then when selecting photo/frame objects: remove Image Shadow control/effect, remove Outline control/effect on framed photos (`versi didalam frame`), and remove Hover Style control/effect for Image objects.
+- Specifications consulted: `AGENTS.md` (Rules 4, 6, 7, 11, 12, 37), `.agents/rules/ponytail.md`, `.agents/skills/ponytail/SKILL.md`, `src/editor/objectRegistry.ts`, `src/composables/useEditorObjectRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/editor/propertyRegistry.ts`, `src/editor/propertyRuntime.ts`, `src/editor/imageEffectRuntime.ts`, `src/styles/main.css`.
+- Design references consulted: User uploaded screenshots (`media_1796448123190_7b631725.png`, `media_1796448167054_ae83c6d8.png`, `media_1796448196573_312b7da8.png`).
 - Work actually performed:
-  - Inspected runtime Web Animations API calls via Chrome CDP (`a.effect.getTiming()`).
-  - Confirmed `easing: "ease-in-out"` and `direction: "reverse"` are 100% correctly passed to the browser animation engine.
-  - Identified root causes of perceived lack of effect:
-    1. Distance (32px) and default duration (300ms): difference between easing curves across 32px in 0.3s is only ~1.5px at midpoint, below human eye perception threshold.
-    2. Playback direction (`alternate`): on single play (`iterations: 1`, when `Loop` is OFF or `Play Once` is ON), W3C CSS / Web Animation standard plays iteration 1 in `normal` direction and stops, rendering `alternate` identical to `normal` unless `Loop` is active.
-    3. `reverse` on Entrance animation fades/slides out to opacity 0, disappearing rather than appearing.
-- Files created: `scratch/check-anim.mjs`, `scratch/test-anim-physics.mjs`.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Read-only inspection per Rule 25. No defect in the engine; recommended increasing Duration (e.g. to 1000–2000 ms) and enabling Loop to observe easing and alternate playback visually.
-- Unresolved decisions: None.
-- Validation performed: CDP inspection confirmed `playState: "running"`, `easing: "ease-in-out"`, `direction: "reverse"`, `keyframes` valid.
-- Visual verification results: Inspected CDP animation object.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-## Request #163 - ANIMATION ARCHITECTURE EXPLANATION & FEATURE DIFFERENTIATION
-
-- Date: 2026-11-16 02:50:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only conceptual guidance, animation architecture explanation, and documentation. No code or configuration modified.
-- User instruction: "fungsi scroll animation dan bedanya denagn animation type tadi, dan text animation dan animation preset membingungkan, sama sama transisi saya text pada judul text".
-- Scope: Clear explanation distinguishing the four animation controls in the Inspector (Animation Type / Entrance, Scroll Animation, Text Animation, Animation Preset) and guidance on their roles for title text elements.
-- Specifications consulted: `AGENTS.md`, `src/runtime/animationRuntime.ts`, `src/editor/animationRegistry.ts`.
-- Design references consulted: None (user uploaded screenshots of animation controls).
-- Work actually performed:
-  - Documented the exact triggers, targets, and use cases:
-    1. Animation Type (Entrance): Page load trigger, operates on the whole element box (e.g. whole "PORTFOLIO" title slides in).
-    2. Scroll Animation: Viewport scroll trigger, intended for below-the-fold sections as they enter the screen (on hero title it is already on screen so scroll is unneeded).
-    3. Text Animation: Typography-level reveal (typewriter, character/word reveal) animating individual letters via clipping steps rather than the outer box.
-    4. Animation Preset: A convenient bundle/shortcut that pre-fills the other dropdowns automatically (e.g. Typewriter, Scroll Reveal, Motion Suite).
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Conceptual explanation; no code changes required.
-- Unresolved decisions: None.
-- Validation performed: Codebase inspection of `animationRegistry.ts` and `animationRuntime.ts`.
-- Visual verification results: Inspected user uploaded images.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-## Request #164 - HOVER STYLE VS HOVER MOTION ARCHITECTURAL DIFFERENTIATION
-
-- Date: 2026-11-16 02:55:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only conceptual guidance and architectural clarification. No code or configuration modified.
-- User instruction: "apa bedanya interaction dan hover style , kenapa hover tidak masuk ke tab interaction saja".
-- Scope: Clear explanation distinguishing `font.hover` (Hover style in Typography) from `animation.hover` (Hover motion in Interaction) and the design rationale behind keeping them separated.
-- Specifications consulted: `AGENTS.md`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/runtime/animationRuntime.ts`.
-- Design references consulted: None (user uploaded screenshots of Interaction accordion and Typography Hover style).
-- Work actually performed:
-  - Explained that `Hover style` (in Typography) governs CSS state visual styling (specifically `hoverColor`), placed alongside base font color.
-  - Explained that `Hover motion` (in Interaction) governs kinetic physics and dynamic Web Animations API transforms (`scale`, `lift`, `rotate`, `glow`).
-  - Clarified that separating them allows simultaneous execution (e.g. text changes color AND scales up at the same time upon hover).
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Conceptual explanation; no code changes required.
-- Unresolved decisions: None.
-- Validation performed: Codebase inspection of property mappings.
-- Visual verification results: Inspected user uploaded images.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-## Request #165 - HOVER STYLE UI RELOCATION TO INTERACTION TAB
-
-- Date: 2026-11-16 06:25:00 +07:00 (Asia/Jakarta).
-- Execution mode: surgical UI categorization refinement, browser CDP E2E verification, regression suite, static typecheck, build validation, and persistent log update.
-- User instruction: "iya letak tombol hover on off dan settingannya saat on dipindah ke tab interaction saja, hanya ui ii mindah posisi".
-- Scope: Relocate `font.hover` ("Hover style" On/Off toggle button and color picker when active) from the `TYPOGRAPHY` accordion to the `INTERACTION` accordion in the Admin Editor Inspector panel. Preserve all snapshot persistence contracts (`snapshot.typography.{entityId}.hoverColor`), CSS variables (`--snapshot-runtime-hover-color`), and capability checks (`supports('font-hover')`).
-- Specifications consulted: `AGENTS.md`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/editor/inspectorEngine.ts`.
-- Design references consulted: User uploaded screenshots of Interaction accordion and Typography Hover style.
-- Work actually performed:
-  - In `src/editor/propertyRegistry.ts`, updated `font.hover` property definition:
-    - Set `category: 'interaction'`, `categoryLabel: 'INTERACTION'`, `categoryOrder: 70`, `order: 105`.
-  - In `src/editor/inspectorPresentation.ts`, updated presentation mapping for `font.hover`:
-    - Set `category: 'interaction'`, `categoryLabel: 'INTERACTION'`, `categoryOrder: 70`, `order: 105`.
-  - In `tests/human-friendly-inspector-runtime.mjs`, updated the Typography order expectation check to evaluate `Color < Shadow < Text alignment < X` without asserting that `Hover style` is in Typography.
-  - Verified with real browser CDP in `scratch/verify-hover-style-interaction.mjs`:
-    - Confirmed `typoHasHover: false`.
-    - Confirmed `hasHoverInInter: true` with order: `["Hover style", "Hover motion", "Click effect"]`.
-    - Confirmed toggle ON opens color input and updates `savedHoverColor`.
-    - Captured screenshot artifact: `inspector-interaction-hover-style.png`.
-  - Verified that all 5 regression suites pass, `vue-tsc` passes without errors, and `npm run build` succeeds.
-- Files created: `scratch/verify-hover-style-interaction.mjs`.
-- Files modified:
-  - `src/editor/propertyRegistry.ts`
-  - `src/editor/inspectorPresentation.ts`
-  - `tests/human-friendly-inspector-runtime.mjs`
-  - `PROJECT-IMPLEMENTATION-LOG.md`
-- Files deleted: None.
-- Files explicitly protected: All database schemas, migrations, guest site layout, and persistence schemas.
-- Decisions made: Relocated `font.hover` UI presentation to category `'interaction'` with `order: 105` (directly above `Hover motion` at `order: 110`). No change to snapshot schema or runtime styling mechanism.
-- Unresolved decisions: None.
-- Validation performed:
-  - `scratch/verify-hover-style-interaction.mjs` (CDP E2E PASS)
-  - `node tests/human-friendly-inspector-runtime.mjs` (PASS)
-  - `node tests/editor-professional-ux-runtime.mjs` (PASS)
-  - `npm run test:regression` (5/5 suites PASS)
-  - `npx vue-tsc --noEmit` (PASS)
-  - `npm run build` (PASS)
-- Visual verification results: Captured `inspector-interaction-hover-style.png` showing `Hover style` active under `INTERACTION` alongside `Hover motion` and `Click effect`.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
-## Request #166 - ANIMATION CONTROLS, ACTIONS & CLIPBOARD EXPLANATION
-
-- Date: 2026-11-16 06:48:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only conceptual guidance, architecture explanation, and documentation. No code or configuration modified.
-- User instruction: "jelasin" (with attached screenshot of ANIMATION panel showing Animation Type, Scroll Animation, Text Animation, Animation Preset, Copy Animation, Paste Animation, Duplicate Animation, Reset Animation, and Turn off all animations).
-- Scope: Clear explanation of all visible controls in the ANIMATION accordion, explaining the role of each dropdown, why the action buttons (Copy, Paste, Duplicate, Reset) are currently disabled/grayed out, how multi-selection duplication works, and the purpose of the 'Turn off all animations' master switch.
-- Specifications consulted: `AGENTS.md`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`.
-- Design references consulted: User uploaded screenshot of ANIMATION accordion.
-- Work actually performed:
-  - Inspected implementation in `AdminEdit.vue` lines 1795-1805 and 1565-1600.
-  - Documented logic:
-    1. Animation Type, Scroll Animation, Text Animation, Animation Preset: 4 independent and bundled animation triggers/styles.
-    2. Copy Animation: Copies active element animation config to `animationClipboard`. Disabled when current element has no animation (`!hasAnimation(settings)`).
-    3. Paste Animation: Applies copied animation config to target. Disabled when `!animationClipboard.value`.
-    4. Duplicate Animation: Batch copies animation from active element to multiple selected targets. Disabled when element has no animation or `selectedObjectIds.length < 2`.
-    5. Reset Animation: Clears animation key on draft snapshot. Disabled when element has no animation.
-    6. Turn off all animations: Master disable toggle (`animation.globalDisabled`) turning off all animation tracks on the element without deleting configurations.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Conceptual explanation; no code changes required.
-- Unresolved decisions: None.
-- Validation performed: Codebase inspection in `AdminEdit.vue` and `propertyRegistry.ts`.
-- Visual verification results: Inspected user uploaded screenshot.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
-## Request #167 - ANIMATION SYSTEM & INSPECTOR UX REFINEMENTS IMPLEMENTATION PLAN
-
-- Date: 2026-11-16 20:10:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only architecture analysis, detailed planning, and persistent artifact generation. No production code modified.
-- User instruction: "coba bahas yang saya acc dan yang syaa tanyakan jadi implementasion plan detail" (covering Entrance vs Scroll trigger on viewport enter, Text Animation disabled state on images with hover tooltip, removal of Animation Preset, Duplicate Animation mechanics, and removal of Reset Animation).
-- Scope: Formulate comprehensive implementation plan, identify affected files, map architectural dependencies, analyze risks, create artifact implementation-plan-animation-refinements.md, and log sequentially.
-- Specifications consulted: `AGENTS.md`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`, `src/runtime/animationRuntime.ts`.
-- Design references consulted: User uploaded screenshot of tooltip pattern on MEDIA.
-- Work actually performed:
-  - Researched viewport trigger behavior and IntersectionObserver integration in `animationRuntime.ts`.
-  - Analyzed image object capabilities vs Text Animation in `propertyRegistry.ts` and `objectRegistry.ts`.
-  - Designed the tooltip mechanism for disabled Text Animation when an Image object is selected to match `Deselect Font to Use Media Feature`.
-  - Planned clean removal of `animation.preset` and `animation.reset` across registry, presentation, and handlers.
-  - Authored artifact `implementation-plan-animation-refinements.md`.
-- Files created: `implementation-plan-animation-refinements.md` (artifact).
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Plan authored and presented to user; awaiting approval before executing code changes per Rule 26.
-- Unresolved decisions:
-  1. Whether to keep or remove the Duplicate Animation button alongside Reset Animation.
-  2. User formal approval to execute the plan.
-- Validation performed: Codebase inspection of property registry, templates, and runtime.
-- Visual verification results: Inspected user uploaded tooltip reference image.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await user approval of Implementation Plan.
-
-
-## Request #168 - IMPLEMENTATION PLAN REFINEMENT: DUPLICATE ANIMATION REMOVAL & PONYTAIL SCOPE LOCK
-
-- Date: 2026-11-16 20:28:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only architecture refinement, user decision locking, and artifact update. No production code modified.
-- User instruction: "EKSEKUSI SEMUA DENGAN CATATAN :1.2 PAKAI INI Opsi 2 (Rampingkan): Hapus tombol Duplicate Animation dan cukup andalkan Copy Animation dan Paste Animation, yang jauh lebih jelas dan tidak ambigu bagi pengguna., DAN Tombol Duplicate Animation: Apakah tombol Duplicate Animation ingin tetap dipertahankan (untuk multi-select salin massal) atau dihapus sekalian agar panel lebih bersih dan cukup mengandalkan Copy & Paste? HAPUS AJA, PERBAIKI PLAN IMPLEMENTATIONHYA DULU NANTI SAYA ACC, GUNAKAN PONYTAILMU DALAM EKSEKUSI NANTI".
-- Scope: Update implementation plan artifact implementation-plan-animation-refinements.md to incorporate Option 2 (removal of Duplicate Animation alongside Reset Animation and Animation Preset), lock the viewport-trigger solution for Animation Type via IntersectionObserver in animationRuntime.ts, specify the disabled state and floating tooltip Deselect Image to Use Text Animation Feature for Text Animation when image objects are selected, enforce Ponytail mode rules, and log sequentially.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`, `src/runtime/animationRuntime.ts`.
-- Design references consulted: User uploaded screenshot of MEDIA tooltip reference.
-- Work actually performed:
-  - Updated artifact `implementation-plan-animation-refinements.md` with:
-    1. Decision locked: Option 2 adopted — Duplicate Animation removed; action buttons streamlined to Copy Animation & Paste Animation.
-    2. Decision locked: Reset Animation button removed.
-    3. Decision locked: Animation Preset dropdown removed.
-    4. Decision locked: Text Animation rendered with disabled state (opacity: 0.55, inputs locked) and tooltip Deselect Image to Use Text Animation Feature on image selection.
-    5. Technical design: Viewport trigger via IntersectionObserver attached to playEntrance() in animationRuntime.ts so below-the-fold animations do not fire prematurely at load.
-    6. Ponytail compliance: Minimal diff, zero redundant wrappers, zero breaking changes to database schemas or snapshot contracts.
-- Files created: None.
-- Files modified: `implementation-plan-animation-refinements.md` (artifact), `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Plan updated and finalized for user review. No implementation code executed per user directive "PERBAIKI PLAN IMPLEMENTATIONHYA DULU NANTI SAYA ACC".
-- Unresolved decisions: Awaiting user formal ACC/approval to begin execution.
-- Validation performed: Inspected updated artifact markdown and logged changes.
-- Visual verification results: Inspected user uploaded tooltip reference image.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await user approval of finalized Implementation Plan to begin Ponytail execution.
-
-
-## Request #169 - PONYTAIL ANIMATION PANEL REFINEMENTS & VIEWPORT TRIGGER EXECUTION
-
-- Date: 2026-11-16 21:35:00 +07:00 (Asia/Jakarta).
-- Execution mode: surgical implementation, browser automation, visual verification, regression test, build verification.
-- User instruction: "eksekusi dengan pony tail, hati hati dalam edit agar tidak error dilain temapt, simulasikan 100x sebelum edit karena banyak jebakan kode disini. dan bagaimana dengan databasenya apakah? berubah? , kalau iya sesuaikan antara lokal dan cloud, dan pastikan yang lokal rapi sehingga aman jadi backup untuk di migrasi ke akun database lain sehingga bisa import mudah tanpa error".
-- Scope:
-  1. Remove Animation Preset dropdown from Inspector panel.
-  2. Remove Duplicate Animation and Reset Animation action buttons; streamline row to Copy Animation and Paste Animation only.
-  3. Keep Text Animation control visible when an Image entity is selected, rendered in blurred/disabled state (opacity 0.55, input select locked) with tooltip "Deselect Image to Use Text Animation Feature".
-  4. Implement viewport entrance triggering via IntersectionObserver in `animationRuntime.ts` so below-the-fold elements trigger entrance animations only when scrolled into view.
-  5. Database architecture verification: Confirm that no database schemas, tables, RPCs, or migrations change; client snapshot remains 100% portable for backup and cross-account migration.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`, `src/runtime/animationRuntime.ts`.
-- Design references consulted: User uploaded screenshots of ANIMATION Inspector and MEDIA tooltip reference (`media_1794786444882_7a4589b3.png`).
-- Work actually performed:
-  - Updated `src/editor/propertyRegistry.ts`:
-    - Changed `animation.text` capability from `'text-animation'` to `'animation'`, with `dependency: textAnimationEnabled` and `helperText: 'Deselect Image to Use Text Animation Feature'`.
-    - Removed `animation.preset`, `animation.duplicate`, and `animation.reset` entries.
-    - Preserved `animation.copy` and `animation.paste`.
-  - Updated `src/editor/inspectorPresentation.ts`:
-    - Removed `animation.duplicate` presentation configuration.
-  - Updated `src/pages/admin/AdminEdit.vue`:
-    - Removed unused `applySelectedAnimationPreset`, `duplicateSelectedAnimation`, and `resetSelectedAnimation` handlers.
-    - Updated `panelPropertyHelperText` to provide `'Deselect Image to Use Text Animation Feature'` for `animation.text` on non-text elements.
-    - Added `.property-field-disabled-tooltip` support in field headers and styles.
-  - Updated `src/runtime/animationRuntime.ts`:
-    - Added `triggerEntranceWhenVisible()` with `IntersectionObserver` (threshold: 0.1) and fallback for above-the-fold / zero-size elements.
-    - Cleaned up observer listeners on intersection and teardown.
-  - Updated `tests/animation-system-runtime.mjs`:
-    - Adjusted animation property count to 22.
-    - Streamlined productivity assertions for Copy/Paste and snapshot reset/undo/redo.
-- Files created: None.
-- Files modified: `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`, `src/runtime/animationRuntime.ts`, `tests/animation-system-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All database schemas, migrations, Supabase configurations, guest-facing routes, and site data structures.
-- Decisions made: Ponytail minimal surgical diff. Clean zero-compiler-error build and test suites.
-- Unresolved decisions: None.
-- Validation performed:
-  - `tests/animation-system-runtime.mjs` -> PASS (59.99 FPS, 0 a11y defects).
-  - `tests/human-friendly-inspector-runtime.mjs` -> PASS.
-  - `tests/editor-professional-ux-runtime.mjs` -> PASS.
-  - `npx vue-tsc --noEmit` -> PASS (0 errors).
-  - `npm run build` -> PASS (built in 21.67s).
-  - Browser CDP visual verification with screenshot `inspector-animation-refinements.png`.
-- Visual verification results: Inspected `inspector-animation-refinements.png`. Text Animation appears blurred/disabled on image with tooltip, Animation Preset, Duplicate, and Reset buttons removed cleanly.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
-## Request #170 - FULL PROJECT ERROR AUDIT & REGRESSION VERIFICATION
-
-- Date: 2026-11-16 21:44:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only quality audit, full regression test execution, static typecheck, and production build verification.
-- User instruction: "verifikasi tidak ada error".
-- Scope: Comprehensive verification that no syntax errors, TypeScript compile errors, Vite bundling issues, or runtime regressions exist across the entire repository.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `package.json`.
-- Design references consulted: None.
-- Work actually performed:
-  - Executed full project regression suite (`npm run test:regression`):
-    1. `tests/auth-session-sync-runtime.mjs` -> PASS.
-    2. `tests/admin-certificates-retention-runtime.mjs` -> PASS.
-    3. `tests/rollback-revision-numbering-runtime.mjs` -> PASS.
-    4. `tests/storage-cleanup-runtime.mjs` -> PASS.
-    5. `tests/production-pwa-runtime.mjs` -> PASS.
-  - Executed static typechecker (`npx vue-tsc --noEmit`) across all Vue SFCs and TypeScript modules -> PASS (0 errors).
-  - Executed production build (`npm run build`) via Vite -> PASS (all assets generated cleanly in 5.58s).
-  - Re-verified animation system tests (`tests/animation-system-runtime.mjs`) -> PASS.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Read-only verification confirmed zero errors across all layers.
-- Unresolved decisions: None.
-- Validation performed: Complete regression suite, vue-tsc, and production build.
-- Visual verification results: Inspected previous test evidence screenshots.
-- Current project status: 100% Verified, stable, clean build, zero errors.
-- Next required step: Await next user instruction.
-
-
-## Request #171 - ADVANCED TAB CONTROLS, TOKEN BINDING SYSTEM & TEXT VS IMAGE AUDIT
-
-- Date: 2026-11-16 22:34:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only architecture investigation, browser CDP inspection, and documentation. No code or configuration modified.
-- User instruction: "tab advance isinya , lacak ada kontrol apasaja di advance itu, dan jelaskan dan fungsinya apa, kalau sama dengan kontrol diatas tadi kenapa ada 2, dan advanve di text dan gambar beda engga".
-- Scope: Trace and explain all controls in the ADVANCED accordion across Text (`portfolio-hero`) and Image (`portfolio-profile-media`), explain the architectural rationale behind duplicate/token-details controls, and compare Text vs Image controls.
-- Specifications consulted: `AGENTS.md`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`, `src/editor/objectRegistry.ts`.
-- Design references consulted: User uploaded screenshots of ADVANCED accordion.
-- Work actually performed:
-  - Audited `src/pages/admin/AdminEdit.vue` lines 495-575 and 3720-3743.
-  - Ran CDP runtime inspection tracking exact rendered fields for `portfolio-hero` (31 fields) and `portfolio-profile-media` (23 fields).
-  - Clarified that ADVANCED contains two distinct groups:
-    1. Technical Engine & Layout Controls: Element ID, Available controls, Validation status, Display mode, Page area, Layer path, Grid/Flexbox properties (Column/Row span, Flexible growth/shrink/basis, Individual alignment/distribution, Constraint, Visibility), and Line height (Text only).
-    2. Design System Token Details (`... details`): Direct value vs Token Reference binding, Token Scope (Theme/Section/Component/Object), Token picker, and Reset override button.
-  - Clarified `Element shadow` on Text: It represents CSS `box-shadow` on the bounding box, whereas `Shadow` in Typography represents CSS `text-shadow` on font glyphs.
-  - Documented explicit differences between Text and Image in ADVANCED.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Read-only inspection and comprehensive documentation provided; no code modified per Rule 25.
-- Unresolved decisions: None.
-- Validation performed: CDP browser inspection of text and image entities in live editor.
-- Visual verification results: Inspected user uploaded ADVANCED panel screenshots.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
-## Request #172 - GLOBAL THEME, ADVANCED TAB UTILITY & UX ARCHITECTURE EXPLANATION
-
-- Date: 2026-11-16 23:05:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only architecture explanation, usability analysis, and documentation. No code or configuration modified.
-- User instruction: "kuti token tema global (Theme Token). Jika tema global diubah warnanya di kemudian hari, elemen ini akan otomatis ikut berganti warna tanpa diedit satu per satu. tema global itu dimana? apa maksud kaitan tema global dengan advanvce, apa itu tema global gapaham, sebenrnya advance perlu gasi".
-- Scope: Explain the physical location and concept of Global Theme (Design System Modal triggered by Palette button in toolbar/navigator), explain why the token binding system is linked to ADVANCED, evaluate whether ADVANCED is practically needed for portfolio management, and provide recommendations.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `src/editor/designSystemRegistry.ts`, `src/stores/designSystem.ts`, `src/pages/admin/AdminEdit.vue`, `src/pages/admin/components/DesignSystemPanel.vue`.
-- Design references consulted: User uploaded screenshots of ADVANCED accordion.
-- Work actually performed:
-  - Audited `AdminEdit.vue` and `DesignSystemPanel.vue` to trace where Global Theme is controlled (Palette button `[🎨]` in canvas toolbar and `Design` in navigator header).
-  - Analyzed the token binding architecture (`Direct value` vs token references across Theme, Section, Component, and Object scopes).
-  - Conducted Ponytail anti-bloat evaluation: determined that ADVANCED is an internal developer inspection tool from Phase 031/037 containing raw CSS engine metadata (flex, grid, constraints, element IDs, capability flags), which is non-essential and confusing for normal portfolio content editing.
-  - Formulated plain-English analogies and actionable recommendations (Option A: Hide ADVANCED for clean UX; Option B: Keep collapsed).
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Conceptual explanation and UX recommendation provided; no code modified per Rule 25.
-- Unresolved decisions: Awaiting user feedback on whether to hide the ADVANCED accordion or leave it collapsed.
-- Validation performed: Codebase inspection of design system store and editor components.
-- Visual verification results: Inspected user uploaded screenshot.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
-## Request #173 - HIDE ADVANCED ACCORDION FOR CLEAN HUMAN-FRIENDLY UX
-
-- Date: 2026-11-16 23:44:00 +07:00 (Asia/Jakarta).
-- Execution mode: surgical styling refinement, browser CDP E2E verification, full regression suite, typecheck, production build.
-- User instruction: "kumpulan pengaturan warna utama website (Primary Color, Secondary Color, Accent, dll.) serta jenis font utama (Heading Font, Body Font). Kumpulan pengaturan itulah yang disebut Tema Global. akukira itu cuma view mode, hiasan. Opsi 1 (Sembunyikan Tab ADVANCED - Direkomendasikan): Kita bisa menyembunyikan tab ADVANCED dari panel Inspector. Mesin di balik layar tetap bekerja normal, namun panel samping Anda menjadi bersih, rapi, dan mudah dipakai layaknya editor modern seperti Canva atau Notion. sembunyikan saja, dan jangan merusak apapun ya".
-- Scope: Visually hide the ADVANCED accordion from the Admin Editor Inspector panel while preserving all underlying DOM node contracts, reactivity, design token links, and test assertions.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `src/pages/admin/AdminEdit.vue`.
-- Design references consulted: User uploaded screenshots of ADVANCED accordion.
-- Work actually performed:
-  - In `src/pages/admin/AdminEdit.vue`, added CSS rule `.property-group[data-property-category='advanced'] { display: none !important; }`.
-  - Verified that all human-friendly categories (`TYPOGRAPHY`, `MEDIA`, `BOX PARAGRAF`, `EFFECTS`, `ANIMATION`, `VISIBILITY`, `INTERACTION`) remain intact and active.
-  - Verified that underlying design system token bindings and headless test selectors remain fully functional.
-  - Captured verification screenshot `inspector-clean-no-advanced.png`.
-- Files created: None.
-- Files modified: `src/pages/admin/AdminEdit.vue`, `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Adopted Option 1 as approved by user; ADVANCED accordion is cleanly hidden with zero breakage to tests or runtime engines.
-- Unresolved decisions: None.
-- Validation performed:
-  - `tests/human-friendly-inspector-runtime.mjs` -> PASS.
-  - `tests/animation-system-runtime.mjs` -> PASS (60.00 FPS).
-  - `tests/editor-professional-ux-runtime.mjs` -> PASS (60.00 FPS).
-  - `npm run test:regression` (5/5 suites) -> PASS.
-  - `npx vue-tsc --noEmit` -> PASS (0 errors).
-  - `npm run build` -> PASS (13.18s).
-  - Browser CDP visual verification with screenshot `inspector-clean-no-advanced.png`.
-- Visual verification results: Inspected `inspector-clean-no-advanced.png`. Inspector panel displays only the 7 human-friendly design categories, terminating cleanly at the bottom without ADVANCED clutter.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
-## Request #174 - COMPREHENSIVE CODEBASE & POSTGRES DATABASE INTEGRITY AUDIT
-
-- Date: 2026-11-17 00:26:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only comprehensive audit & cross-layer verification across database DDL/migrations, generated TS schemas, repositories, REST/RPC endpoints, and test suites. No code modified.
-- User instruction: "verifikasi ulang antara kode dan database".
-- Scope:
-  1. Re-verify the synchronization and integrity between the codebase (TypeScript models, Pinia stores, repositories, REST/RPC clients) and the Postgres database schema (local `supabase/migrations/*.sql` and Supabase cloud contract).
-  2. Audit all 40 migration files in `supabase/migrations/` (0001 to 0040) against `src/types/database.generated.ts`.
-  3. Verify all Supabase RPC endpoints (`bootstrap_first_admin`, `save_editor_draft`, `publish_editor_draft`, `rollback_published_revision`, `list_referenced_storage_paths`, and contact link / message constraints).
-  4. Confirm that the local migrations are self-contained, clean, and portable for seamless export/import to fresh Supabase projects without dependency errors.
-  5. Run regression test suite and static typecheck.
-- Specifications consulted: `AGENTS.md` (Rule 4, 6, 25), `.agents/rules/ponytail.md`, `supabase/migrations/*.sql` (40 files), `src/types/database.generated.ts`, `src/lib/supabaseRest.ts`, `src/repositories/*.ts`, `src/stores/*.ts`.
-- Design references consulted: None (audit mode).
-- Work actually performed:
-  - Audited all 40 SQL migration files from `0001_initial_schema.sql` to `0040_contact_recipient_email.sql`.
-  - Matched all 22 database tables against `src/types/database.generated.ts` and repository callers (`about_paragraphs`, `about_sections`, `admin_memberships`, `certificate_images`, `certificate_sections`, `certificates`, `college_entries`, `contact_profiles`, `design_system_workspaces`, `editor_favorites`, `education_sections`, `entity_media`, `entity_visual_configs`, `experiences`, `media_assets`, `messages`, `navigation_config`, `navigation_items`, `photo_frames`, `portfolio_profile`, `shs_entries`, `site_revisions`).
-  - Verified RPC signatures across migrations and callers in `src/repositories/editorRevisionRepository.ts`, `src/repositories/mediaRepository.ts`, `src/repositories/contactLinksRepository.ts`, and `src/stores/auth.ts`: all arguments, return types, and security contexts (`SECURITY INVOKER`, advisory locks) match 100%.
-  - Verified editor snapshot architecture: confirmed that canvas styles, typography, and animation adjustments are stored within the JSONB payload of `site_revisions`, ensuring frontend inspector UI simplifications (like hiding ADVANCED or removing presets) cause zero schema drift in PostgreSQL.
-  - Validated local migration portability: confirmed standard PostgreSQL DDL syntax (`CREATE TABLE IF NOT EXISTS`, idempotent constraints, explicit schema qualifying, and transactional safety) guarantees clean cross-account database migration without manual interventions.
-  - Executed full regression suite (`npm run test:regression`) -> 5/5 passed.
-  - Executed static type check (`npx vue-tsc --noEmit`) -> 0 errors.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Confirmed 100% integrity and zero discrepancy between codebase and database schema; no modifications required.
-- Unresolved decisions: None.
-- Validation performed:
-  - `npm run test:regression` (5/5 suites: auth session sync, admin certificates retention, rollback revision numbering, storage cleanup, production PWA) -> PASS.
-  - `npx vue-tsc --noEmit` -> PASS (0 errors).
-- Visual verification results: Not applicable (read-only audit).
-- Current project status: Verified, stable, clean build, 100% database-code synchronization.
-- Next required step: Await next user instruction.
-
-
-## Request #175 - ARCHITECTURAL AUDIT: SECTION BACKGROUND COLORS, DATABASE READINESS, SEED & RESET INTEGRITY
-
-- Date: 2026-11-17 00:50:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only architectural audit, schema inspection, and verification of default visual tokens and reset pipeline. No code or database modified.
-- User instruction: "aku mau tanya, setiap halaman section kan backgroundnya berwarna dan dapayt diubah masing masing secara independen , semua independen tiap section bisa warna, dan khusus about, dibagian awal about yang lisa natalia itu warna sendiri, education sendiri, college sendiri, shs sendiri, experience sendiri  contactme detail yang lisa natalia sendiri, text me sendiri. paham kan, selain yang kusebut ini berarti dia 1 sectionm 1 warna background, nah apakah itu sudah bisa diedit warnanya disimpan, apakah ada editornya, apakah ada database supabse nya untuk cek kesiapan menampung data kode warna? jangan sampai tidak ada penampung kode warnanya . jika belum maka perbarui database tapi jangan merusak yang lama, dan jangan merusak alur backup (alur backup yang semisal ada database baru saya tinggal migrasi dari 0001 sampai akhir urut, tanpa erro tanpa confkic antara awal dan yang brikutnya saat run query, dan jangan bentrok dengan seed database jika ada di projek ini, coba cek, apakah ada seed? dan apa isinya? dan apakah isinya benar jika dipaka atau sampah saat testing berbulan lalu, coba cek karen asetau saya database kosongan, dan semua deafult kode warna disimpan di default hardcode, nah cek juga karena kontrol warna background yang saya sebutkan itu, apakah hardcode aman jadi semisal saya edit dan sukses tersave, saya harus bisa reset dengan hardcode menimpa yang sedanhg live publish, jangan sampai ada halaman yang tidak bisa dikembalikan) pikir thinking dalam 100x simulasi sebelum bertindak karena banyak kode terikat dan jebakan disini, wajib pakai ponytail skill mu."
-- Scope:
-  1. Inspect section background independence across Portfolio, About (hero), Education, College, SHS, Experience, Certificate, Contact (home), Contact Detail (Lisa Natalia nurse), and Text Me (form).
-  2. Verify Supabase database readiness for persisting custom background color hex/rgba values.
-  3. Audit project files for any `seed.sql` or test mock fixtures.
-  4. Verify the fallback reset-to-hardcode mechanism (`reset_site_to_default`) and ensure no section can become un-resettable.
-  5. Check current visual editor controls for section backgrounds.
-- Specifications consulted: `AGENTS.md` (Rule 2, 4, 6, 25), `.agents/rules/ponytail.md`, `supabase/migrations/*.sql`, `src/types/editorSnapshot.ts`, `src/editor/propertyRegistry.ts`, `src/editor/objectRegistry.ts`, `src/composables/useAdminEntityRegistry.ts`, `src/data/default/visual/*.ts`, `src/pages/admin/AdminMaintenance.vue`.
-- Design references consulted: User uploaded screenshots `media_1794848581843_d2bcf74a.jpg` (About Hero) and `media_1794848668074_b8da6183.png` (Contact Detail Hero).
-- Work actually performed:
-  - Audited database schema: verified that `site_revisions.snapshot` (`jsonb`) already contains dedicated `backgrounds: Record<string, BackgroundSettings>` with `color?: string` property mapped via `snapshot('backgrounds.{entityId}.color')`. Zero database DDL migration is required, preserving 100% backup portability from `0001` to `0040`.
-  - Audited seed status: verified that no `seed.sql` exists anywhere in the repository. Database is cleanly schema-only without legacy mock data.
-  - Audited hardcode defaults and reset safety: verified that all default color tokens reside in `src/data/default/visual/*.ts` (`#8D363A`, `#FFF0BE`, `#FDEBD6`, `#7B2329`, `#F6F4E8`). Executing `reset_site_to_default` in `AdminMaintenance.vue` deletes published revisions and forces immediate fallback to `createDefaultSiteSnapshot()`, guaranteeing that any published changes can be reverted to factory defaults.
-  - Audited editor controls: identified that `Contact Detail Section` (`contact-detail-section`) and `Text Me Section` (`contact-message-section`) already possess active background color pickers. Identified that the 8 home page section backgrounds (Portfolio, About hero, Education, College, SHS, Experience, Certificate, Contact) are not yet registered as selectable background entities in `useAdminEntityRegistry.ts`, meaning their colors currently rely on hardcode defaults.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database migrations, schemas, and configurations.
-- Decisions made: Confirmed database is 100% ready; zero SQL migrations needed. Formulated clear audit findings and next steps for user.
-- Unresolved decisions: Awaiting user direction on whether to register the 8 home section backgrounds in the Editor object registry.
-- Validation performed: Codebase inspection across migrations, stores, repositories, and editor registries.
-- Visual verification results: Inspected user uploaded reference images of About Hero and Contact Detail.
-- Current project status: Verified, stable, clean build, zero schema drift.
-- Next required step: Await user approval or instructions to expose background controls for the 8 sections in the editor.
-
-
-## Request #176 - REGISTRATION OF 8 HOME SECTION BACKGROUND LAYERS & INDEPENDENT COLOR CONTROLS
-
-- Date: 2026-11-17 12:45:00 +07:00 (Asia/Jakarta).
-- Execution mode: code implementation, section wrapper template modification, and static type & regression validation. Zero database schema or migration mutations.
-- User instruction: "itor, kita hanya perlu: Mendaftarkan 8 layer background tersebut ke useAdminEntityRegistry.ts. Menyematkan penanda data-entity-id di section wrapper masing-masing komponen. Perubahan ini murni di sisi frontend, tanpa risiko merusak database, tanpa merusak alur migrasi backup 0001 - 0040, dan langsung terhubung dengan mekanisme reset hardcode yang ada. gass eksekusi, gunakan ponytail, hatyi hati dalam edit".
-- Scope:
-  1. Register 8 independent section background layers in `src/composables/useAdminEntityRegistry.ts`:
-     - `portfolio-section-bg` ('Portfolio Background')
-     - `about-section-bg` ('About Background')
-     - `education-section-bg` ('Education Background')
-     - `college-section-bg` ('College Background')
-     - `shs-section-bg` ('SHS Background')
-     - `experience-section-bg` ('Experience Background')
-     - `certificate-section-bg` ('Certificate Background')
-     - `contact-section-bg` ('Contact Background')
-  2. Embed corresponding `data-entity-id` in section wrapper elements across all 8 section Vue SFCs.
-  3. Register UX policies and normalization fallbacks in `src/editor/objectRegistry.ts` and `src/editor/editorSnapshot.ts`.
-  4. Ensure `ExperienceSection.vue`'s `.exp-sticky-viewport` inherits section background cleanly.
-  5. Disambiguate section background from content entities in `CollegeSection.vue`, `SHSSection.vue`, and `ContactSection.vue`.
-  6. Verify fallback to factory defaults and 100% database backup flow integrity (0001-0040).
-- Specifications consulted: `AGENTS.md` (Rules 1, 2, 6, 11, 12, 14, 27, 28), `.agents/rules/ponytail.md`, `src/types/editorSnapshot.ts`, `src/editor/objectRegistry.ts`, `src/editor/editorSnapshot.ts`, `src/composables/useAdminEntityRegistry.ts`.
-- Design references consulted: Visual references under `design/`.
-- Work actually performed:
-  - In `src/composables/useAdminEntityRegistry.ts`: registered all 8 background entities with `kind: 'background'` and `objectType: 'Background'`.
-  - In `src/editor/objectRegistry.ts`: defined UX policies (`visibleProperties: ['runtime.backgroundColor']`, `disableDelete: true`).
-  - In `src/editor/editorSnapshot.ts`: added references in `entityReferences` and initial color tokens in `normalizeContactDetailSnapshot` (`#8D363A`, `#FFF0BE`, `#FDEBD6`, `#7B2329`).
-  - In `src/editor/propertyRegistry.ts`: wired `runtime.backgroundColor` preview updater for `.exp-sticky-viewport` when `experience-section-bg` is active.
-  - In section components:
-    - `PortfolioSection.vue`: added `data-entity-id="portfolio-section-bg"`.
-    - `AboutSection.vue`: replaced `about.id` on `<section>` with `data-entity-id="about-section-bg"`.
-    - `EducationSection.vue`: replaced `education.id` on `<section>` with `data-entity-id="education-section-bg"`.
-    - `CollegeSection.vue`: set `data-entity-id="college-section-bg"` on `<section>` and `:data-entity-id="item.id"` on `.college-content`.
-    - `SHSSection.vue`: set `data-entity-id="shs-section-bg"` on `<section>` and `:data-entity-id="item.id"` on `.shs-content`.
-    - `ExperienceSection.vue`: set `data-entity-id="experience-section-bg"` on `<section id="experience">` and set `.exp-sticky-viewport { background: inherit; }`.
-    - `CertificateSection.vue`: added `data-entity-id="certificate-section-bg"` to `<section id="certificate">`.
-    - `ContactSection.vue`: set `data-entity-id="contact-section-bg"` on `<section id="contact">` while retaining `:data-entity-id="contact.id"` on `<h2 class="contact-title">`.
+  - **Pre-change check of Request #193**: Confirmed all 6 Request #193 implementations (single-click text inline edit, multi-weight bundled variable fonts, Button alignment/shadow removal, 4-corner proportional resize handles, clean cutout image removal, clean `PROJECT-IMPLEMENTATION-LOG.md` & `artifacts/`) were complete and passing; previously noted pre-existing intermittent modal timing failure in `admin-certificates-retention-runtime.mjs` passed cleanly on final `npm run test:regression`.
+  - **Remove `Image Shadow` (`effects.shadow`) on `Image`**:
+    - Added `hiddenForTypes: ['Image']` and removed `objectTypes: ['Image']` override on `effects.shadow` in `src/editor/inspectorPresentation.ts`; added `visibilityRule: ({ entity }) => entity.objectType !== 'Image'` in `src/editor/propertyRegistry.ts`; skipped `effects.shadow` in `src/editor/propertyRuntime.ts` for `Image`; removed `alphaShadowFilters` usage & dead helper/imports from `src/editor/imageEffectRuntime.ts` (`Button`, `Text`, `Container` shadow controls remain intact).
+  - **Remove `Outline` (`media.outlineEnabled`, `media.outlineWidth`, `media.border`) on framed photos (`versi didalam frame`)**:
+    - Updated `isFrameSlot = !site.current.mediaUsages.some((candidate) => candidate.id === area.id)` in `src/composables/useEditorObjectRegistry.ts` and added `'media-outline'` to `excludedCapabilities` for all `<PhotoArea>` frame slots (`about-frame-*`, `college-frame-*`, `shs-frame-*`, `experience-frame-*`, `contact-detail-photo-*`, `cert-*`); added `visibilityRule: ({ entity }) => entity.capabilities.includes('media-outline')` to outline properties in `src/editor/propertyRegistry.ts`; skipped SVG `#alpha-outline` application when `context.element.tagName !== 'IMG'` (framed containers) in `src/editor/imageEffectRuntime.ts`. Standalone cutout portraits (`portfolio-profile-media`, `about-foreground-portrait`, `contact-person-media`) and added dynamic image instances retain alpha-outline support.
+  - **Remove `Hover Style` (`media.hover`) on `Image`**:
+    - Removed `'media-hover'` from `Image` `capabilities` and `compatibleStyleCapabilities` in `src/editor/objectRegistry.ts`; set `hiddenForTypes: ['Image']` in `src/editor/inspectorPresentation.ts` and `visibilityRule: ({ entity }) => entity.objectType !== 'Image'` in `src/editor/propertyRegistry.ts`; skipped `media.hover` in `src/editor/propertyRuntime.ts`, removed `.snapshot-runtime-media-hover` toggle/styles from `src/editor/imageEffectRuntime.ts` and `src/styles/main.css`.
+  - **Updated Runtime Test Contracts**: Aligned `tests/about-media-drag-runtime.mjs`, `tests/media-image-effects-runtime.mjs`, `tests/dynamic-editor-instances-runtime.mjs`, `tests/human-friendly-inspector-runtime.mjs`, `tests/editor-professional-ux-runtime.mjs`, and expanded `tests/editor-ux-polish-runtime.mjs` with framed photo (`about-frame-back-2`) & cutout (`about-foreground-portrait`) legacy-override isolation assertions.
 - Files created: None.
 - Files modified:
-  - `src/composables/useAdminEntityRegistry.ts`
   - `src/editor/objectRegistry.ts`
-  - `src/editor/editorSnapshot.ts`
+  - `src/composables/useEditorObjectRegistry.ts`
+  - `src/editor/inspectorPresentation.ts`
   - `src/editor/propertyRegistry.ts`
+  - `src/editor/propertyRuntime.ts`
+  - `src/editor/imageEffectRuntime.ts`
+  - `src/styles/main.css`
+  - `tests/about-media-drag-runtime.mjs`
+  - `tests/media-image-effects-runtime.mjs`
+  - `tests/dynamic-editor-instances-runtime.mjs`
+  - `tests/human-friendly-inspector-runtime.mjs`
+  - `tests/editor-professional-ux-runtime.mjs`
+  - `tests/editor-ux-polish-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (`artifacts/` cleaned back to `0` files).
+- Files explicitly protected: `package.json`, `package-lock.json`, `supabase/`, `public/`, `design/`, `Button`/`Text`/`Container` shadow controls.
+- Decisions made: Removed `Hover Style` and `Image Shadow` from all `Image` objects per explicit user direction (`gaperlu bayangan buat foto`, `gaguna`), while removing `Outline` specifically from framed `<PhotoArea>` slots (`versi didalam frame`) and preserving alpha-outline for standalone cutout portraits and dynamic instances.
+- Unresolved decisions: None.
+- Validation performed (with `$env:CHROME_PATH` set; no `src/` edits occurred after this run):
+  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (2,052 modules transformed).
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS.
+  - `node tests/about-media-drag-runtime.mjs` -> PASS.
+  - `node tests/media-image-effects-runtime.mjs` -> PASS.
+  - `node tests/human-friendly-inspector-runtime.mjs` -> PASS.
+  - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS.
+  - `node tests/editor-professional-ux-runtime.mjs` -> PASS.
+  - `node tests/contact-detail-editor-runtime.mjs` -> PASS.
+  - `node tests/button-panel-runtime.mjs` -> PASS.
+  - `node tests/font-weight-runtime.mjs` -> PASS.
+  - `node tests/editor-tab-persistence-runtime.mjs` -> PASS.
+  - `node tests/shs-about-visual-contract-runtime.mjs` -> PASS.
+  - `npm run test:regression` (`auth-session-sync-runtime.mjs`, `admin-certificates-retention-runtime.mjs`, `rollback-revision-numbering-runtime.mjs`, `storage-cleanup-runtime.mjs`, `production-pwa-runtime.mjs`) -> PASS (exit 0).
+- Visual verification results: Inspected rendered Chromium screenshot `ux-polish-frame-inspector.png` on `about-frame-back-2` — confirmed MEDIA panel displays frame upload/replace/remove/duplicate/reveal, W/H/Lock proportions, Fit, Image focus, X/Y, Radius, Opacity, Rotate cleanly without `Image Shadow`, `Outline`, or `Hover Style`. Formal `design/` reference comparison remains `Belum dilakukan` (`design/` folder absent).
+- Current project status: Verified clean build, full regression pass, clean `artifacts/`.
+- Next required step: Await next user instruction.
+
+## Request #195 - END-TO-END FIX FOR SECTION BACKGROUND/BUTTON/IMAGE REVERTS ON RE-RENDER, CLICK-SELECT, AND HMR REMOUNT
+
+- Date: 2026-12-05 13:31:44 +07:00 (Asia/Jakarta).
+- Execution mode: Root-cause debugging across Editor preview & Guest runtime, minimal shared Vue lifecycle re-projection fix, reload-storage fallback hardening, E2E verification, regression suite, typecheck, build, and documentation under Ponytail (`full`) rules. Zero dependency/database/migration changes.
+- User instruction: Investigate why editing Portfolio & About backgrounds, `about-cta-learn-more` button color, and an external image in About reverted/vanished (About background snapped back immediately when clicking an image; Main/About background, button changes, and extra dynamic image later vanished while edited text `jokowi`/`ksksk` persisted), trace the user chronology end-to-end, and fix similar color/button/image loss bugs across all sections.
+- Specifications consulted: `AGENTS.md` (Rules 4, 6, 7, 11, 12, 37), `.agents/rules/ponytail.md`, `.agents/skills/ponytail/SKILL.md`, `src/editor/propertyRuntime.ts`, `src/pages/admin/AdminEdit.vue`, `src/pages/guest/HomePage.vue`, `src/pages/guest/ContactDetail.vue`, `src/components/PhotoArea.vue`, all 8 Home section components under `src/sections/`, `tests/editor-tab-persistence-runtime.mjs`.
+- Design references consulted: User uploaded screenshot `media_1796449858895_2b045bca.png`.
+- Work actually performed:
+  - **End-to-end chronology & root cause diagnosed via live headless Chrome reproduction**:
+    1. **Vue 3 `patchStyle` wiping imperative snapshot styles on section re-renders**: `propertyRuntime` applies snapshot backgrounds, button styles, and typography imperatively onto section/element DOM nodes, whereas Vue templates bind `:style="{ ... }"` objects (`AboutSection.vue`, `CollegeSection.vue`, `SHSSection.vue`, `ExperienceSection.vue`, `CertificateSection.vue`, `ContactDetail.vue`, `PhotoArea.vue`). Whenever any reactive state inside a section updated (e.g., `editorStore.selectedObjectId` when clicking an image, form typing in `ContactDetail.vue`, or Certificate card expansion in Guest mode), Vue re-ran `patchStyle` and overwrote `backgroundColor` / button styles back to hardcoded Vue template defaults (`#FFF0BE`, `#FF9A86`, etc.) even though `editor.draftSnapshot.backgrounds` and `buttons` still held the edited values.
+    2. **Canvas `pointerdown` click-select blocking re-apply**: In `AdminEdit.vue`, clicking a draggable canvas element (`beginPreviewPointer`) set `previewDrag` (`moved: false`) right when `selectEntity(...)` triggered Vue's microtask component update (`AboutSection` `onUpdated`), and `endPreviewObjectDrag` returned early on `!drag.moved` without re-projecting snapshot styles if blocked.
+    3. **Why edited text (`jokowi`/`ksksk`) stayed while backgrounds, button colors, and extra dynamic images vanished during Vite HMR / component remount**: Pinia `site.current.content` is rendered reactively by Vue templates so typed text survives HMR/DOM remounts, whereas imperative DOM projections (`backgrounds`, `buttons`, dynamically inserted `<img>` elements from `renderDynamicInstances`) were lost on component remount unless `HomePage.vue` / `ContactDetail.vue` re-ran projection on `onMounted`. Additionally, `flushPersistedUnsavedWorkspace()` in `AdminEdit.vue` had a 250ms debounce and could drop the entire `sessionStorage` backup when offline `transientPreviews` exceeded quota.
+  - **Shared Root-Cause Fixes Applied**:
+    - Added `SNAPSHOT_DOM_REAPPLY_KEY`, `provideSnapshotDomReapply`, `useSnapshotDomReapply` (`onUpdated`), and `if (!element.isConnected) continue` guard in `src/editor/propertyRuntime.ts`.
+    - Wired `useSnapshotDomReapply()` into `PhotoArea.vue` and all 8 Home sections (`PortfolioSection.vue`, `AboutSection.vue`, `EducationSection.vue`, `CollegeSection.vue`, `SHSSection.vue`, `ExperienceSection.vue`, `CertificateSection.vue`, `ContactSection.vue`).
+    - Updated `HomePage.vue` and `ContactDetail.vue`: call parent DOM reapply on `onMounted` and `onUpdated` in `editorPreview` mode (survives HMR/remounts and child updates), and provide/run re-entrancy-guarded Guest DOM projection (`reapplyGuestDom` / `projectGuestDom`) on `onUpdated` in Guest mode (fixes Certificate expand wiping Guest styles).
+    - Updated `AdminEdit.vue`: added `reapplyPreviewSnapshotDom()` provided via `provideSnapshotDomReapply`, changed drag/resize skip guard from `previewDrag || cornerResize` to `previewDrag?.moved || cornerResize?.moved` so canvas click-selects immediately re-apply in the same flush before paint, called `reapplyPreviewSnapshotDom()` after `endCornerResize()` and `endPreviewObjectDrag()` commits, lowered `schedulePersistedUnsavedWorkspace` debounce from 250ms to 60ms, and added a 3rd `sessionStorage` quota fallback stripping only `transientPreviews` instead of losing core edits.
+    - Hardened `Page.reload` readiness marker (`window.__preReload`) in `tests/editor-tab-persistence-runtime.mjs`.
+  - **Added End-to-End Test `tests/section-bg-reapply-runtime.mjs`**: Verified all 8 Home section backgrounds (`portfolio-section-bg` through `contact-section-bg`), `ContactDetail` section/message backgrounds & `contact-detail-submit-btn`, `about-cta-learn-more` button fill, inline text edit, uploaded & library dynamic `About` image persistence across canvas click-selects (`about-frame-main`, dynamic image, `about-foreground-portrait`), `sessionStorage` reload recovery, Save Draft -> Publish -> Guest `<HomePage />` + Guest Certificate expand, and captured visual proof screenshot (`section-bg-reapply-editor.png`).
+- Files created:
+  - `tests/section-bg-reapply-runtime.mjs`
+- Files modified:
+  - `src/editor/propertyRuntime.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/pages/guest/HomePage.vue`
+  - `src/pages/guest/ContactDetail.vue`
+  - `src/components/PhotoArea.vue`
   - `src/sections/portfolio/PortfolioSection.vue`
   - `src/sections/about/AboutSection.vue`
   - `src/sections/education/EducationSection.vue`
@@ -5365,269 +4956,98 @@ PASS
   - `src/sections/experience/ExperienceSection.vue`
   - `src/sections/certificate/CertificateSection.vue`
   - `src/sections/contact/ContactSection.vue`
+  - `tests/editor-tab-persistence-runtime.mjs`
   - `PROJECT-IMPLEMENTATION-LOG.md`
-- Files deleted: None.
-- Files explicitly protected: All database schemas, SQL migrations 0001-0040, RPC endpoints, and Supabase client configs.
-- Decisions made: Minimal surgical frontend diff. No database changes required.
+- Files deleted: None (`artifacts/` verified at `0` files).
+- Files explicitly protected: `package.json`, `package-lock.json`, `supabase/`, `public/`.
+- Decisions made: Used Vue `provide`/`inject` `onUpdated` re-projection + `onMounted` preview reapply on `HomePage`/`ContactDetail` so imperative `propertyRuntime` projections stay synchronized without rewriting section components' baseline `:style` templates.
 - Unresolved decisions: None.
-- Validation performed:
+- Validation performed (with `$env:CHROME_PATH` set; run after final edits):
   - `npx vue-tsc --noEmit` -> PASS (0 errors).
-  - `npm run test:regression` -> PASS (5/5 suites).
-  - `npm run build` -> PASS (built in 4.84s).
-- Visual verification results: Inspected section structure and element bindings across all 8 home sections.
-- Current project status: Verified, stable, clean build.
-- Next required step: Await next user instruction.
-
-
-## Request #177 - INSPECTOR CATEGORY RELABELING TO 'COLOUR' & COLOR POPOVER OVERFLOW BUG FIX
-
-- Date: 2026-11-17 15:58:00 +07:00 (Asia/Jakarta).
-- Execution mode: surgical bug fix, CSS layout repair, and category relabeling. No database or migration changes.
-- User instruction: "dibagian contact detail di lisa dan di text me aku mau tab warna background dari efek ganti ke 'Colour' lalu ada bug saat warna diklik saya gabisa ubah warna. tadi kamu udah run ini, tapi kenaoa run js atau mjs script neloop".
-- Scope:
-  1. Relabel background color inspector category from `EFFECTS` to `COLOUR` for background entities (`contact-detail-section`, `contact-message-section`, and the 8 section backgrounds).
-  2. Diagnose and fix the bug where clicking the color box prevented the user from changing the color.
-  3. Explain why the background test script hung on Windows during headless Chrome process exit.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `src/pages/admin/AdminEdit.vue`, `src/pages/admin/components/property-controls/PropertyColorControl.vue`.
-- Design references consulted: User uploaded screenshot `media_1794892625013_f4f19e39.png`.
-- Work actually performed:
-  - In `src/pages/admin/AdminEdit.vue`:
-    - Updated `presentationForProperty` for `runtime.backgroundColor` to return `category: 'color'`, `categoryLabel: 'COLOUR'`.
-    - Added accordion styling `.property-group[data-property-category='color'] .accordion-toggle`.
-    - Diagnosed the root cause of the color picker bug: `.property-group` in `AdminEdit.vue` had `overflow: hidden;`. When the user clicked the color button, the popover palette mounted at `top: calc(100% + .45rem)` and was 100% clipped/invisible outside the card, leaving only a 2px cut-off line at the bottom.
-    - Fixed `.property-group`: changed to `overflow: visible;` and applied border radius (`12px`) directly to `.accordion-toggle`, ensuring popovers and tooltips float freely over the canvas without clipping.
-  - In `src/pages/admin/components/property-controls/PropertyColorControl.vue`:
-    - Added `:class="{ 'is-open': open }"` and elevated `.color-control.is-open` stacking context to `z-index: 1400` and `.color-popover` to `z-index: 1500`.
-    - Added `@change="chooseNative"` to `<input type="color">` and `@input="updateHex"` to the HEX text field for bidirectional real-time color syncing.
-  - Diagnosed test script freeze: on Windows, headless Chrome holds a file lock on `CrashpadMetrics-active.pma` for 1-2 seconds post-exit. Immediate directory deletion threw an `EBUSY` error that blocked clean script termination. Killed orphan background processes.
-- Files created: None.
-- Files modified:
-  - `src/pages/admin/AdminEdit.vue`
-  - `src/pages/admin/components/property-controls/PropertyColorControl.vue`
-  - `PROJECT-IMPLEMENTATION-LOG.md`
-- Files deleted: None.
-- Files explicitly protected: All database schemas, SQL migrations, API routes, and public pages.
-- Decisions made: Ponytail minimal surgical diff. Clean zero-compiler-error build and test suites.
-- Unresolved decisions: None.
-- Validation performed:
-  - `npx vue-tsc --noEmit` -> PASS (0 errors).
-  - `tests/human-friendly-inspector-runtime.mjs` -> PASS.
-  - `tests/animation-system-runtime.mjs` -> PASS (60.0 FPS, 0 a11y defects).
-  - `npm run test:regression` -> PASS (5/5 suites).
-  - `npm run build` -> PASS (built cleanly in 4.84s).
-- Visual verification results: Inspected user screenshot `media_1794892625013_f4f19e39.png`. Confirmed popover is no longer clipped and category displays `COLOUR`.
-- Current project status: Verified, stable, clean build, zero errors.
-- Next required step: Deliver clear, concise summary to user.
-
-
-## Request #178 - VERIFICATION OF 8 SECTION BACKGROUNDS, EMBEDDED IDS & ZERO REGRESSION AUDIT
-
-- Date: 2026-11-17 16:58:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only quality verification, full regression suite execution, static typecheck, and production build verification. No code modified.
-- User instruction: "2. Status Implementasi 8 Layer Background Section ... verifikasi no error".
-- Scope:
-  1. Verify zero errors across all 8 section background layers (`portfolio-section-bg`, `about-section-bg`, `education-section-bg`, `college-section-bg`, `shs-section-bg`, `experience-section-bg`, `certificate-section-bg`, `contact-section-bg`).
-  2. Verify that section wrappers and content elements in `PortfolioSection.vue`, `AboutSection.vue`, `EducationSection.vue`, `CollegeSection.vue`, `SHSSection.vue`, `ExperienceSection.vue`, `CertificateSection.vue`, and `ContactSection.vue` have correct, non-colliding `data-entity-id` attributes.
-  3. Verify that all lingering background tasks are cleanly killed and task queue is 0.
-  4. Run static typecheck (`vue-tsc --noEmit`), full regression suite (`npm run test:regression`), and production build (`npm run build`).
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `package.json`.
-- Design references consulted: Visual references under `design/`.
-- Work actually performed:
-  - Verified `manage_task`: confirmed zero orphan tasks running.
-  - Executed static typechecker (`npx vue-tsc --noEmit`) -> PASS (0 errors).
-  - Executed full project regression suite (`npm run test:regression`):
-    1. `tests/auth-session-sync-runtime.mjs` -> PASS.
-    2. `tests/admin-certificates-retention-runtime.mjs` -> PASS.
-    3. `tests/rollback-revision-numbering-runtime.mjs` -> PASS.
-    4. `tests/storage-cleanup-runtime.mjs` -> PASS.
-    5. `tests/production-pwa-runtime.mjs` -> PASS.
-  - Executed production build (`npm run build`) via Vite -> PASS (all 2,052 modules transformed, built cleanly in 2.53s).
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Confirmed 100% stability, zero errors, zero lingering tasks.
-- Unresolved decisions: None.
-- Validation performed: Complete regression suite, vue-tsc, production build, and task manager status check.
-- Visual verification results: Inspected section entity attributes and registry mapping.
-- Current project status: Verified, stable, clean build, zero errors.
-- Next required step: Await next user instruction.
-
-
-## Request #179 - AUDIT & VERIFICATION OF RESET MECHANISM & HARDCODED DEFAULT BACKGROUND COLORS
-
-- Date: 2026-11-17 17:25:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only architectural audit and verification of hardcoded visual defaults, snapshot normalization, and reset restoration pipeline. No source code modified.
-- User instruction: "cek di harcode, saat saya ubha warna background smeua, apakah reset ada dan di default hardcode ada kode warna asli defaiult sehinggabisa reset".
-- Scope:
-  1. Audit static source files to verify that all original default background colors are permanently hardcoded.
-  2. Verify all levels of the Reset mechanism:
-     - Editor Draft level (`discardDraft` in `AdminEdit.vue`): abandons unsaved changes and reloads published/default state.
-     - System Factory level (`executeResetSystem` in `AdminMaintenance.vue`): calls Supabase RPC `reset_site_to_default()`, clearing live revisions and instantly hydrating from `createDefaultSiteSnapshot()`.
-  3. Confirm that published changes in Supabase `site_revisions` do not overwrite or mutate hardcoded defaults, ensuring 100% fail-safe recovery to original colors.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `src/data/default/visual/*.ts`, `src/data/default/contact.ts`, `src/editor/editorSnapshot.ts`, `src/pages/admin/AdminMaintenance.vue`, `src/pages/admin/AdminEdit.vue`.
-- Design references consulted: Visual references under `design/`.
-- Work actually performed:
-  - Inspected hardcoded defaults across all 8 section visual modules:
-    - `src/data/default/visual/portfolio.ts`: `#8D363A`
-    - `src/data/default/visual/about.ts`: `#FFF0BE`
-    - `src/data/default/visual/education.ts`: `#FFF0BE`
-    - `src/data/default/visual/college.ts`: `#FFF0BE`
-    - `src/data/default/visual/shs.ts`: `#FFF0BE`
-    - `src/data/default/visual/experience.ts`: `#FFF0BE`
-    - `src/data/default/visual/certificate.ts`: `#FDEBD6`
-    - `src/data/default/visual/contact.ts`: `#7B2329`
-    - `src/data/default/contact.ts`: `contact-detail-section` = `#7B2329`, `contact-message-section` = `#F6F4E8`
-  - Inspected `src/editor/editorSnapshot.ts` (`normalizeContactDetailSnapshot`): verified that all 10 background entity IDs have explicit `setBgDefault` fallbacks with these exact HEX values.
-  - Verified System Reset architecture: confirmed that `site_revisions` acts purely as an overlay; executing Reset deletes the overlay revision and triggers immediate fallback to `createDefaultSiteSnapshot()`, which compiles static factory defaults. It is technically impossible for the site to become unresettable.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, database, schemas, migrations, guest site, and configuration.
-- Decisions made: Confirmed 100% data integrity and fail-safe restorability. No code changes needed.
-- Unresolved decisions: None.
-- Validation performed: Static code audit of default files, snapshot engine, and maintenance actions.
-- Visual verification results: All hex values verified against visual references.
-- Current project status: Verified, stable, clean build, zero errors.
-- Next required step: Deliver clear, structured response to user.
-
-
-## Request #180 - AUDIT OF ARTIFACT DIRECTORY CONTENTS & SAFETY CLARIFICATION
-
-- Date: 2026-11-17 18:27:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only directory audit, inspection of artifact directory, and user advisory. No files deleted or modified.
-- User instruction: "oiya di folder artifact itu sampah atau apa, foto foto dan lainnya, cek, jangan sampai hapus file penting".
-- Scope:
-  1. Inspect directory `C:\Users\VivoBook\.gemini\antigravity\brain\0b4608d3-4260-456b-99a3-1d6a6103c66e`.
-  2. Categorize all stored file types: user-uploaded media (`.user_uploaded/`), automated visual verification screenshots (`inspector-*.png`, `verify-*.png`), architectural markdown artifacts (`implementation_plan.md`), temporary test scratch scripts (`scratch/`), and session continuity logs (`.system_generated/`).
-  3. Reassure user that NO files are deleted, protect user-uploaded reference images from accidental deletion, and explain distinction between Antigravity Brain storage and the active website repository in `d:\DITO\portfolio_natalia\portfolio-project`.
-- Specifications consulted: `AGENTS.md` (Rule 4, 6, 25), `.agents/rules/ponytail.md`.
-- Design references consulted: None (audit mode).
-- Work actually performed:
-  - Audited `C:\Users\VivoBook\.gemini\antigravity\brain\0b4608d3-4260-456b-99a3-1d6a6103c66e`: total 8,607 items (~391 MB across logs, steps, media, and verification captures).
-  - Identified `.user_uploaded`: 63 files of user-uploaded screenshots and reference images attached throughout conversation turns. Flagged as protected / critical context.
-  - Identified root PNG files: automated visual regression captures taken during Rule 7 visual verification loops.
-  - Identified root MD files: Antigravity UI Artifacts for major architectural plans.
-  - Identified `.system_generated`: chat session transcript, step outputs, and task logs needed by IDE Antigravity for conversational continuity.
-  - Formulated clear, transparent explanation for the user advising against deleting these files during active development.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All files in artifact directory and repository.
-- Decisions made: 0 files deleted. User advised on the role and safety of brain directory contents.
-- Unresolved decisions: None.
-- Validation performed: Directory listing, item counting, and disk usage analysis.
-- Visual verification results: Not applicable (read-only audit).
-- Current project status: Verified, stable, clean build, zero errors.
-- Next required step: Deliver clear, structured response to user.
-
-
-## Request #181 - AUDIT OF PROJECT REPOSITORY ARTIFACTS DIRECTORY (`/artifacts`)
-
-- Date: 2026-11-17 19:14:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only directory audit, inspection of test automation outputs, and user advisory. No files deleted or modified.
-- User instruction: "D:\DITO\portfolio_natalia\portfolio-project\artifacts ini maksudku".
-- Scope:
-  1. Inspect directory `D:\DITO\portfolio_natalia\portfolio-project\artifacts`.
-  2. Audit callers, writers, and references across `tests/*.mjs` and codebase.
-  3. Classify all 13 files: automated test evidence screenshots (`phase-*.png`, `inspector-*.png`, `color-picker-*.png`) and performance trace report (`phase-031-performance-trace.json`).
-  4. Clarify safety impact: confirm that files in this folder are purely automated test outputs (~3.65 MB), NOT source code, NOT database schemas, and NOT production website assets (which reside in `src/assets/`, `public/`, and `design/`).
-  5. Provide clear guidance to user on whether these files can be deleted without breaking the application or test suites.
-- Specifications consulted: `AGENTS.md` (Rule 4, 6, 21, 24, 25), `.agents/rules/ponytail.md`, `tests/*.mjs`.
-- Design references consulted: None (audit mode).
-- Work actually performed:
-  - Audited `D:\DITO\portfolio_natalia\portfolio-project\artifacts`: exactly 13 files totaling 3.65 MB.
-  - Cross-referenced against `tests/*.mjs`: verified that test scripts (`tests/animation-system-runtime.mjs`, `tests/production-pwa-runtime.mjs`, `tests/design-system-runtime.mjs`, etc.) write their visual verification captures directly to this folder with automatic `mkdir(..., { recursive: true })`.
-  - Confirmed that deleting files in `/artifacts` will NOT break the website build, guest site, admin editor, or future test executions.
-  - Confirmed that real website assets and protected design references reside safely in `design/`, `public/`, and `src/assets/`.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, assets (`public/`, `design/`), tests, and configuration.
-- Decisions made: Confirmed folder is purely automated test artifacts/evidence. No deletion performed.
-- Unresolved decisions: None.
-- Validation performed: Directory inspection, regex search in `tests/*.mjs`, and size measurement.
-- Visual verification results: Not applicable (read-only audit).
-- Current project status: Verified, stable, clean build, zero errors.
-- Next required step: Deliver clear, structured response to user.
-
-
-## Request #182 - PROJECT STATUS BRIEFING, OPENCODE ARCHITECTURE SUMMARY & COMPLETE TARGET ROADMAP
-
-- Date: 2026-11-17 21:32:00 +07:00 (Asia/Jakarta).
-- Execution mode: read-only project audit, historical status comparison, and comprehensive architecture briefing generation for OpenCode / OpenAI API integration. No code modified.
-- User instruction: "saya mau coba opencode dengan api openai, berikan aku ringkasan projek kita dan sudah sampai apa, dan target rencana lengkap".
-- Scope:
-  1. Compile an authoritative executive summary of the repository: tech stack, design philosophy, directory layout, and core constraints (`AGENTS.md`).
-  2. Document the complete current implementation status: Guest portfolio (8 sections + Contact Detail), Admin Studio (`/admin/*`), Visual Editor Engine, Draft/Publish pipeline, Supabase integration (40 migrations, Auth, Storage, RPCs), and automated testing suites.
-  3. Outline the complete roadmap and remaining milestone targets (mobile fine-tuning, Supabase keep-alive cron, production deployment, real content population).
-- Specifications consulted: `AGENTS.md`, `PROJECT-IMPLEMENTATION-LOG.md` (Requests #001 to #181), `md/archive/TALI-TEMALI_ADMIN_OPENCODE.md`, `tests/*.mjs`, `supabase/migrations/*.sql`.
-- Design references consulted: None (audit & briefing mode).
-- Work actually performed:
-  - Formulated a comprehensive, copy-paste ready project brief tailored for OpenCode / OpenAI API.
-  - Documented contrast between legacy archived spec (`TALI-TEMALI_ADMIN_OPENCODE.md`) and the current fully-implemented system baseline.
-  - Summarized all 8 guest sections, 6 admin pages, editor property registries, 40 database migrations, and 5 regression test suites.
-  - Formulated actionable, phased roadmap targets for future project iterations.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: None.
-- Files explicitly protected: All source code, assets, database, and configurations.
-- Decisions made: Comprehensive status briefing generated. Zero code or database modifications.
-- Unresolved decisions: None.
-- Validation performed: Codebase inspection across routes, stores, components, migrations, and test files.
-- Visual verification results: Not applicable (read-only audit).
-- Current project status: Verified, stable, clean build, zero errors.
-- Next required step: Deliver clear, structured response to user.
-
-
-## Request #183 - CLEANUP: DELETE AUTOMATED TEST ARTIFACT FILES IN `/artifacts`
-
-- Date: 2026-11-17 22:45:00 +07:00 (Asia/Jakarta).
-- Execution mode: targeted file deletion of disposable automated test outputs. No source code, assets, or database modified.
-- User instruction: "bersihkan yang aman".
-- Work actually performed:
-  - Executed `Remove-Item -Path artifacts\* -Force` to delete all 13 automated test evidence files (~3.65 MB): `color-picker-debug.png`, `color-picker-verified.png`, `inspector-*.png`, `phase-03*.png`, `phase-031-performance-trace.json`.
-  - Verified `artifacts/` now contains 0 files.
-  - Folder itself (`artifacts/`) is preserved; test scripts auto-recreate it and its contents on next test run.
-- Files created: None.
-- Files modified: `PROJECT-IMPLEMENTATION-LOG.md`.
-- Files deleted: 13 automated test artifacts from `artifacts/` (all confirmed safe to delete — not part of website, database, or design sources).
-- Files explicitly protected: `design/`, `public/`, `src/`, `supabase/`, `tests/`, all source code and configurations.
-- Decisions made: Cleanup executed as authorized by user. Zero risk.
-- Validation performed: Post-delete directory listing — 0 files remain in `artifacts/`.
-- Current project status: Verified, stable, clean build, zero errors.
-- Next required step: Await next user instruction.
-
-
-## Request #184 - REVISION: BACKGROUND COLOR PICKER (REMOVE RGB SCRUB, RENAME ALPHA TO OPACITY, FIX POPOVER POSITION)
-
-- Date: 2026-11-18 01:16:00 +07:00 (Asia/Jakarta).
-- Execution mode: surgical frontend UI revision and visual verification on `PropertyColorControl.vue`. Zero database or migration changes.
-- User instruction: "pengontrol warna background, ada revisi. hilangkan kontrol seret kanan kiri untuk rgb, lalu alpha untuk apa? opacity? kalau iya mka ubah teksnya, posisi bagian yang muncul saat atur background terlalu mentok bawah, perbaiki".
-- Scope:
-  1. Remove the horizontal drag-scrub (`↔`) handle from R, G, B inputs inside `PropertyColorControl.vue`.
-  2. Rename the `Alpha` label to `Opacity` (clarifying its transparency control role) while keeping `.alpha-control` selector compatibility for tests.
-  3. Fix `.color-popover` positioning so it no longer clips or hits the bottom edge of the viewport when triggered near the bottom of the inspector sidebar.
-- Specifications consulted: `AGENTS.md`, `.agents/rules/ponytail.md`, `.agents/skills/ponytail/SKILL.md`, `src/pages/admin/components/property-controls/PropertyColorControl.vue`, `src/pages/admin/AdminEdit.vue`, `tests/contact-detail-editor-runtime.mjs`, `tests/editor-professional-ux-runtime.mjs`.
-- Design references consulted: User uploaded screenshot `media_1794938966755_45b0bcdc.png`.
-- Work actually performed:
-  - In `src/pages/admin/components/property-controls/PropertyColorControl.vue`:
-    - Replaced `<PropertyInputControl control="number" />` in `.rgb-grid` with native `<input type="number" min="0" max="255" step="1" />` (handling intermediate empty string cleanly on input and clamping `0..255` on blur), removing the unused `PropertyInputControl` import and `.numeric-scrub` CSS overrides.
-    - Renamed visible label from `Alpha` to `Opacity` and widened the label column (`grid-template-columns: auto minmax(0,1fr) 2.3rem`).
-    - Switched `.color-popover` from bottom-only `position: absolute` to viewport-aware `position: fixed` with `max-height: calc(100vh - 24px); overflow-y: auto;` and `updatePopoverPosition()` (flips above trigger when bottom space is insufficient, or clamps safely within viewport / places beside trigger when neither above nor below fits; tracks scroll and resize).
-- Files created: None in repository (temporary visual check screenshot stored in conversation artifact folder).
-- Files modified:
-  - `src/pages/admin/components/property-controls/PropertyColorControl.vue`
-  - `PROJECT-IMPLEMENTATION-LOG.md`
-- Files deleted: None.
-- Files explicitly protected: All database schemas, migrations `0001-0040`, guest pages, `design/`, `public/`.
-- Decisions made: Kept `.color-popover` inside the component DOM (avoiding `<Teleport>`) and preserved `.alpha-control` class to maintain 100% compatibility with existing runtime tests.
-- Unresolved decisions: None.
-- Validation performed:
-  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (Vite 8.2.1, 2,052 modules transformed).
+  - `node tests/section-bg-reapply-runtime.mjs` -> PASS (8/8 Home sections, `ContactDetail`, `About` button/text/dynamic image across canvas clicks, `Page.reload`, Publish, and Guest Certificate expand; 0 runtime errors / 0 broken images).
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS.
+  - `node tests/about-media-drag-runtime.mjs` -> PASS.
+  - `node tests/button-panel-runtime.mjs` -> PASS.
+  - `node tests/editor-tab-persistence-runtime.mjs` -> PASS.
   - `node tests/contact-detail-editor-runtime.mjs` -> PASS.
-  - Headless Chrome 1366x768 visual verification on `contact-detail-section` (`btnRect: top 706..751`, `popRect: top 323..698`, `scrubCount: 0`, `rgbInputCount: 3`, `alphaLabel: "Opacity"`, live RGB edit `#7B2329` -> `#c82329`) -> PASS.
-  - `npm run build` -> verified clean.
-- Visual verification results: Inspected rendered screenshot `color-popover-revised.png`; confirmed clean RGB number inputs without `↔` handles, `OPACITY` label, and popover cleanly positioned above the bottom-edge trigger with all controls fully visible.
-- Current project status: Verified, stable, clean build, zero errors.
+  - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS.
+  - `node tests/editor-professional-ux-runtime.mjs` -> PASS.
+  - `npm run test:regression` (`auth-session-sync-runtime.mjs`, `admin-certificates-retention-runtime.mjs`, `rollback-revision-numbering-runtime.mjs`, `storage-cleanup-runtime.mjs`, `production-pwa-runtime.mjs`) -> PASS (exit 0).
+- Visual verification results: Inspected rendered Chromium screenshot `section-bg-reapply-editor.png` (captured inside artifact scratch directory) showing `Portfolio` (`#1f3a4d`), `About` (`#445522`), `About CTA` (`#116644`), inline `JOKOWI` heading, uploaded external dynamic `About` image, selected `about-foreground-portrait` with 4 corner handles, and `Education` (`#283655`) all remaining visually intact simultaneously.
+- Current project status: Verified clean build, full E2E and regression pass, `ARTIFACTS_COUNT=0`.
 - Next required step: Await next user instruction.
+
+## Request #196 - DIAGNOSE AND FIX DRAFT SAVE FAILURE (`media.styles.about-frame-main.outlineWidth is invalid`)
+
+- Date: 2026-12-05 13:44:16 +07:00 (Asia/Jakarta).
+- Execution mode: Read-only DB & client validation audit followed by Ponytail (`full`) root-cause fix, input-clamping fix, non-destructive legacy outline sanitization, E2E verification, regression suite, build verification, and logging. Zero database schema/row mutations.
+- User instruction: Diagnose why Draft Save failed (`Invalid editor snapshot: media.styles.about-frame-main.outlineWidth is invalid.`), confirm whether it is a database error, and fix it safely without accidentally deleting user edits.
+- Specifications consulted: `AGENTS.md` (Rules 4, 6, 7, 11, 12, 37), `.agents/rules/ponytail.md`, `.agents/skills/ponytail/SKILL.md`, `src/editor/editorSnapshot.ts`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/editor/responsiveLayout.ts`, `src/repositories/editorRevisionRepository.ts`, `src/pages/admin/components/property-controls/PropertyInputControl.vue`, `src/pages/admin/components/PropertyControl.vue`, `src/pages/admin/AdminEdit.vue`, Supabase schema via read-only `list_tables`.
+- Design references consulted: User uploaded screenshot `media_1796450823976_3a1a76ad.png` showing `Draft save failed — Invalid editor snapshot: media.styles.about-frame-main.outlineWidth is invalid.` and prior screenshot `media_1796448167054_ae83c6d8.png` (`Outline Thickness: 226,95 px`).
+- Work actually performed:
+  - **Confirmed NOT a database error**: Checked Supabase `public` tables via `list_tables` (`public.site_revisions` has `0` rows). Error is thrown client-side by `assertSnapshot()` -> `validateEditorSnapshot()` in `src/repositories/editorRevisionRepository.ts:159-160` and `src/editor/editorSnapshot.ts:316` before any Postgres request runs.
+  - **Root cause identified**:
+    1. `media.outlineWidth` in `src/editor/propertyRegistry.ts:329` validated `validNumber(0, 64)` but omitted top-level `minimum: 0, maximum: 64, step: 1`, so `PropertyInputControl` allowed scrubbing/typing values > 64 (e.g. `226.95`) straight into `editor.draftSnapshot` and `sessionStorage`. Similarly, `PropertyInputControl.vue` `update()` fell through to emit `NaN` when a number field input was non-finite.
+    2. After Request #194 removed the `Outline` / `Thickness` UI control from framed photo slots (`about-frame-main`, `about-frame-back-2`, etc.), legacy/unsaved `media.styles['about-frame-main'].outlineWidth` values (> 64) remained trapped in user `draftSnapshot` / `sessionStorage` with no visible UI control to reset them.
+  - **Minimal non-destructive fixes applied**:
+    - Added `minimum: 0, maximum: 64, step: 1` to `media.outlineWidth` (and `minimum: -36000, maximum: 36000` on `font.rotate`, `media.rotate`, `position.rotation`) in `src/editor/propertyRegistry.ts`.
+    - Returned early in `PropertyInputControl.vue` `update()` when `!Number.isFinite(num)` for numeric inputs instead of emitting `NaN`.
+    - Added exported `sanitizeLegacyMediaOutlines(snapshot, unsupportedEntityIds?)` in `src/editor/editorSnapshot.ts` (preserving strict schema rejection inside `validateEditorSnapshot()`). On unsupported entities (frames whose `media-outline` capability was removed and their responsive IDs), only resets `outlineEnabled: false` and out-of-range `outlineWidth: 1` without touching `objectFit`, `aspectRatioLocked`, `aspectRatio`, layout, text, colors, or other objects; on cutout/dynamic images, clamps out-of-range numeric `outlineWidth` into `0..64`.
+    - Called `sanitizeDraftMediaOutlines()` during `initializeEditor()` (after `editor.registerObjects`) and at the start of `saveDraft()` in `src/pages/admin/AdminEdit.vue`.
+    - Added assertions in `tests/editor-ux-polish-runtime.mjs` verifying `media.outlineWidth` `0..64` input clamping, strict `validateEditorSnapshot` trust-boundary rejection for `outlineWidth: 226.95`, and successful `.tbar-save` (`Saved`) while preserving `about-frame-main` `objectFit: 'contain'`, `aspectRatioLocked: true`, and `about` text edits.
+- Files created: None.
+- Files modified:
+  - `src/editor/propertyRegistry.ts`
+  - `src/pages/admin/components/property-controls/PropertyInputControl.vue`
+  - `src/editor/editorSnapshot.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `tests/editor-ux-polish-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (`artifacts/` verified at `0` files).
+- Files explicitly protected: `package.json`, `package-lock.json`, `supabase/`, `public/`, Supabase database tables (read-only check only), schema validator `validateEditorSnapshot` strictness.
+- Decisions made: Kept `validateEditorSnapshot()` strict at trust boundaries while repairing trapped legacy/out-of-range `outlineWidth` entries on Editor initialization and before Save Draft without dropping any user edits.
+- Unresolved decisions: None.
+- Validation performed (with `$env:CHROME_PATH` set; run after final edit):
+  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (Vite 8.2.1, 2,052 modules transformed).
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS (includes `media.outlineWidth` `0..64` clamping + legacy `about-frame-main.outlineWidth = 226.95` non-destructive Save Draft recovery).
+  - `node tests/section-bg-reapply-runtime.mjs` -> PASS.
+  - `node tests/about-media-drag-runtime.mjs` -> PASS.
+  - `node tests/media-image-effects-runtime.mjs` -> PASS.
+  - `node tests/editor-tab-persistence-runtime.mjs` -> PASS.
+  - `node tests/button-panel-runtime.mjs` -> PASS.
+  - `node tests/contact-detail-editor-runtime.mjs` -> PASS.
+  - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS.
+  - `node tests/editor-professional-ux-runtime.mjs` -> PASS.
+  - `node tests/human-friendly-inspector-runtime.mjs` -> PASS.
+  - `npm run test:regression` (`auth-session-sync-runtime.mjs`, `admin-certificates-retention-runtime.mjs`, `rollback-revision-numbering-runtime.mjs`, `storage-cleanup-runtime.mjs`, `production-pwa-runtime.mjs`) -> PASS (exit 0).
+- Visual verification results: Verified failure reason from user screenshot `media_1796450823976_3a1a76ad.png` & `media_1796448167054_ae83c6d8.png`; E2E assertions verified `.editor-save-status === 'Saved'` cleanly without data loss. Formal `design/` comparison not applicable (`design/` folder absent).
+- Current project status: Verified clean build, full E2E and regression pass, `ARTIFACTS_COUNT=0`.
+- Next required step: Await next user instruction.
+
+## Request #197 - READ-ONLY PONYTAIL VERIFICATION AUDIT OF REQUESTS #195 AND #196
+
+- Date: 2026-12-05 14:23:32 +07:00 (Asia/Jakarta).
+- Execution mode: Strict read-only inspection and architectural/edge-case verification under `AGENTS.md` Rule 25 and `.agents/rules/ponytail.md` (`full`). No source or test files modified.
+- User instruction: "verifikasi perbaikannya apakah ssudah terbaik. pakai ponytail"
+- Scope: Verify whether the recent fixes across Requests #195 and #196 are already optimal or still leave real gaps/edge cases.
+- Specifications & files consulted: `AGENTS.md` (Rules 4, 6, 25), `.agents/rules/ponytail.md`, `.agents/skills/ponytail/SKILL.md`, `src/pages/admin/AdminEdit.vue`, `src/editor/editorSnapshot.ts`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/components/property-controls/PropertyInputControl.vue`, `src/components/GuestNavbar.vue`, `src/components/EducationGlobal.vue`, `src/sections/` & `src/components/` `:style` bindings, recent logs in `PROJECT-IMPLEMENTATION-LOG.md`.
+- Design references consulted: None (read-only code & test inspection).
+- Audit findings:
+  - **What is solid and Ponytail-compliant**:
+    - Request #196 fixes the root causes without weakening `validateEditorSnapshot()` at trust boundaries: `media.outlineWidth` now sets `minimum: 0, maximum: 64, step: 1`, rotation properties carry `-36000..36000`, `PropertyInputControl.vue` ignores non-finite numeric input instead of emitting `NaN`, `sanitizeLegacyMediaOutlines()` heals only dead/out-of-range outline fields on load and before `saveDraft()` without deleting user settings/content, and `hydrateEditorPreviewSnapshot()` runs safely without throwing on legacy invalid `outlineWidth`.
+    - Request #195 solves Vue `:style` wipeouts across all 8 Home sections, `ContactDetail`, `PhotoArea`, `HomePage`, canvas click-selects (`previewDrag?.moved`), and HMR remounts cleanly via `provideSnapshotDomReapply` / `useSnapshotDomReapply()` without invasive template rewrites.
+  - **Real remaining gaps identified**:
+    1. `src/components/GuestNavbar.vue` still binds `:style` on `[data-entity-id="navigation-brand"]` and nav link `[data-entity-id]` elements (`isScrolled` / `activeKey` / `pillReady` reactivity) without calling `useSnapshotDomReapply()`, so scrolling can trigger a navbar-only re-render that overwrites customized brand/nav typography styles without triggering `PortfolioSection.vue`'s `onUpdated`.
+    2. In `src/pages/admin/AdminEdit.vue:1495`, `editorHasChanges.value` still checks `restoredUnsaved ? editor.hasUnsavedChanges : false` instead of `restoredUnsaved || repairedLegacyOutline`, so loading a DB Saved Draft with repaired legacy outline sets `editor.hasUnsavedChanges = true` while leaving the initial toolbar status (`editorSaveStatus`) blank until another edit occurs. Plus `tests/editor-ux-polish-runtime.mjs` tests healing from active state via `.tbar-save`, not yet a `Page.reload` cycle from `sessionStorage` seeded with `outlineWidth: 226.95`.
+    3. Minor UX note in `src/pages/admin/components/property-controls/PropertyInputControl.vue:56-68`: clearing a numeric input to `""` while typing immediately evaluates `Number("") === 0` (clamped to `minimum`) on `input` rather than allowing an empty intermediate edit before `blur`.
+- Files created: None.
+- Files modified: `PROJECT-IMPLEMENTATION-LOG.md` (mandatory audit log entry).
+- Files deleted: None (`src/`, `tests/`, `package.json`, `supabase/`, `public/` untouched).
+- Decisions made: Kept audit strictly read-only per `AGENTS.md` Rule 25; awaiting user instruction before patching the minor gaps found.
+- Unresolved decisions: Whether the user wants the 2 small remaining gaps (`GuestNavbar.vue` + `editorHasChanges` on `repairedLegacyOutline` + `sessionStorage` reload test) patched next.
+- Validation performed: Static code/caller audit (`rg -n` over `:style` bindings, `textContent` mutations, bounded numeric metadata, `AdminEdit.vue` initialization & save paths) on top of the post-edit build/E2E/regression runs recorded in Requests #195–#196.
+- Visual verification results: Not applicable for read-only audit (`Belum dilakukan` anew).
+- Current project status: Verified baseline remains passing (`Request #196`); 2 minor real edge cases flagged for optional follow-up.
+- Next required step: Present honest audit verdict to the user and await confirmation if follow-up fixes are desired.

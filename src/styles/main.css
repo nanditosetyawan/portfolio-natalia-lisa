@@ -1,4 +1,69 @@
 @import "tailwindcss";
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-wght-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Georgia';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('../assets/fonts/source-serif-4-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Georgia';
+  font-style: italic;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('../assets/fonts/source-serif-4-latin-wght-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Arial';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/public-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Arial';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/public-sans-latin-wght-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Impact';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/roboto-condensed-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Impact';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/roboto-condensed-latin-wght-italic.woff2') format('woff2');
+}
+
 /* Published Snapshot hover state. This is Guest Runtime styling only; editor
    selection/hover overlays remain scoped to AdminEdit.vue. */
 .published-runtime-hover-color:hover {
@@ -10,18 +75,6 @@
   color: var(--snapshot-runtime-hover-color) !important;
 }
 
-/* Image Hover Style is deliberately separate from configurable Animation
-   hover motion. Canonical media opacity remains the base value. */
-.snapshot-runtime-media-hover {
-  transition: opacity var(--ds-transition, 200ms ease);
-}
-
-.snapshot-runtime-media-hover:hover {
-  opacity: calc(var(--snapshot-runtime-media-opacity, 1) * .86) !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .snapshot-runtime-media-hover {
-    transition: none;
-  }
+.snapshot-runtime-button-hover:hover {
+  background-color: var(--snapshot-runtime-hover-bg) !important;
 }

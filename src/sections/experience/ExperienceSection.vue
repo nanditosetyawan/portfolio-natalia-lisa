@@ -219,12 +219,14 @@ import PhotoArea from '../../components/PhotoArea.vue'
 import { usePhotoAreaImagesStore } from '../../stores/photoAreaImages'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
+import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 
 // ──────────────────────────────────────────────
 // DATA
 // ──────────────────────────────────────────────
 const site = useSiteStore()
 const editorStore = useEditorStore()
+useSnapshotDomReapply()
 const items = computed(() => site.experienceEntries)
 const sectionTitle = computed(() => site.current.content.experience.title)
 const vConfig = computed(() => site.current.visual.experience)

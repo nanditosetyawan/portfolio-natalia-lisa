@@ -57,18 +57,27 @@ export function useEditorObjectRegistry(snapshot?: ComputedRef<EditorSnapshot>):
     for (const area of photoRegistry.areas.value) {
       const existing = objects.get(area.id)
       const fitPath = mediaFitPath(area.id)
+      const isFrameSlot = !site.current.mediaUsages.some((candidate) => candidate.id === area.id)
+      const excludedCapabilities = isFrameSlot
+        ? [...new Set([...(existing?.ux?.excludedCapabilities ?? []), 'media-insert', 'media-outline'])]
+        : existing?.ux?.excludedCapabilities
       const object = createEditorObject({
         id: area.id,
         section: area.section,
         label: existing?.label ?? area.label,
         kind: 'media',
         objectType: 'Image',
-        capabilities: [...(existing?.capabilities ?? []), ...(fitPath ? ['media-fit'] : [])],
+        capabilities: [
+          ...(existing?.capabilities ?? []),
+          ...(fitPath ? ['media-fit'] : []),
+          ...(isFrameSlot ? ['media-slot-upload'] : [])
+        ],
         propertyValues: existing?.propertyValues,
         isMedia: true,
         ux: {
           ...existing?.ux,
-          mediaFitPath: fitPath
+          mediaFitPath: fitPath,
+          ...(excludedCapabilities?.length ? { excludedCapabilities } : {})
         }
       }, existing?.order ?? order++)
       objects.set(object.id, {

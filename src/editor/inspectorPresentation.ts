@@ -14,7 +14,7 @@ export type InspectorPropertyClassification =
   | 'NOT APPLICABLE TO CURRENT OBJECT'
 
 export type InspectorPresentationMode = 'simple' | 'advanced' | 'hidden'
-export type InspectorValueAdapterId = 'identity' | 'css-pixels' | 'rotation-degrees' | 'opacity-percent' | 'font-family'
+export type InspectorValueAdapterId = 'identity' | 'css-pixels' | 'rotation-degrees' | 'opacity-percent' | 'font-family' | 'font-weight' | 'color'
 
 export interface InspectorPresentationDefinition {
   label?: string
@@ -48,6 +48,8 @@ export interface InspectorPresentationDefinition {
     categoryLabel?: string
     categoryOrder?: number
     order?: number
+    rowKey?: string
+    mode?: InspectorPresentationMode
     advancedRaw?: boolean
     advancedEditable?: boolean
     controlOptions?: Record<string, EditorValue>
@@ -80,6 +82,7 @@ interface CategoryPresentation {
 
 const categoryPresentation: Record<string, CategoryPresentation> = {
   content: { category: 'content', categoryLabel: 'CONTENT', categoryOrder: 0 },
+  button: { category: 'button', categoryLabel: 'BUTTON', categoryOrder: 10 },
   font: { category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10 },
   media: { category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20 },
   layout: { category: 'layout', categoryLabel: 'BOX PARAGRAF', categoryOrder: 30 },
@@ -130,22 +133,36 @@ const advanced = (label?: string, overrides: InspectorPresentationDefinition = {
   ...overrides
 })
 
+const buttonOverride = (
+  order: number,
+  extra: Partial<Omit<NonNullable<InspectorPresentationDefinition['typeOverrides']>[number], 'objectTypes' | 'category' | 'categoryLabel' | 'categoryOrder' | 'order'>> = {}
+) => [{
+  objectTypes: ['Button'] as EditorObjectType[],
+  category: 'button',
+  categoryLabel: 'BUTTON',
+  categoryOrder: 10,
+  order,
+  ...extra
+}]
+
 registerMany([
   ['font.family', {
-    control: 'select', adapter: 'font-family', classification: 'NEEDS FRIENDLY ADAPTER', advancedRaw: true,
-    problem: 'The current text field exposes a raw font-family stack.', friendlyUi: 'A dropdown of fonts already shipped by the project.'
+    control: 'select', adapter: 'font-family', resolvedStyle: 'font-family', classification: 'NEEDS FRIENDLY ADAPTER', advancedRaw: true,
+    problem: 'The current text field exposes a raw font-family stack.', friendlyUi: 'A dropdown of fonts already shipped by the project.',
+    typeOverrides: buttonOverride(20)
   }],
-  ['font.size', pxAdapter('Size', { minimum: 1, maximum: 500, rowKey: 'font-size-spacing', resolvedStyle: 'font-size' })],
-  ['font.spacing', pxAdapter('Letter spacing', { minimum: -100, maximum: 200, rowKey: 'font-size-spacing', resolvedStyle: 'letter-spacing' })],
-  ['font.color', { friendlyUi: 'Color swatch, global colors, recent colors, custom picker, and opacity.' }],
+  ['font.size', pxAdapter('Size', { minimum: 1, maximum: 500, rowKey: 'font-size-spacing', resolvedStyle: 'font-size', typeOverrides: buttonOverride(25, { label: 'Font size', rowKey: 'font-size-spacing' }) })],
+  ['font.spacing', pxAdapter('Letter spacing', { minimum: -100, maximum: 200, rowKey: 'font-size-spacing', resolvedStyle: 'letter-spacing', typeOverrides: buttonOverride(26, { rowKey: 'font-size-spacing' }) })],
+  ['font.color', { adapter: 'color', resolvedStyle: 'color', friendlyUi: 'Color swatch, global colors, recent colors, custom picker, and opacity.', typeOverrides: buttonOverride(12, { label: 'Font color', rowKey: 'button-colors' }) }],
   ['font.shadow', {
     label: 'Shadow', control: 'shadow', classification: 'NEEDS FRIENDLY ADAPTER', advancedRaw: true, advancedEditable: true,
-    controlOptions: { allowSpread: false, maxBlur: 100 }, problem: 'A raw CSS text-shadow string is exposed.', friendlyUi: 'On/off with X, Y, Blur, Color, and Opacity.'
+    controlOptions: { allowSpread: false, maxBlur: 100 }, problem: 'A raw CSS text-shadow string is exposed.', friendlyUi: 'On/off with X, Y, Blur, Color, and Opacity.',
+    hiddenForTypes: ['Button']
   }],
-  ['font.hover', { category: 'interaction', categoryLabel: 'INTERACTION', categoryOrder: 70, label: 'Hover style', order: 105, hideWhenUnavailable: true }],
-  ['font.positionX', { label: 'X', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true }],
-  ['font.positionY', { label: 'Y', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true }],
-  ['font.rotate', { label: 'Rotate', unit: '°' }],
+  ['font.hover', { category: 'interaction', categoryLabel: 'INTERACTION', categoryOrder: 70, label: 'Hover style', order: 105, hideWhenUnavailable: true, typeOverrides: buttonOverride(16, { label: 'Font hover color' }) }],
+  ['font.positionX', { label: 'X', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true, typeOverrides: buttonOverride(60, { rowKey: 'font-position' }) }],
+  ['font.positionY', { label: 'Y', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true, typeOverrides: buttonOverride(61, { rowKey: 'font-position' }) }],
+  ['font.rotate', { label: 'Rotate', unit: '°', typeOverrides: buttonOverride(65) }],
 
   ['media.preview', { order: 5 }],
   ['media.upload', { label: 'Upload New Image', order: 10, helperText: 'Upload a reusable asset and add another image to this part of the page.' }],
@@ -159,7 +176,7 @@ registerMany([
   ['media.aspectRatioLocked', { label: 'Lock proportions', order: 52, hideWhenUnavailable: true }],
   ['media.fit', { label: 'Fit', order: 60, hideWhenUnavailable: true }],
   ['media.crop', { label: 'Image focus', order: 61 }],
-  ['media.hover', { label: 'Hover Style', order: 70, hideWhenUnavailable: true, helperText: 'A subtle image emphasis on pointer hover. Motion remains in Animation.' }],
+  ['media.hover', { label: 'Hover Style', order: 70, hiddenForTypes: ['Image'], hideWhenUnavailable: true, helperText: 'A subtle image emphasis on pointer hover. Motion remains in Animation.' }],
   ['media.positionX', { label: 'X', unit: 'px', order: 80, rowKey: 'media-position', hideWhenUnavailable: true }],
   ['media.positionY', { label: 'Y', unit: 'px', order: 81, rowKey: 'media-position', hideWhenUnavailable: true }],
   ['media.outlineEnabled', { order: 90, hideWhenUnavailable: true }],
@@ -173,7 +190,7 @@ registerMany([
   ['media.rotate', { label: 'Rotate', order: 120, unit: '°' }],
 
   ['layout.margin', pxAdapter('Outer spacing', { minimum: -10000, maximum: 10000, rowKey: 'layout-spacing', resolvedStyle: 'margin-top', advancedForTypes: ['Text', 'Image'] })],
-  ['layout.padding', pxAdapter('Inner spacing', { minimum: 0, maximum: 10000, rowKey: 'layout-spacing', resolvedStyle: 'padding-top', advancedForTypes: ['Text', 'Image'] })],
+  ['layout.padding', pxAdapter('Inner spacing', { minimum: 0, maximum: 10000, rowKey: 'layout-spacing', resolvedStyle: 'padding-top', advancedForTypes: ['Text', 'Image'], typeOverrides: buttonOverride(45, { label: 'Button padding', rowKey: 'button-box' }) })],
   ['layout.alignment', {
     label: 'Legacy alignment', mode: 'hidden', classification: 'DUPLICATE / REDUNDANT', options: [
       { label: 'Start', value: 'start' }, { label: 'Center', value: 'center' }, { label: 'End', value: 'end' },
@@ -190,8 +207,8 @@ registerMany([
   }],
   ['position.x', { label: 'X', unit: 'px', rowKey: 'position-xy', hiddenForTypes: ['Text', 'Button', 'Image'], classification: 'DUPLICATE / REDUNDANT' }],
   ['position.y', { label: 'Y', unit: 'px', rowKey: 'position-xy', hiddenForTypes: ['Text', 'Button', 'Image'], classification: 'DUPLICATE / REDUNDANT' }],
-  ['position.width', pxAdapter('Width', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image'], resolvedStyle: 'width' })],
-  ['position.height', pxAdapter('Height', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image'], resolvedStyle: 'height' })],
+  ['position.width', pxAdapter('Width', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image'], resolvedStyle: 'width', typeOverrides: buttonOverride(40, { label: 'Button width', rowKey: 'position-size' }) })],
+  ['position.height', pxAdapter('Height', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image'], resolvedStyle: 'height', typeOverrides: buttonOverride(41, { label: 'Button height', rowKey: 'position-size' }) })],
   ['position.rotation', { label: 'Rotate', unit: '°', hiddenForTypes: ['Text', 'Button', 'Image'], classification: 'DUPLICATE / REDUNDANT' }],
 
   ['effects.opacity', {
@@ -200,30 +217,40 @@ registerMany([
   }],
   ['effects.shadow', {
     control: 'shadow', classification: 'NEEDS FRIENDLY ADAPTER', advancedRaw: true, advancedEditable: true,
-    controlOptions: { allowSpread: true }, advancedForTypes: ['Text', 'Button'], label: 'Element shadow',
+    controlOptions: { allowSpread: true }, advancedForTypes: ['Text'], hiddenForTypes: ['Image'], label: 'Element shadow',
     problem: 'Text already owns its normal Shadow control; box shadow is an expert bounding-box effect.',
     friendlyUi: 'On/off with X, Y, Blur, Spread, Color, and Opacity.',
-    typeOverrides: [{
-      objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 95,
-      label: 'Image Shadow', controlOptions: { allowSpread: false }, advancedRaw: false, advancedEditable: false,
-      problem: 'A rectangular box shadow does not follow transparent image pixels.',
-      friendlyUi: 'On/off with X, Y, Blur, Color, and Opacity; rendered against image alpha.'
-    }]
+    typeOverrides: [
+      ...buttonOverride(55, {
+        label: 'Button shadow', mode: 'simple', advancedRaw: false, advancedEditable: false,
+        friendlyUi: 'On/off with X, Y, Blur, Spread, Color, and Opacity.'
+      })
+    ]
   }],
   ['effects.blur', { unit: 'px', minimum: 0, maximum: 100, step: 1 }],
   ['effects.border', {
     control: 'border', classification: 'NEEDS FRIENDLY ADAPTER', advancedRaw: true, advancedEditable: true,
     hiddenForTypes: ['Image'], problem: 'A raw CSS border shorthand is exposed.', friendlyUi: 'On/off with Thickness, Style, and Color.',
-    typeOverrides: [{
-      objectTypes: ['Text'],
-      label: 'Text Outline',
-      controlOptions: { textOutline: true },
-      problem: 'Text needs a glyph stroke rather than a rectangular element border.',
-      friendlyUi: 'On/off with glyph-outline Thickness and Color.'
-    }]
+    typeOverrides: [
+      {
+        objectTypes: ['Text'],
+        label: 'Text Outline',
+        controlOptions: { textOutline: true },
+        problem: 'Text needs a glyph stroke rather than a rectangular element border.',
+        friendlyUi: 'On/off with glyph-outline Thickness and Color.'
+      },
+      ...buttonOverride(50, { label: 'Border' })
+    ]
   }],
-  ['effects.radius', pxAdapter('Corner radius', { minimum: 0, maximum: 5000, hiddenForTypes: ['Image'], resolvedStyle: 'border-radius' })],
-  ['effects.background', { label: 'Background color' }],
+  ['effects.radius', pxAdapter('Corner radius', { minimum: 0, maximum: 5000, hiddenForTypes: ['Image'], resolvedStyle: 'border-radius', typeOverrides: buttonOverride(46, { rowKey: 'button-box' }) })],
+  ['effects.background', {
+    label: 'Background color', adapter: 'color', resolvedStyle: 'background-color',
+    typeOverrides: buttonOverride(10, { label: 'Button color', rowKey: 'button-colors', friendlyUi: 'Button background fill color.' })
+  }],
+  ['button.hoverBackground', {
+    category: 'button', categoryLabel: 'BUTTON', categoryOrder: 10, label: 'Button hover color', order: 15,
+    hideWhenUnavailable: true, friendlyUi: 'Color shown when pointing at the button.'
+  }],
 
   ['animation.fillMode', advanced('Fill behavior')],
   ['animation.hover', { category: 'interaction', categoryLabel: 'INTERACTION', categoryOrder: 70, label: 'Hover motion' }],
@@ -256,6 +283,7 @@ registerMany([
     order: 66,
     rowKey: 'font-weight-style',
     control: 'select',
+    adapter: 'font-weight',
     resolvedStyle: 'font-weight',
     options: [
       { label: 'Light', value: '300' },
@@ -267,7 +295,8 @@ registerMany([
       { label: 'Black', value: '900' }
     ],
     classification: 'USER-FRIENDLY',
-    friendlyUi: 'Font weight thickness preset.'
+    friendlyUi: 'Font weight thickness preset.',
+    typeOverrides: buttonOverride(30, { rowKey: 'font-weight-style' })
   }],
   ['font.style', {
     label: 'Style',
@@ -279,7 +308,8 @@ registerMany([
     control: 'segmented',
     resolvedStyle: 'font-style',
     classification: 'USER-FRIENDLY',
-    friendlyUi: 'Normal or italic text style.'
+    friendlyUi: 'Normal or italic text style.',
+    typeOverrides: buttonOverride(31, { rowKey: 'font-weight-style' })
   }],
   ['media.slotUpload', {
     label: 'Upload Image',
@@ -297,7 +327,8 @@ registerMany([
     options: [
       { label: 'Left', value: 'left' }, { label: 'Center', value: 'center' },
       { label: 'Right', value: 'right' }, { label: 'Justify', value: 'justify' }
-    ], classification: 'USER-FRIENDLY', friendlyUi: 'Left, center, right, or justified text alignment.'
+    ], classification: 'USER-FRIENDLY', friendlyUi: 'Left, center, right, or justified text alignment.',
+    hiddenForTypes: ['Button']
   }],
   ['runtime.positionMode', advanced('Position behavior')],
   ['runtime.zIndex', advanced('Layer order')],
@@ -469,6 +500,38 @@ function degreeValue(value: EditorValue): number | null {
   return match ? Number(match[1]) : null
 }
 
+const fontWeightPresets = [300, 400, 500, 600, 700, 800, 900] as const
+
+function fontWeightOptionValue(value: EditorValue): string | null {
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLocaleLowerCase()
+    if (!normalized) return null
+    if (normalized === 'normal') return '400'
+    if (normalized === 'bold' || normalized === 'bolder') return '700'
+    if (normalized === 'lighter') return '300'
+  }
+  const numeric = finiteNumber(value)
+  if (numeric === null) return null
+  const nearest = fontWeightPresets.reduce((best, candidate) => (
+    Math.abs(candidate - numeric) < Math.abs(best - numeric) ? candidate : best
+  ), 400)
+  return String(nearest)
+}
+
+function cssColorToHex(value: EditorValue): string | null {
+  if (typeof value !== 'string') return null
+  const input = value.trim()
+  if (!input) return null
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(input) || input.toLowerCase() === 'transparent') return input.toLowerCase()
+  const match = input.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i)
+  if (!match) return null
+  const alpha = match[4] === undefined ? 1 : Number(match[4])
+  if (Number.isFinite(alpha) && alpha <= 0) return 'transparent'
+  const hex = (raw: string | undefined) => Math.min(255, Math.max(0, Math.round(Number(raw ?? 0)))).toString(16).padStart(2, '0')
+  const base = `#${hex(match[1])}${hex(match[2])}${hex(match[3])}`
+  return alpha < 0.999 ? `${base}${Math.min(255, Math.max(0, Math.round(alpha * 255))).toString(16).padStart(2, '0')}` : base
+}
+
 export function formatInspectorValue(
   presentation: ResolvedInspectorPresentation,
   canonicalValue: EditorValue,
@@ -481,7 +544,21 @@ export function formatInspectorValue(
   }
   if (presentation.adapter === 'rotation-degrees') return rounded(degreeValue(canonicalValue) ?? 0)
   if (presentation.adapter === 'opacity-percent') return rounded((finiteNumber(canonicalValue) ?? 1) * 100)
-  if (presentation.adapter === 'font-family') return typeof canonicalValue === 'string' ? canonicalValue : ''
+  if (presentation.adapter === 'font-family') {
+    if (typeof canonicalValue === 'string' && canonicalValue.trim()) return canonicalValue
+    const resolvedName = typeof resolvedValue === 'string' ? firstFontName(resolvedValue) : ''
+    const matched = resolvedName
+      ? shippedFontOptions.find((option) => option.label.toLocaleLowerCase() === resolvedName.toLocaleLowerCase())
+      : undefined
+    return matched?.value ?? (typeof resolvedValue === 'string' && resolvedValue.trim() ? resolvedValue : '')
+  }
+  if (presentation.adapter === 'color') {
+    if (typeof canonicalValue === 'string' && canonicalValue.trim()) return canonicalValue
+    return cssColorToHex(resolvedValue) ?? '#49362f'
+  }
+  if (presentation.adapter === 'font-weight') {
+    return fontWeightOptionValue(canonicalValue) ?? fontWeightOptionValue(resolvedValue) ?? '400'
+  }
   if (presentation.control === 'select' && typeof canonicalValue === 'number') return String(canonicalValue)
   return typeof canonicalValue === 'string' || typeof canonicalValue === 'number' || typeof canonicalValue === 'boolean' || canonicalValue === null
     ? canonicalValue
@@ -495,6 +572,7 @@ export function parseInspectorValue(
   if (presentation.adapter === 'css-pixels') return `${finiteNumber(friendlyValue) ?? 0}px`
   if (presentation.adapter === 'rotation-degrees') return `${finiteNumber(friendlyValue) ?? 0}deg`
   if (presentation.adapter === 'opacity-percent') return Math.min(1, Math.max(0, (finiteNumber(friendlyValue) ?? 0) / 100))
+  if (presentation.adapter === 'font-weight') return finiteNumber(friendlyValue) ?? 400
   return friendlyValue
 }
 

@@ -13,7 +13,7 @@ export function usePhotoAreaRegistry() {
     ownerId: usage.ownerId,
     role: usage.role,
     section: usage.ownerType === 'profile' ? 'Portfolio' : usage.ownerType === 'contact' ? 'Contact' : 'About',
-    label: usage.role,
+    label: usage.role === 'foreground-portrait' ? 'About portrait' : usage.role,
     source: site.mediaSourceForUsage(usage.id),
     objectPosition: usage.objectPosition,
     persistence: 'runtime'

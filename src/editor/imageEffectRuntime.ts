@@ -1,7 +1,6 @@
 import type { EditorSnapshot } from '../types/editorSnapshot'
 import type { EditorValue, PropertyPreviewUpdater } from '../types/editor'
 import { parseBorderValue } from './borderValue'
-import { parseShadowValue, shadowColor, splitShadowLayers } from './shadowValue'
 import { findSnapshotObjectReference } from './editorInstances'
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
@@ -117,21 +116,9 @@ function outlineColor(snapshot: EditorSnapshot, entityId: string, element: HTMLE
   return getComputedStyle(element).color || '#49362f'
 }
 
-function alphaShadowFilters(value: string): string[] {
-  const normalized = value.trim()
-  if (!normalized || normalized.toLowerCase() === 'none') return []
-  const filters: string[] = []
-  for (const layer of splitShadowLayers(value)) {
-    const parsed = parseShadowValue(layer, true)
-    if (parsed.custom) return []
-    filters.push(`drop-shadow(${parsed.x}px ${parsed.y}px ${parsed.blur}px ${shadowColor(parsed)})`)
-  }
-  return filters
-}
-
 /**
- * Interprets existing canonical border/shadow data according to Image semantics.
- * The Snapshot remains unchanged: only the semantic renderer differs by object kind.
+ * Interprets existing canonical border data according to Image semantics.
+ * Cutouts keep alpha-aware outline; framed PhotoArea slots omit outline, shadow, and hover filters.
  */
 export const imageEffectPreview: PropertyPreviewUpdater = {
   styles: ['filter', 'box-shadow', 'border', 'outline'],
@@ -142,16 +129,15 @@ export const imageEffectPreview: PropertyPreviewUpdater = {
     const mediaStyle = context.snapshot.media.styles[context.entityId]
     const filters: string[] = []
     const outlineWidth = mediaStyle?.outlineWidth ?? 1
-    
-    const targetElement = context.element.tagName === 'IMG' ? context.element : context.element.querySelector('img') || context.element
+    const isFrameContainer = context.element.tagName !== 'IMG'
+    const targetElement = isFrameContainer ? context.element.querySelector('img') || context.element : context.element
 
-    if (mediaStyle?.outlineEnabled && outlineWidth > 0) {
+    if (!isFrameContainer && mediaStyle?.outlineEnabled && outlineWidth > 0) {
       const definition = ensureFilterDefinition(runtimeRoot(targetElement), context.entityId)
       definition.morphology.setAttribute('radius', String(outlineWidth))
       definition.flood.setAttribute('flood-color', outlineColor(context.snapshot, context.entityId, targetElement))
       filters.push(`url("#${definition.id}")`)
     }
-    filters.push(...alphaShadowFilters(background?.boxShadow ?? ''))
     if ((background?.blur ?? 0) > 0) filters.push(`blur(${background?.blur}px)`)
 
     if (targetElement !== context.element) {
@@ -160,11 +146,11 @@ export const imageEffectPreview: PropertyPreviewUpdater = {
     } else {
       context.setStyle('filter', filters.join(' '))
     }
-    
+
     context.setStyle('box-shadow', '')
     context.setStyle('border', '')
     context.setStyle('outline', '')
-    context.toggleClass('snapshot-runtime-media-hover', mediaStyle?.hoverEnabled === true)
+    context.toggleClass('snapshot-runtime-media-hover', false)
   }
 }
 

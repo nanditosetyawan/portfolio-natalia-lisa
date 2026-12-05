@@ -286,7 +286,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, watch } from 'vue'
 import { ArrowLeft, Check, CheckCircle2, Copy, ExternalLink, Mail, Send, X } from 'lucide-vue-next'
 import PhotoArea from '../../components/PhotoArea.vue'
 import { usePhotoAreaRegistry } from '../../composables/usePhotoAreaRegistry'
@@ -305,6 +305,7 @@ import {
   subscribePublishedRuntimeInvalidation
 } from '../../runtime/publishedRuntime'
 import { applyPublishedSnapshotDom } from '../../runtime/publishedSnapshotDom'
+import { provideSnapshotDomReapply, SNAPSHOT_DOM_REAPPLY_KEY } from '../../editor/propertyRuntime'
 import { useSiteStore } from '../../stores/site'
 
 const props = defineProps<{ editorPreview?: boolean }>()
@@ -321,6 +322,8 @@ let appliedStackedViewport: boolean | null = null
 let clickResetTimer: ReturnType<typeof setTimeout> | null = null
 let successAlertTimer: ReturnType<typeof setTimeout> | null = null
 const guestRuntimeReady = props.editorPreview ? null : initializePublishedRuntime()
+const parentDomReapply = props.editorPreview ? inject(SNAPSHOT_DOM_REAPPLY_KEY, null) : null
+let reapplyingGuestDom = false
 
 async function refreshLiveContactLinks(): Promise<void> {
   const requestId = ++liveLinksRequestId
@@ -342,9 +345,10 @@ const messagePhoto = computed(() => photoRegistry.find(detail.value.messagePhoto
 const mainPhotoFit = computed(() => site.contactDetailMedia[detail.value.mainPhotoId]?.objectFit)
 const messagePhotoFit = computed(() => site.contactDetailMedia[detail.value.messagePhotoId]?.objectFit)
 
-async function applyPublishedStyles(): Promise<void> {
-  await nextTick()
-  if (!props.editorPreview && runtimeRoot.value && activeGuestEditorSnapshot.value) {
+function projectGuestDom(): void {
+  if (props.editorPreview || reapplyingGuestDom || !runtimeRoot.value || !activeGuestEditorSnapshot.value) return
+  reapplyingGuestDom = true
+  try {
     applyPublishedSnapshotDom(runtimeRoot.value, activeGuestEditorSnapshot.value)
     const width = runtimeRoot.value.clientWidth || window.innerWidth
     appliedRuntimeBreakpoint = responsiveBreakpointForWidth(width)
@@ -361,7 +365,22 @@ async function applyPublishedStyles(): Promise<void> {
         }
       }
     }
+  } finally {
+    reapplyingGuestDom = false
   }
+}
+
+if (!props.editorPreview) provideSnapshotDomReapply(projectGuestDom)
+if (parentDomReapply) {
+  onMounted(parentDomReapply)
+  onUpdated(parentDomReapply)
+} else if (!props.editorPreview) {
+  onUpdated(projectGuestDom)
+}
+
+async function applyPublishedStyles(): Promise<void> {
+  await nextTick()
+  projectGuestDom()
 }
 
 function handleRuntimeResize(): void {

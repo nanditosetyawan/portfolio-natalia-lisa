@@ -2,8 +2,10 @@
 import { computed } from 'vue'
 import { ArrowDown } from 'lucide-vue-next'
 import { useSiteStore } from '../../stores/site'
+import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 
 const site = useSiteStore()
+useSnapshotDomReapply()
 const education = computed(() => site.current.content.education)
 const vConfig = computed(() => site.current.visual.education)
 </script>

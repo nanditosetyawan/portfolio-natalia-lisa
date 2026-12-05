@@ -212,7 +212,18 @@ export const useEditorStore = defineStore('editor', {
       this.setNavigatorOpen(!this.navigatorOpen)
     },
     initialize(snapshot: EditorSnapshot, revision: Partial<EditorRevisionState> = {}) {
-      this.draftSnapshot = clone(snapshot)
+      this.restoreWorkspace({ snapshot, revision })
+    },
+    restoreWorkspace(input: {
+      snapshot: EditorSnapshot
+      revision?: Partial<EditorRevisionState>
+      savedContentSignature?: string
+      commandHistory?: EditorCommand[]
+      redoHistory?: EditorCommand[]
+      draftMediaReferences?: DraftMediaReference[]
+    }) {
+      const revision = input.revision ?? {}
+      this.draftSnapshot = clone(input.snapshot)
       this.draftSnapshot.instances ??= []
       this.draftSnapshot.session.objectStates ??= {}
       this.draftSnapshot.session.expandedLayers ??= []
@@ -225,13 +236,14 @@ export const useEditorStore = defineStore('editor', {
       this.additionalSelectedObjectIds = []
       this.activeAccordion = this.draftSnapshot.session.activeAccordion
       this.selectedSection = this.draftSnapshot.session.selectedSection
-      this.savedContentSignature = contentSignature(this.draftSnapshot)
-      this.hasUnsavedChanges = false
-      this.sessionDirty = false
-      this.commandHistory = []
-      this.redoHistory = []
+      this.savedContentSignature = input.savedContentSignature ?? contentSignature(this.draftSnapshot)
+      this.commandHistory = clone(input.commandHistory ?? [])
+      this.redoHistory = clone(input.redoHistory ?? [])
+      if (input.draftMediaReferences !== undefined) this.draftMediaReferences = clone(input.draftMediaReferences)
       this.styleClipboard = null
       this.objectSearch = ''
+      this.refreshDirtyState()
+      this.sessionDirty = this.hasUnsavedChanges
       this.previewMutation = {
         version: this.previewMutation.version + 1,
         objectIds: [],

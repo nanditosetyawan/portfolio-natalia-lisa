@@ -336,14 +336,14 @@ try {
   await ensureToggle('media.outlineEnabled', true)
   await setInput('media.outlineWidth', 5)
   await setColor('media.border', '#b85b69')
-  await ensureToggle('effects.shadow', true)
-  await ensureToggle('media.hover', true)
+  const removedEffectControls = await evaluate(`(!document.querySelector('[data-property-key="effects.shadow"]') && !document.querySelector('[data-property-key="media.hover"]'))`)
+  assert(removedEffectControls, 'Dynamic Image unexpectedly exposed Image Shadow or Hover Style')
   const afterGeometry = await captureScene(['portfolio-profile-media', insertedB.id, insertedC.id, insertedD.id])
   const unchanged = (id) => JSON.stringify({ layout: beforeGeometry.objects[id].layout, media: beforeGeometry.objects[id].media, background: beforeGeometry.objects[id].background }) === JSON.stringify({ layout: afterGeometry.objects[id].layout, media: afterGeometry.objects[id].media, background: afterGeometry.objects[id].background })
   const insertedBRatio = afterGeometry.objects[insertedB.id].media.aspectRatio
   const expectedDesktopHeight = 300 / insertedBRatio
   assert(afterGeometry.objects[insertedB.id].computed.width === '300px' && Math.abs(Number.parseFloat(afterGeometry.objects[insertedB.id].computed.height) - expectedDesktopHeight) < .02 && afterGeometry.objects[insertedB.id].computed.translate === '190px 35px' && afterGeometry.objects[insertedB.id].computed.rotate === '9deg' && beforeGeometry.objects[insertedB.id].rect.width !== afterGeometry.objects[insertedB.id].rect.width && beforeGeometry.objects[insertedB.id].rect.height !== afterGeometry.objects[insertedB.id].rect.height, `Image B geometry/aspect lock did not resize the semantic IMG: ${JSON.stringify(afterGeometry.objects[insertedB.id])}`)
-  assert(afterGeometry.objects[insertedB.id].media.aspectRatioLocked && Number.isFinite(insertedBRatio) && insertedBRatio > 0 && /url\(/.test(afterGeometry.objects[insertedB.id].computed.filter) && /drop-shadow\(/.test(afterGeometry.objects[insertedB.id].computed.filter) && afterGeometry.objects[insertedB.id].computed.boxShadow === 'none', `Image B alpha-aware effects did not render: ${JSON.stringify(afterGeometry.objects[insertedB.id])}`)
+  assert(afterGeometry.objects[insertedB.id].media.aspectRatioLocked && Number.isFinite(insertedBRatio) && insertedBRatio > 0 && /url\(/.test(afterGeometry.objects[insertedB.id].computed.filter) && !/drop-shadow\(/.test(afterGeometry.objects[insertedB.id].computed.filter) && afterGeometry.objects[insertedB.id].computed.boxShadow === 'none', `Image B alpha-aware effects did not render: ${JSON.stringify(afterGeometry.objects[insertedB.id])}`)
   assert(unchanged('portfolio-profile-media') && unchanged(insertedC.id) && unchanged(insertedD.id) && afterGeometry.selected === insertedB.id && afterGeometry.rootMarker === 'stable' && afterGeometry.objects[insertedB.id].nodeMarker === 'stable' && JSON.stringify(beforeGeometry.section) === JSON.stringify(afterGeometry.section), `Image B mutation leaked or remounted Preview: ${JSON.stringify({before:beforeGeometry,after:afterGeometry})}`)
 
   const hoverBefore = await evaluate(`getComputedStyle(document.querySelector('[data-snapshot-instance-id="'+CSS.escape(${JSON.stringify(insertedB.id)})+'"]')).opacity`)
@@ -357,7 +357,7 @@ try {
   await settle(260)
   const hoverAfter = await evaluate(`getComputedStyle(document.querySelector('[data-snapshot-instance-id="'+CSS.escape(${JSON.stringify(insertedB.id)})+'"]')).opacity`)
   const dynamicHover = { before: hoverBefore, inside: hoverInside, after: hoverAfter, point: hoverPoint }
-  assert(dynamicHover.inside !== dynamicHover.before && dynamicHover.after === dynamicHover.before, `Dynamic Image Hover Style did not enter/restore on real pointer movement: ${JSON.stringify(dynamicHover)}`)
+  assert(dynamicHover.inside === dynamicHover.before && dynamicHover.after === dynamicHover.before, `Dynamic Image unexpectedly changed opacity on hover after Hover Style removal: ${JSON.stringify(dynamicHover)}`)
 
   const responsive = await evaluate(`(async()=>{const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));document.querySelector('[data-canvas-preset="laptop-1024"]').click();await tick();await tick();return true})()`)
   void responsive
@@ -381,7 +381,7 @@ try {
   const stylePaste = await evaluate(`(()=>{const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');const clone=value=>value==null?value:JSON.parse(JSON.stringify(value));const pasted={layout:clone(editor.draftSnapshot.layout[${JSON.stringify(insertedC.id)}]),media:clone(editor.draftSnapshot.media.styles[${JSON.stringify(insertedC.id)}]),background:clone(editor.draftSnapshot.backgrounds[${JSON.stringify(insertedC.id)}]??null)};editor.undo();return{pasted,history:editor.commandHistory.length,selected:editor.selectedObjectId}})()`)
   await settle()
   const cStyleAfterUndo = await evaluate(`(()=>{const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');const clone=value=>value==null?value:JSON.parse(JSON.stringify(value));return{layout:clone(editor.draftSnapshot.layout[${JSON.stringify(insertedC.id)}]),media:clone(editor.draftSnapshot.media.styles[${JSON.stringify(insertedC.id)}]),background:clone(editor.draftSnapshot.backgrounds[${JSON.stringify(insertedC.id)}]??null)}})()`)
-  assert(stylePaste.pasted.layout.width === '300px' && stylePaste.pasted.media.outlineEnabled && stylePaste.pasted.background.boxShadow && JSON.stringify(cStyleBeforePaste) === JSON.stringify(cStyleAfterUndo), `Dynamic Copy/Paste Style or Undo failed: ${JSON.stringify({cStyleBeforePaste,stylePaste,cStyleAfterUndo})}`)
+  assert(stylePaste.pasted.layout.width === '300px' && stylePaste.pasted.media.outlineEnabled && stylePaste.pasted.background.borderRadius === '17px' && JSON.stringify(cStyleBeforePaste) === JSON.stringify(cStyleAfterUndo), `Dynamic Copy/Paste Style or Undo failed: ${JSON.stringify({cStyleBeforePaste,stylePaste,cStyleAfterUndo})}`)
   await selectObject(insertedB.id)
 
   const oldAssetId = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.media.assignments.find(item=>item.entityId===${JSON.stringify(insertedB.id)}).assetId`)

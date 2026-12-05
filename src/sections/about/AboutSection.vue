@@ -5,9 +5,11 @@ import PhotoArea from '../../components/PhotoArea.vue'
 import { usePhotoAreaImagesStore } from '../../stores/photoAreaImages'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
+import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 
 const site = useSiteStore()
 const editorStore = useEditorStore()
+useSnapshotDomReapply()
 const photoAreaImages = usePhotoAreaImagesStore()
 const about = computed(() => site.current.content.about)
 const vConfig = computed(() => site.current.visual.about)
@@ -128,7 +130,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
               zIndex: vConfig.frameBack2.zIndex
             }"
           >
-          <PhotoArea class="polaroid-photo" style="pointer-events: none;" :omit-editor-id="true" frame-id="about-frame-back-2" :source="photoAreaImages.frames['about-frame-back-2'].source" alt="About back 2 photo" :object-position="photoAreaObjectPosition('about-frame-back-2', vConfig.frameBack2Image.objectPosition)">
+          <PhotoArea class="polaroid-photo" style="pointer-events: none;" :omit-editor-id="true" frame-id="about-frame-back-2" :source="photoAreaImages.frames['about-frame-back-2'].source" alt="About back 2 photo" :object-fit="(vConfig.frameBack2Image.objectFit as 'scale-down' | 'cover' | 'contain')" :object-position="photoAreaObjectPosition('about-frame-back-2', vConfig.frameBack2Image.objectPosition)">
             <div class="image-boundary-placeholder" :style="{
               color: vConfig.frameBack2Placeholder.color,
               opacity: vConfig.frameBack2Placeholder.opacity,
@@ -158,7 +160,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
             zIndex: vConfig.frameMain.zIndex
           }"
         >
-          <PhotoArea class="polaroid-photo" style="pointer-events: none;" :omit-editor-id="true" frame-id="about-frame-main" :source="photoAreaImages.frames['about-frame-main'].source" alt="About main photo" :object-position="photoAreaObjectPosition('about-frame-main', vConfig.frameMainImage.objectPosition)">
+          <PhotoArea class="polaroid-photo" style="pointer-events: none;" :omit-editor-id="true" frame-id="about-frame-main" :source="photoAreaImages.frames['about-frame-main'].source" alt="About main photo" :object-fit="(vConfig.frameMainImage.objectFit as 'scale-down' | 'cover' | 'contain')" :object-position="photoAreaObjectPosition('about-frame-main', vConfig.frameMainImage.objectPosition)">
             <div class="image-boundary-placeholder" :style="{
               color: vConfig.frameMainPlaceholder.color,
               opacity: vConfig.frameMainPlaceholder.opacity,
@@ -194,6 +196,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
     </div>
 
     <img
+      v-if="foregroundSource"
       class="about-foreground-portrait"
       data-about-foreground="about-foreground-portrait"
       data-media-usage-id="about-foreground-portrait"
@@ -408,6 +411,9 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
 .learn-more-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-shadow: none;
   gap: 0.6rem;
   background: #FF9A86;
   color: #FFFFFF;
@@ -538,7 +544,6 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
   width: v-bind('vConfig.foregroundPortrait.width');
   top: v-bind('vConfig.foregroundPortrait.top');
   right: v-bind('vConfig.foregroundPortrait.right');
-  pointer-events: none;
 }
 
 .placeholder-main {

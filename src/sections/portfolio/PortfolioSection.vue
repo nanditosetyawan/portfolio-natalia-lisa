@@ -3,8 +3,10 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import GuestNavbar from '../../components/GuestNavbar.vue'
 import { ArrowDown, Pill, Sparkles, Plus } from 'lucide-vue-next'
 import { useSiteStore } from '../../stores/site'
+import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 
 const site = useSiteStore()
+useSnapshotDomReapply()
 const vConfig = computed(() => site.current.visual.portfolio)
 const profile = computed(() => site.current.content.profile)
 const profileImageSrc = computed(() => site.mediaSourceForUsage(profile.value.mediaUsageId))
@@ -87,7 +89,7 @@ const wrapperTransform = computed(() => {
             transform: wrapperTransform,
             zIndex: vConfig.profileImageWrapper.zIndex
           }">
-            <img :src="profileImageSrc" :alt="site.current.content.profile.name" class="profile-image" width="740" height="1343" loading="eager" decoding="async" fetchpriority="high" :data-media-usage-id="site.current.content.profile.mediaUsageId" :style="{
+            <img v-if="profileImageSrc" :src="profileImageSrc" :alt="site.current.content.profile.name" class="profile-image" width="740" height="1343" loading="eager" decoding="async" fetchpriority="high" :data-media-usage-id="site.current.content.profile.mediaUsageId" :style="{
               width: imgWidth,
               height: vConfig.profileImage.height,
               maxWidth: vConfig.profileImage.maxWidth,

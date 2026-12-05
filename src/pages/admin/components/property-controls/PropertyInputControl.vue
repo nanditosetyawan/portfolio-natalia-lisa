@@ -54,22 +54,21 @@ function update(event: Event): void {
   const value = target.value
   if (props.control === 'number') {
     const num = Number(value)
-    if (Number.isFinite(num)) {
-      if (props.minimum !== undefined && num < props.minimum) {
-        target.value = String(props.minimum)
-        emit('update:modelValue', props.minimum)
-        return
-      }
-      if (props.maximum !== undefined && num > props.maximum) {
-        target.value = String(props.maximum)
-        emit('update:modelValue', props.maximum)
-        return
-      }
-      emit('update:modelValue', num)
+    if (!Number.isFinite(num)) return
+    if (props.minimum !== undefined && num < props.minimum) {
+      target.value = String(props.minimum)
+      emit('update:modelValue', props.minimum)
       return
     }
+    if (props.maximum !== undefined && num > props.maximum) {
+      target.value = String(props.maximum)
+      emit('update:modelValue', props.maximum)
+      return
+    }
+    emit('update:modelValue', num)
+    return
   }
-  emit('update:modelValue', props.control === 'number' ? Number(value) : value)
+  emit('update:modelValue', value)
 }
 
 function handleBlur(event: Event): void {

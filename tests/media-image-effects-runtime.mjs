@@ -197,8 +197,8 @@ try {
   assert(architecture.profileCollectionPath === null, `fixed profile Image unexpectedly declares a repeatable collection: ${JSON.stringify(architecture)}`)
 
   const panelSemantics = await evaluate(`(()=>{const fields=[...document.querySelectorAll('[data-property-category="media"] .property-field')];return {labels:fields.map(field=>field.querySelector(':scope > span')?.textContent.trim()).filter(Boolean),keys:fields.map(field=>field.dataset.propertyKey),reuseVisible:Boolean(document.querySelector('[data-property-key="media.duplicateReference"]')),genericShadowVisible:Boolean(document.querySelector('[data-property-category="effects"] [data-property-key="effects.shadow"]')),imageShadowCategory:document.querySelector('[data-property-key="effects.shadow"]')?.closest('[data-property-category]')?.dataset.propertyCategory,shadowLabels:[...document.querySelectorAll('[data-property-key="effects.shadow"] .shadow-grid label>span')].map(node=>node.textContent.trim())};})()`)
-  for (const label of ['Preview','Upload New Image','Choose from Media','Replace Selected Image','Remove Selected Image','W','H','Hover Style','Outline','Image Shadow','Radius','Opacity','Rotate']) assert(panelSemantics.labels.includes(label), `missing friendly Media control: ${label}; ${JSON.stringify(panelSemantics)}`)
-  assert(panelSemantics.reuseVisible && panelSemantics.labels.includes('Duplicate Image') && !panelSemantics.genericShadowVisible && panelSemantics.imageShadowCategory === 'media' && !panelSemantics.shadowLabels.includes('Spread'), `Media action/effect ownership failed: ${JSON.stringify(panelSemantics)}`)
+  for (const label of ['Preview','Upload New Image','Choose from Media','Replace Selected Image','Remove Selected Image','W','H','Outline','Radius','Opacity','Rotate']) assert(panelSemantics.labels.includes(label), `missing friendly Media control: ${label}; ${JSON.stringify(panelSemantics)}`)
+  assert(panelSemantics.reuseVisible && panelSemantics.labels.includes('Duplicate Image') && !panelSemantics.genericShadowVisible && !panelSemantics.keys.includes('effects.shadow') && !panelSemantics.keys.includes('media.hover'), `Media action/effect ownership failed: ${JSON.stringify(panelSemantics)}`)
 
   const before = await inspect('before')
   await setInput('media.width', 400)
@@ -216,16 +216,8 @@ try {
   const geometry = await inspect('geometry')
   assert(geometry.image.computed.translate === '14px -8px' && geometry.image.computed.rotate === '7deg' && geometry.image.computed.borderRadius === '18px' && Math.abs(Number(geometry.image.computed.opacity) - .72) < .01, `Image geometry/effects did not reach semantic IMG: ${JSON.stringify(geometry.image.computed)}`)
 
-  await ensureToggle('media.hover', true)
-  const hoverBefore = await inspect('hover-before')
-  const center = await evaluate(`(()=>{const rect=document.querySelector('[data-editor-object-id="portfolio-profile-media"]').getBoundingClientRect();return{x:rect.left+rect.width/2,y:rect.top+rect.height/2}})()`)
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: center.x, y: center.y })
-  await wait(260)
-  const hoverInside = await inspect('hover-inside')
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
-  await wait(260)
-  const hoverAfter = await inspect('hover-after')
-  assert(Number(hoverInside.image.computed.opacity) < Number(hoverBefore.image.computed.opacity) - .05 && Math.abs(Number(hoverAfter.image.computed.opacity) - Number(hoverBefore.image.computed.opacity)) < .01, `real pointer Hover Style did not enter/restore: ${JSON.stringify({before:hoverBefore.image.computed.opacity,inside:hoverInside.image.computed.opacity,after:hoverAfter.image.computed.opacity})}`)
+  const hoverRemoved = await evaluate(`(()=>{const hasControl=Boolean(document.querySelector('[data-property-key="media.hover"]'));const node=document.querySelector('[data-editor-object-id="portfolio-profile-media"]');return {hasControl,hoverClass:Boolean(node?.classList.contains('snapshot-runtime-media-hover')),opacity:getComputedStyle(node).opacity}})()`)
+  assert(!hoverRemoved.hasControl && !hoverRemoved.hoverClass, `Hover Style remained active on Image: ${JSON.stringify(hoverRemoved)}`)
 
   await ensureToggle('media.outlineEnabled', true)
   const outlineDependencies = await evaluate(`(()=>({thickness:Boolean(document.querySelector('[data-property-key="media.outlineWidth"] input:not(:disabled)')),color:Boolean(document.querySelector('[data-property-key="media.border"] button:not(:disabled)'))}))()`)
@@ -243,17 +235,9 @@ try {
   assert(outlineThin.alphaFilter?.radius === '2' && outlineMedium.alphaFilter?.radius === '8' && outlineThick.alphaFilter?.radius === '18' && outline.alphaFilter?.radius === '6' && outline.alphaFilter?.color === '#b85b69' && selectionOutlineStable, `alpha outline Thickness/Color changed the Editor selection outline or missed the SVG SourceAlpha filter: ${JSON.stringify({thin:outlineThin.alphaFilter,medium:outlineMedium.alphaFilter,thick:outlineThick.alphaFilter,outline:outline.alphaFilter,selection:[outlineThin.image.computed.outline,outlineMedium.image.computed.outline,outlineThick.image.computed.outline,outline.image.computed.outline]})}`)
   assert(/url\(/.test(outline.image.computed.filter) && outline.image.computed.boxShadow === 'none' && !/solid 6px/.test(outline.image.computed.outline), `Image Outline fell back to a rectangular element effect: ${JSON.stringify(outline.image.computed)}`)
 
-  const historyBeforeShadow = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').commandHistory.length`)
-  await ensureToggle('effects.shadow', true)
+  const shadowRemoved = await evaluate(`!document.querySelector('[data-property-key="effects.shadow"]')`)
   const shadow = await inspect('shadow')
-  assert(/drop-shadow\(/.test(shadow.image.computed.filter) && shadow.image.computed.boxShadow === 'none' && shadow.canonical.background.boxShadow, `Image Shadow is not alpha-aware: ${JSON.stringify(shadow)}`)
-  const shadowHistory = await evaluate(`(()=>{const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');const after=editor.commandHistory.length;editor.undo();return {after,canonical:editor.draftSnapshot.backgrounds['portfolio-profile-media']?.boxShadow??''}})()`)
-  await settle()
-  const shadowUndo = await inspect('shadow-undo')
-  await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').redo()`)
-  await settle()
-  const shadowRedo = await inspect('shadow-redo')
-  assert(shadowHistory.after === Math.min(10, historyBeforeShadow + 1) && !/drop-shadow\(/.test(shadowUndo.image.computed.filter) && /drop-shadow\(/.test(shadowRedo.image.computed.filter), `Image Shadow Undo/Redo failed: ${JSON.stringify({shadowHistory,undo:shadowUndo.image.computed.filter,redo:shadowRedo.image.computed.filter})}`)
+  assert(shadowRemoved && !/drop-shadow\(/.test(shadow.image.computed.filter) && shadow.image.computed.boxShadow === 'none', `Image Shadow still exposed or rendered on Image: ${JSON.stringify({ shadowRemoved, shadow })}`)
 
   const isolation = await inspect('isolation')
   assert(JSON.stringify(before.siblingFingerprint) === JSON.stringify(isolation.siblingFingerprint) && JSON.stringify(before.unrelatedCanonical) === JSON.stringify(isolation.unrelatedCanonical) && isolation.selected === 'portfolio-profile-media' && isolation.previewRootIdentity === 'stable', `Image property mutation leaked to sibling/section or remounted Preview: ${JSON.stringify({before:before.siblingFingerprint,after:isolation.siblingFingerprint,selected:isolation.selected,root:isolation.previewRootIdentity})}`)
@@ -263,7 +247,7 @@ try {
   assert(responsive.desktop.computedWidth === '400px' && responsive.desktop.radius === '6' && responsive.selected === 'portfolio-profile-media' && responsive.root === 'stable', `Desktop Image base was overwritten by Tablet: ${JSON.stringify(responsive)}`)
 
   await mkdir(path.join(projectRoot, 'artifacts'), { recursive: true })
-  await evaluate(`(()=>{const field=document.querySelector('[data-property-key="effects.shadow"]');field.scrollIntoView({block:'center'});document.querySelector('.control-panel').scrollTop=Math.max(0,field.offsetTop-180);return true})()`)
+  await evaluate(`(()=>{const field=document.querySelector('[data-property-key="media.width"]');field?.scrollIntoView({block:'center'});return true})()`)
   await settle(150)
   const screenshot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
   await writeFile(path.join(projectRoot, 'artifacts', 'phase-037c-alpha-image-effects.png'), Buffer.from(screenshot.data, 'base64'))
@@ -309,17 +293,17 @@ try {
   await waitFor(`Boolean(document.querySelector('.edit-page'))&&!document.querySelector('.editor-recovery')&&document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.media.assignments.find(item=>item.entityId==='portfolio-profile-media')?.assetId===${JSON.stringify(replace.newId)}`)
   await settle(180)
   const draftReloaded = await inspect('draft-reloaded')
-  assert(draftSaved.id && draftSaved.count === 1 && draftReloaded.canonical.layout.width === '400px' && draftReloaded.canonical.layout.height === '450px' && draftReloaded.canonical.media.outlineEnabled && draftReloaded.canonical.media.outlineWidth === 6 && /url\(/.test(draftReloaded.image.computed.filter) && /drop-shadow\(/.test(draftReloaded.image.computed.filter), `Draft/reload lost Image geometry/effects: ${JSON.stringify({draftSaved,draftReloaded})}`)
+  assert(draftSaved.id && draftSaved.count === 1 && draftReloaded.canonical.layout.width === '400px' && draftReloaded.canonical.layout.height === '450px' && draftReloaded.canonical.media.outlineEnabled && draftReloaded.canonical.media.outlineWidth === 6 && /url\(/.test(draftReloaded.image.computed.filter) && !/drop-shadow\(/.test(draftReloaded.image.computed.filter), `Draft/reload lost Image geometry/effects: ${JSON.stringify({draftSaved,draftReloaded})}`)
 
   const publishedContract = await evaluate(`(async()=>{const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');const runtime=await import('/src/runtime/publishedSnapshotDom.ts');const host=document.createElement('div');host.className='guest-home';host.style.cssText='position:fixed;left:-2000px;top:0;width:1440px';host.innerHTML='<img data-editor-object-id="portfolio-profile-media" alt="Published fixture">';document.body.append(host);runtime.applyPublishedSnapshotDom(host,JSON.parse(JSON.stringify(editor.draftSnapshot)));const image=host.querySelector('img');const style=getComputedStyle(image);const result={width:style.width,height:style.height,filter:style.filter,boxShadow:style.boxShadow,border:style.border,hoverClass:image.classList.contains('snapshot-runtime-media-hover'),outlineRadius:host.querySelector('feMorphology')?.getAttribute('radius'),outlineColor:host.querySelector('feFlood')?.getAttribute('flood-color'),assignment:editor.draftSnapshot.media.assignments.find(item=>item.entityId==='portfolio-profile-media')?.assetId};host.remove();return result;})()`)
-  assert(publishedContract.width === '400px' && publishedContract.height === '450px' && /url\(/.test(publishedContract.filter) && /drop-shadow\(/.test(publishedContract.filter) && publishedContract.boxShadow === 'none' && publishedContract.hoverClass && publishedContract.outlineRadius === '6' && publishedContract.assignment === replace.newId, `local Published/Guest renderer contract failed: ${JSON.stringify(publishedContract)}`)
+  assert(publishedContract.width === '400px' && publishedContract.height === '450px' && /url\(/.test(publishedContract.filter) && !/drop-shadow\(/.test(publishedContract.filter) && publishedContract.boxShadow === 'none' && !publishedContract.hoverClass && publishedContract.outlineRadius === '6' && publishedContract.assignment === replace.newId, `local Published/Guest renderer contract failed: ${JSON.stringify(publishedContract)}`)
 
   const performance = await evaluate(`new Promise(resolve=>{const root=document.querySelector('.guest-home');const before=root;const frames=[];let previous=performance.now();let count=0;const step=now=>{frames.push(now-previous);previous=now;count+=1;if(count<120)requestAnimationFrame(step);else{const sorted=frames.slice(1).sort((a,b)=>a-b);resolve({fps:Number((1000/(frames.slice(1).reduce((a,b)=>a+b,0)/(frames.length-1))).toFixed(2)),p95:Number(sorted[Math.floor(sorted.length*.95)].toFixed(2)),sameRoot:before===document.querySelector('.guest-home'),filters:document.querySelectorAll('svg[data-snapshot-image-filter]').length})}};requestAnimationFrame(step)})`)
   assert(performance.fps >= 50 && performance.sameRoot && performance.filters <= 1, `Image effect performance/remount regression: ${JSON.stringify(performance)}`)
 
   const seriousErrors = runtimeErrors.filter((error) => !/favicon|ERR_NAME_NOT_RESOLVED|Supabase configuration is unavailable/i.test(error))
   assert(seriousErrors.length === 0, `unexpected browser errors: ${seriousErrors.join(' | ')}; vite=${viteErrors}; browser=${browserErrors}`)
-  process.stdout.write(`${JSON.stringify({status:'PASS',scope:'Phase 037C Media semantics, computed geometry, alpha-aware effects',architecture,panelSemantics,geometry:{before:before.image.rect,width:afterWidth.image.rect,height:afterHeight.image.rect,final:geometry.image.computed},hover:{before:hoverBefore.image.computed.opacity,inside:hoverInside.image.computed.opacity,after:hoverAfter.image.computed.opacity},outline:{thin:outlineThin.alphaFilter,medium:outlineMedium.alphaFilter,thick:outlineThick.alphaFilter,final:outline.alphaFilter,filter:outline.image.computed.filter,selectionOutlineStable},shadow:{canonical:shadow.canonical.background.boxShadow,filter:shadow.image.computed.filter},responsive,actions:{upload,browse,replace,replaceUndoRedo,remove},draftRoundTrip:{saved:draftSaved,reloaded:{canonical:draftReloaded.canonical,filter:draftReloaded.image.computed.filter}},publishedContract,performance,screenshot:'artifacts/phase-037c-alpha-image-effects.png'},null,2)}\n`)
+  process.stdout.write(`${JSON.stringify({status:'PASS',scope:'Phase 037C Media semantics, computed geometry, alpha-aware effects',architecture,panelSemantics,geometry:{before:before.image.rect,width:afterWidth.image.rect,height:afterHeight.image.rect,final:geometry.image.computed},hoverRemoved,outline:{thin:outlineThin.alphaFilter,medium:outlineMedium.alphaFilter,thick:outlineThick.alphaFilter,final:outline.alphaFilter,filter:outline.image.computed.filter,selectionOutlineStable},shadow:{removed:shadowRemoved,filter:shadow.image.computed.filter},responsive,actions:{upload,browse,replace,replaceUndoRedo,remove},draftRoundTrip:{saved:draftSaved,reloaded:{canonical:draftReloaded.canonical,filter:draftReloaded.image.computed.filter}},publishedContract,performance,screenshot:'artifacts/phase-037c-alpha-image-effects.png'},null,2)}\n`)
   if (viteErrors.trim()) process.stderr.write(viteErrors)
   if (browserErrors.includes('ERROR:')) process.stderr.write(browserErrors)
 } finally {

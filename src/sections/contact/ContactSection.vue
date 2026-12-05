@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useSiteStore } from '../../stores/site'
+import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 
 const site = useSiteStore()
+useSnapshotDomReapply()
 const contact = computed(() => site.current.content.contact)
 const vConfig = computed(() => site.current.visual.contact)
 const contactImageSrc = computed(() => site.mediaSourceForUsage(contact.value.personMediaUsageId))
@@ -173,7 +175,7 @@ const contentStyle = computed(() => ({
 
       <!-- Right: person image -->
       <div class="contact-person" aria-label="Person image">
-        <img :src="contactImageSrc" alt="Person image" class="contact-person-image" width="740" height="1343" loading="lazy" decoding="async" :data-media-usage-id="contact.personMediaUsageId" :style="{
+        <img v-if="contactImageSrc" :src="contactImageSrc" alt="Person image" class="contact-person-image" width="740" height="1343" loading="lazy" decoding="async" :data-media-usage-id="contact.personMediaUsageId" :style="{
           width: vConfig.personImage.width,
           height: vConfig.personImage.height,
           filter: vConfig.personImage.filter,
@@ -261,6 +263,8 @@ const contentStyle = computed(() => ({
   display: inline-block;
   margin-top: 7.5rem;
   align-self: flex-start;
+  text-align: center;
+  text-shadow: none;
   font-family: 'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif;
   font-weight: 900;
   font-size: clamp(0.9rem, 1.2vw, 1.2rem);

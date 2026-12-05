@@ -6,6 +6,7 @@ import PhotoArea from '../../components/PhotoArea.vue'
 import { useCertificatesStore } from '../../stores/certificates'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
+import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 import { isSupabaseConfigured } from '../../lib/supabaseRest'
 import { refreshPublishedCertificates } from '../../runtime/publishedRuntime'
 
@@ -17,6 +18,7 @@ const props = defineProps<{ editorPreview?: boolean }>()
 // Use default certificates data
 const site = useSiteStore()
 const editorStore = useEditorStore()
+useSnapshotDomReapply()
 const certificatesTitle = computed(() => site.current.content.certificate.title)
 const vConfig = computed(() => site.current.visual.certificate)
 const certificatesStore = useCertificatesStore()

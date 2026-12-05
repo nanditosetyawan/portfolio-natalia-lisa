@@ -120,6 +120,7 @@ export interface ButtonSettings {
   href?: string
   variant?: string
   backgroundColor?: string
+  hoverBackgroundColor?: string
   textColor?: string
   borderColor?: string
   borderRadius?: string

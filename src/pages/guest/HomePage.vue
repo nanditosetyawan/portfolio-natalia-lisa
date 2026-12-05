@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from 'vue'
 import PortfolioSection from '../../sections/portfolio/PortfolioSection.vue'
 import AboutSection from '../../sections/about/AboutSection.vue'
 import EducationGlobal from '../../components/EducationGlobal.vue'
@@ -13,6 +13,7 @@ import {
   subscribePublishedRuntimeInvalidation
 } from '../../runtime/publishedRuntime'
 import { applyPublishedSnapshotDom } from '../../runtime/publishedSnapshotDom'
+import { provideSnapshotDomReapply, SNAPSHOT_DOM_REAPPLY_KEY } from '../../editor/propertyRuntime'
 import { responsiveBreakpointForWidth, type ResponsiveBreakpoint } from '../../editor/responsiveLayout'
 import { applyGuestSeo, updateHeroImagePreload } from '../../production/seo'
 
@@ -24,6 +25,24 @@ const heroImageSource = computed(() => site.mediaSourceForUsage(site.current.con
 let unsubscribeRuntimeInvalidation: (() => void) | null = null
 let appliedRuntimeBreakpoint: ResponsiveBreakpoint | null = null
 const guestRuntimeReady = props.editorPreview ? null : initializePublishedRuntime()
+const parentDomReapply = props.editorPreview ? inject(SNAPSHOT_DOM_REAPPLY_KEY, null) : null
+let reapplyingGuestDom = false
+function reapplyGuestDom(): void {
+  if (props.editorPreview || reapplyingGuestDom || !runtimeRoot.value || !activeGuestEditorSnapshot.value) return
+  reapplyingGuestDom = true
+  try {
+    applyPublishedSnapshotDom(runtimeRoot.value, activeGuestEditorSnapshot.value)
+  } finally {
+    reapplyingGuestDom = false
+  }
+}
+if (!props.editorPreview) provideSnapshotDomReapply(reapplyGuestDom)
+if (parentDomReapply) {
+  onMounted(parentDomReapply)
+  onUpdated(parentDomReapply)
+} else if (!props.editorPreview) {
+  onUpdated(reapplyGuestDom)
+}
 
 async function applyPublishedStyles(): Promise<void> {
   await nextTick()

@@ -1,3 +1,4 @@
+import { inject, onUpdated, provide, type InjectionKey } from 'vue'
 import { propertyRegistry, readSnapshotPath, resolvePropertyPath } from './propertyRegistry'
 import type { EditorSnapshot } from '../types/editorSnapshot'
 import { resolveSnapshotObjectDomTarget } from './objectDomTarget'
@@ -47,6 +48,7 @@ function restoreObjectScope(scope: RuntimeScope, objectId: string): void {
   const objectScope = scope.objects.get(objectId)
   if (!objectScope) return
   for (const element of objectScope.touched) {
+    if (!element.isConnected) continue
     const baseline = objectScope.baselines.get(element)
     if (!baseline) continue
     for (const [property, value] of baseline.styles) {
@@ -105,6 +107,8 @@ export function applyRegisteredObjectProperties(
     : null
 
   for (const property of propertyRegistry) {
+    if (editorObject?.type === 'Button' && (property.propertyKey === 'font.shadow' || property.propertyKey === 'runtime.textAlign')) continue
+    if (editorObject?.type === 'Image' && (property.propertyKey === 'effects.shadow' || property.propertyKey === 'media.hover')) continue
     if (editorObject && (!editorObject.capabilities.includes(property.capability) || editorObject.ux?.excludedProperties?.includes(property.propertyKey))) continue
     const mapping = property.databaseMapping
     if (mapping.kind !== 'snapshot' || !mapping.path.includes('{entityId}')) continue
@@ -130,4 +134,15 @@ export function applyRegisteredObjectProperties(
       }
     }, value)
   }
+}
+
+export const SNAPSHOT_DOM_REAPPLY_KEY: InjectionKey<() => void> = Symbol('snapshot-dom-reapply')
+
+export function provideSnapshotDomReapply(reapply: () => void): void {
+  provide(SNAPSHOT_DOM_REAPPLY_KEY, reapply)
+}
+
+export function useSnapshotDomReapply(): void {
+  const reapply = inject(SNAPSHOT_DOM_REAPPLY_KEY, null)
+  if (reapply) onUpdated(reapply)
 }

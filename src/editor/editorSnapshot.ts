@@ -56,6 +56,11 @@ function entityReferences(snapshot: SiteSnapshot): SnapshotEntityReference[] {
   references.push({ entityId: 'about-section-bg', section: 'About', kind: 'background', label: 'About Background' })
   add(snapshot.content.about, 'About', 'content', 'About')
   snapshot.content.about.paragraphs.forEach((item) => add(item, 'About', 'content', 'Paragraph'))
+  references.push(
+    { entityId: 'about-foreground-portrait', section: 'About', kind: 'media', label: 'About portrait' },
+    { entityId: 'about-frame-main', section: 'About', kind: 'media', label: 'Main frame' },
+    { entityId: 'about-frame-back-2', section: 'About', kind: 'media', label: 'Back 2' }
+  )
   references.push({ entityId: 'education-section-bg', section: 'Education', kind: 'background', label: 'Education Background' })
   add(snapshot.content.education, 'Education', 'content', 'Education')
   references.push({ entityId: 'college-section-bg', section: 'College', kind: 'background', label: 'College Background' })
@@ -353,7 +358,7 @@ export function validateEditorSnapshot(input: unknown): SnapshotValidationResult
     if (!isRecord(settings)) { errors.push(`buttons.${key} is invalid.`); continue }
     for (const field of ['text', 'variant', 'borderRadius']) if (settings[field] !== undefined && !validString(settings[field], 256, field === 'borderRadius')) errors.push(`buttons.${key}.${field} is invalid.`)
     if (settings.href !== undefined && (typeof settings.href !== 'string' || settings.href.length > 2048 || !/^(?:#|\/|https?:|mailto:|tel:)/i.test(settings.href))) errors.push(`buttons.${key}.href is invalid.`)
-    for (const field of ['backgroundColor', 'textColor', 'borderColor']) if (settings[field] !== undefined && (typeof settings[field] !== 'string' || !COLOR_PATTERN.test(settings[field]))) errors.push(`buttons.${key}.${field} is invalid.`)
+    for (const field of ['backgroundColor', 'hoverBackgroundColor', 'textColor', 'borderColor']) if (settings[field] !== undefined && (typeof settings[field] !== 'string' || !COLOR_PATTERN.test(settings[field]))) errors.push(`buttons.${key}.${field} is invalid.`)
   }
   for (const [key, settings] of Object.entries(normalized.animations ?? {})) {
     if (!isRecord(settings)) { errors.push(`animations.${key} is invalid.`); continue }
@@ -433,7 +438,8 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
 
   // Backfill entities array with any missing ContactDetail and section background entity references
   const contactDetailEntityIds = [
-    'portfolio-section-bg', 'about-section-bg', 'education-section-bg',
+    'portfolio-section-bg', 'about-section-bg', 'about-foreground-portrait', 'about-frame-main', 'about-frame-back-2',
+    'education-section-bg',
     'college-section-bg', 'shs-section-bg', 'experience-section-bg',
     'certificate-section-bg', 'contact-section-bg',
     'contact-detail-section', 'contact-detail-photo-main', 'contact-detail-welcome-group',
@@ -445,6 +451,9 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
   const entityMeta: Record<string, { section: string; kind: string; label: string }> = {
     'portfolio-section-bg': { section: 'Portfolio', kind: 'background', label: 'Portfolio Background' },
     'about-section-bg': { section: 'About', kind: 'background', label: 'About Background' },
+    'about-foreground-portrait': { section: 'About', kind: 'media', label: 'About portrait' },
+    'about-frame-main': { section: 'About', kind: 'media', label: 'Main frame' },
+    'about-frame-back-2': { section: 'About', kind: 'media', label: 'Back 2' },
     'education-section-bg': { section: 'Education', kind: 'background', label: 'Education Background' },
     'college-section-bg': { section: 'College', kind: 'background', label: 'College Background' },
     'shs-section-bg': { section: 'SHS', kind: 'background', label: 'SHS Background' },
@@ -537,6 +546,43 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
       }
     }
   }
+}
+
+/**
+ * Repairs out-of-range legacy `outlineWidth` entries (e.g. from pre-clamp scrubbing
+ * or removed frame-slot outline controls) without altering any other entity styles.
+ */
+export function sanitizeLegacyMediaOutlines(
+  snapshot: EditorSnapshot,
+  unsupportedEntityIds?: ReadonlySet<string>
+): boolean {
+  const styles = snapshot.media?.styles
+  if (!styles || typeof styles !== 'object') return false
+  let changed = false
+  for (const [key, entry] of Object.entries(styles)) {
+    if (!entry || typeof entry !== 'object') continue
+    if (unsupportedEntityIds?.has(key)) {
+      if (entry.outlineEnabled) {
+        entry.outlineEnabled = false
+        changed = true
+      }
+      if (entry.outlineWidth !== undefined && (typeof entry.outlineWidth !== 'number' || !Number.isFinite(entry.outlineWidth) || entry.outlineWidth < 0 || entry.outlineWidth > 64)) {
+        entry.outlineWidth = 1
+        changed = true
+      }
+      continue
+    }
+    if (entry.outlineWidth !== undefined) {
+      if (typeof entry.outlineWidth !== 'number' || !Number.isFinite(entry.outlineWidth)) {
+        entry.outlineWidth = 1
+        changed = true
+      } else if (entry.outlineWidth < 0 || entry.outlineWidth > 64) {
+        entry.outlineWidth = Math.min(64, Math.max(0, entry.outlineWidth))
+        changed = true
+      }
+    }
+  }
+  return changed
 }
 
 export function serializeEditorSnapshot(snapshot: EditorSnapshot): string {

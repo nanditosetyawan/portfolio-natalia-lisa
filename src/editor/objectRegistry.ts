@@ -126,8 +126,8 @@ const builtInRegistrations: EditorObjectTypeRegistration[] = [
   {
     type: 'Image',
     label: 'Image',
-    capabilities: ['media', 'media-insert', 'media-dimensions', 'media-hover', 'media-outline', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation', 'advanced'],
-    compatibleStyleCapabilities: ['media-dimensions', 'media-hover', 'media-outline', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation']
+    capabilities: ['media', 'media-insert', 'media-dimensions', 'media-outline', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation', 'advanced'],
+    compatibleStyleCapabilities: ['media-dimensions', 'media-outline', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation']
   },
   {
     type: 'Button',

@@ -5,9 +5,11 @@ import PhotoArea from '../../../components/PhotoArea.vue'
 import { usePhotoAreaImagesStore } from '../../../stores/photoAreaImages'
 import { useSiteStore } from '../../../stores/site'
 import { useEditorStore } from '../../../stores/editor'
+import { useSnapshotDomReapply } from '../../../editor/propertyRuntime'
 
 const site = useSiteStore()
 const editorStore = useEditorStore()
+useSnapshotDomReapply()
 const photoAreaImages = usePhotoAreaImagesStore()
 const entries = computed(() => site.shsEntries)
 const vConfig = computed(() => site.current.visual.shs)
