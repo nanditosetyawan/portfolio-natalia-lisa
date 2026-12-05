@@ -146,31 +146,37 @@ const contentStyle = computed(() => ({
           <span class="contact-line1" :style="{ fontSize: vConfig.line1.fontSize, letterSpacing: vConfig.line1.letterSpacing, whiteSpace: vConfig.line1.whiteSpace, display: vConfig.line1.display }">{{ contact.line1 }}</span>
           <span class="contact-line2" :style="{ fontSize: vConfig.line2.fontSize, letterSpacing: vConfig.line2.letterSpacing, whiteSpace: vConfig.line2.whiteSpace, display: vConfig.line2.display }">{{ contact.line2 }}</span>
         </h2>
-        <a
-          href="#"
-          :data-entity-id="contact.cta.id"
-          @click.prevent="$router.push({ name: 'contact-detail' })"
-          class="contact-cta"
-          id="contact-click-here"
+        <div
+          class="contact-cta-slot"
           :style="{
-            display: vConfig.cta.display,
             marginTop: vConfig.cta.marginTop,
-            alignSelf: vConfig.cta.alignSelf,
-            fontFamily: vConfig.cta.fontFamily,
-            fontWeight: vConfig.cta.fontWeight,
-            fontSize: vConfig.cta.fontSize,
-            letterSpacing: vConfig.cta.letterSpacing,
-            textTransform: vConfig.cta.textTransform,
-            color: vConfig.cta.color,
-            cursor: vConfig.cta.cursor,
-            transition: vConfig.cta.transition,
-            '--underline-bg': vConfig.ctaUnderline.background,
-            '--underline-bottom': vConfig.ctaUnderline.bottom,
-            '--underline-height': vConfig.ctaUnderline.height
+            alignSelf: vConfig.cta.alignSelf
           }"
         >
-          {{ contact.cta.text }}
-        </a>
+          <a
+            href="#"
+            :data-entity-id="contact.cta.id"
+            @click.prevent="$router.push({ name: 'contact-detail' })"
+            class="contact-cta"
+            id="contact-click-here"
+            :style="{
+              display: vConfig.cta.display,
+              fontFamily: vConfig.cta.fontFamily,
+              fontWeight: vConfig.cta.fontWeight,
+              fontSize: vConfig.cta.fontSize,
+              letterSpacing: vConfig.cta.letterSpacing,
+              textTransform: vConfig.cta.textTransform,
+              color: vConfig.cta.color,
+              cursor: vConfig.cta.cursor,
+              transition: vConfig.cta.transition,
+              '--underline-bg': vConfig.ctaUnderline.background,
+              '--underline-bottom': vConfig.ctaUnderline.bottom,
+              '--underline-height': vConfig.ctaUnderline.height
+            }"
+          >
+            {{ contact.cta.text }}
+          </a>
+        </div>
       </div>
 
       <!-- Right: person image -->
@@ -235,6 +241,8 @@ const contentStyle = computed(() => ({
 }
 
 .contact-title {
+  position: relative;
+  z-index: 2;
   margin: 0;
   padding: 0;
   display: flex;
@@ -259,10 +267,15 @@ const contentStyle = computed(() => ({
   display: block;
 }
 
+.contact-cta-slot {
+  position: relative;
+  width: 100%;
+  min-height: 1.8rem;
+  flex-shrink: 0;
+}
+
 .contact-cta {
   display: inline-block;
-  margin-top: 7.5rem;
-  align-self: flex-start;
   text-align: center;
   text-shadow: none;
   font-family: 'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif;
@@ -273,8 +286,12 @@ const contentStyle = computed(() => ({
   color: #ffffff;
   text-decoration: none;
   cursor: pointer;
+  white-space: nowrap;
   transition: opacity 0.2s ease, letter-spacing 0.2s ease;
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
 }
 .contact-cta::after {
   content: '';
@@ -325,7 +342,7 @@ const contentStyle = computed(() => ({
     flex: 1;
     padding: 3rem 2rem 2rem 2rem;
   }
-  .contact-cta {
+  .contact-cta-slot {
     margin-top: 4rem;
   }
   .contact-line1 {
@@ -346,7 +363,7 @@ const contentStyle = computed(() => ({
   .contact-text-block {
     padding: 2rem 1.5rem 2rem 1.5rem;
   }
-  .contact-cta {
+  .contact-cta-slot {
     margin-top: 2.5rem;
   }
   .contact-line1 {

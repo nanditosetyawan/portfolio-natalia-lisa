@@ -91,6 +91,7 @@ export interface EditorObjectUxMetadata {
   excludedProperties?: string[]
   visibleProperties?: string[]
   dragGroupEntityId?: string
+  rotateGroupEntityId?: string
   disableDelete?: boolean
 }
 

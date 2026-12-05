@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Heart, ImageOff, Plus, SearchX, ShieldCheck } from 'lucide-vue-next'
+import { Check, Heart, ImageOff, Plus, SearchX, ShieldCheck } from 'lucide-vue-next'
 import ProductEmptyState from '../../../components/ProductEmptyState.vue'
 import ProductSkeleton from '../../../components/ProductSkeleton.vue'
 import type { MediaLibraryAsset } from '../../../types/mediaLibrary'
@@ -230,6 +230,7 @@ onBeforeUnmount(() => {
         <div class="asset-thumbnail">
           <img v-if="item.asset.thumbnailUrl" :src="item.asset.thumbnailUrl" :alt="item.asset.name" loading="lazy" decoding="async" />
           <ImageOff v-else :size="34" aria-hidden="true" />
+          <span v-if="selectedIds.includes(item.asset.id)" class="asset-selected-badge" aria-hidden="true"><Check :size="13" :stroke-width="3" />Selected</span>
           <span class="asset-kind">{{ item.asset.kind }}</span>
           <button
             type="button"
@@ -259,7 +260,9 @@ onBeforeUnmount(() => {
 .asset-grid-canvas { position: relative; min-width: 100%; }
 .asset-card { position: absolute; top: 0; left: 0; height: 258px; overflow: hidden; border: 1px solid rgba(91,67,57,.14); border-radius: 17px; background: rgba(255,253,247,.92); color: #4e3932; box-shadow: 0 .2rem .6rem rgba(73,54,47,.04); cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; box-sizing: border-box; }
 .asset-card:hover { border-color: rgba(184,91,105,.45); box-shadow: 0 .65rem 1.4rem rgba(73,54,47,.11); }
-.asset-card.is-selected { border-color: #b85b69; box-shadow: 0 0 0 2px rgba(184,91,105,.18), 0 .7rem 1.5rem rgba(73,54,47,.12); }
+.asset-card.is-selected { border: 3px solid #9e2a3b; background: #fff1ee; box-shadow: 0 0 0 4px rgba(158,42,59,.28), 0 .85rem 1.8rem rgba(73,54,47,.18); z-index: 2; }
+.asset-card.is-selected .asset-thumbnail::after { content: ''; position: absolute; inset: 0; border-radius: 13px 13px 0 0; box-shadow: inset 0 0 0 2.5px rgba(255,255,255,.72); pointer-events: none; }
+.asset-selected-badge { position: absolute; top: .5rem; left: .5rem; z-index: 3; display: inline-flex; align-items: center; gap: .22rem; padding: .24rem .55rem; border-radius: 999px; background: #9e2a3b; color: #fff; font-size: .64rem; font-weight: 800; letter-spacing: .04em; box-shadow: 0 2px 8px rgba(49,37,32,.36); pointer-events: none; }
 .asset-card:focus-visible { outline: 3px solid rgba(184,91,105,.38); outline-offset: 2px; }
 .asset-thumbnail { position: relative; display: grid; place-items: center; height: 164px; overflow: hidden; background: linear-gradient(135deg,#f0e9dc,#ddd2c0); color: #9d887d; }
 .asset-thumbnail img { width: 100%; height: 100%; object-fit: cover; }

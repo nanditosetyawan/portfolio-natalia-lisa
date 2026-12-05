@@ -30,15 +30,24 @@ const sectionBackgroundUxPolicy: EditorObjectUxMetadata = {
 }
 
 const groupedTextContainerUxPolicy: EditorObjectUxMetadata = {
-  excludedCapabilities: ['container', 'background', 'media-insert', 'layout', 'effects', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+  excludedCapabilities: ['container', 'background', 'position', 'media-insert', 'layout', 'effects', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
   excludedProperties: ['position.width', 'position.height'],
   disableDelete: true
 }
 
-function groupedTextChildUxPolicy(groupId: string): EditorObjectUxMetadata {
+const rotatableGroupedTextContainerUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: ['container', 'background', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+  excludedProperties: ['position.width', 'position.height'],
+  disableDelete: true
+}
+
+function groupedTextChildUxPolicy(groupId: string, allowGroupRotate = false): EditorObjectUxMetadata {
   return {
-    excludedCapabilities: ['position', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedCapabilities: allowGroupRotate
+      ? ['position', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation']
+      : ['position', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     dragGroupEntityId: groupId,
+    ...(allowGroupRotate ? { rotateGroupEntityId: groupId } : {}),
     disableDelete: true
   }
 }
@@ -47,22 +56,37 @@ export function isPhotoFrameEntityId(id: string): boolean {
   return /-frame-/.test(id) || /^contact-detail-photo-/.test(id)
 }
 
+export function isContactSocialIconEntityId(id: string): boolean {
+  return id === 'contact-detail-wa' || id === 'contact-detail-linkedin' || id === 'contact-detail-cv'
+}
+
+export function isContactMessageFieldEntityId(id: string): boolean {
+  return id === 'contact-detail-field-name' || id === 'contact-detail-field-email' || id === 'contact-detail-field-message'
+}
+
+const messageFieldUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: ['content', 'position', 'rotate', 'media-insert', 'font-hover', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+  excludedProperties: ['font.spacing', 'font.shadow', 'runtime.textAlign', 'layer.bringFront', 'layer.sendBack'],
+  disableDelete: true
+}
+
 function resolveFixedUxPolicy(id: string, section?: string, objectType?: EditorObjectType): EditorObjectUxMetadata | undefined {
   if (contactDetailUxPolicies[id]) return contactDetailUxPolicies[id]
+  if (isContactMessageFieldEntityId(id)) return messageFieldUxPolicy
   if (isPhotoFrameEntityId(id)) {
     return { excludedCapabilities: ['media-insert', 'media-outline'] }
   }
   const eduChildMatch = id.match(/^((?:college|shs)-[^-]+)-(?:label|school|period|description)$/)
-  if (eduChildMatch) return groupedTextChildUxPolicy(eduChildMatch[1]!)
-  if (/^(?:college|shs)-[^-]+$/.test(id)) return groupedTextContainerUxPolicy
+  if (eduChildMatch) return groupedTextChildUxPolicy(eduChildMatch[1]!, true)
+  if (/^(?:college|shs)-[^-]+$/.test(id)) return rotatableGroupedTextContainerUxPolicy
   if (section === 'Experience' && id !== 'experience-section') {
     const expChildMatch = id.match(/^(.+)-(?:title|date|description)$/)
-    if (expChildMatch) return groupedTextChildUxPolicy(expChildMatch[1]!)
-    if (objectType === 'Container') return groupedTextContainerUxPolicy
+    if (expChildMatch) return groupedTextChildUxPolicy(expChildMatch[1]!, true)
+    if (objectType === 'Container') return rotatableGroupedTextContainerUxPolicy
   }
   if (section === 'Certificate' && id !== 'certificate-section' && id !== 'certificate-behavior') {
     const certChildMatch = id.match(/^(.+)-(?:date|title|description)$/)
-    if (certChildMatch) return groupedTextChildUxPolicy(certChildMatch[1]!)
+    if (certChildMatch) return groupedTextChildUxPolicy(certChildMatch[1]!, false)
     if (objectType === 'Container') return groupedTextContainerUxPolicy
   }
   return undefined
@@ -79,7 +103,7 @@ export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
     disableDelete: true
   },
   'education-scroll-cue': {
-    excludedCapabilities: ['content', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedCapabilities: ['content', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     excludedProperties: ['font.spacing', 'font.shadow', 'runtime.textAlign', 'layer.bringFront', 'layer.sendBack'],
     disableDelete: true
   },
@@ -109,23 +133,26 @@ export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
     disableDelete: true
   },
   'contact-detail-welcome-group': {
-    excludedCapabilities: ['container', 'background', 'media-insert', 'layout', 'effects', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation'],
+    excludedCapabilities: ['container', 'background', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation'],
     excludedProperties: ['position.width', 'position.height'],
     disableDelete: true
   },
   'contact-detail-title': {
-    excludedCapabilities: ['position', 'rotate', 'media-insert', 'font-hover', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedCapabilities: ['position', 'media-insert', 'font-hover', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     dragGroupEntityId: 'contact-detail-welcome-group',
+    rotateGroupEntityId: 'contact-detail-welcome-group',
     disableDelete: true
   },
   'contact-detail-subtitle': {
-    excludedCapabilities: ['position', 'rotate', 'media-insert', 'font-hover', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedCapabilities: ['position', 'media-insert', 'font-hover', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     dragGroupEntityId: 'contact-detail-welcome-group',
+    rotateGroupEntityId: 'contact-detail-welcome-group',
     disableDelete: true
   },
   'contact-detail-description': {
-    excludedCapabilities: ['position', 'rotate', 'media-insert', 'font-hover', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedCapabilities: ['position', 'media-insert', 'font-hover', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     dragGroupEntityId: 'contact-detail-welcome-group',
+    rotateGroupEntityId: 'contact-detail-welcome-group',
     disableDelete: true
   },
   'contact-detail-wa': {
@@ -276,7 +303,9 @@ export function createEditorObject(candidate: EditorObjectCandidate, order: numb
     ?? (candidate.isMedia ? 'Image' : objectTypeByRuntimeKind[candidate.kind] ?? 'Container')
   const typeRegistration = getEditorObjectType(objectType)
   const photoFrameCapabilities = objectType === 'Image' && isPhotoFrameEntityId(candidate.id) ? ['photo-frame'] : []
-  const capabilities = [...new Set([...typeRegistration.capabilities, ...photoFrameCapabilities, ...(candidate.capabilities ?? [])])]
+  const socialIconCapabilities = isContactSocialIconEntityId(candidate.id) || candidate.id === 'contact-detail-welcome-group' ? ['social-icons'] : []
+  const messageFieldCapabilities = isContactMessageFieldEntityId(candidate.id) ? ['message-field'] : []
+  const capabilities = [...new Set([...typeRegistration.capabilities, ...photoFrameCapabilities, ...socialIconCapabilities, ...messageFieldCapabilities, ...(candidate.capabilities ?? [])])]
   const fixedPolicy = resolveFixedUxPolicy(candidate.id, candidate.section, objectType)
   const mergedUx: EditorObjectUxMetadata | undefined = fixedPolicy
     ? {

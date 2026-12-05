@@ -98,6 +98,9 @@ function entityReferences(snapshot: SiteSnapshot): SnapshotEntityReference[] {
     if (d.messageCardId) references.push({ entityId: d.messageCardId, section: 'Text Me', kind: 'container', label: 'Message Card' })
     if (d.message?.title?.id) references.push({ entityId: d.message.title.id, section: 'Text Me', kind: 'text', label: 'Text Me Title' })
     if (d.messageFieldsId) references.push({ entityId: d.messageFieldsId, section: 'Text Me', kind: 'container', label: 'Message Fields' })
+    references.push({ entityId: 'contact-detail-field-name', section: 'Text Me', kind: 'text', label: 'Name Field' })
+    references.push({ entityId: 'contact-detail-field-email', section: 'Text Me', kind: 'text', label: 'Email Field' })
+    references.push({ entityId: 'contact-detail-field-message', section: 'Text Me', kind: 'text', label: 'Message Field' })
     if (d.message?.submitButton?.id) references.push({ entityId: d.message.submitButton.id, section: 'Text Me', kind: 'button', label: 'Submit Button' })
     if (d.messagePhotoId) references.push({ entityId: d.messagePhotoId, section: 'Text Me', kind: 'media', label: 'Message Photo' })
   }
@@ -458,7 +461,7 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'contact-detail-title', 'contact-detail-subtitle', 'contact-detail-description',
     'contact-detail-wa', 'contact-detail-linkedin', 'contact-detail-cv',
     'contact-message-section', 'contact-detail-message-card', 'contact-detail-message-title',
-    'contact-detail-message-fields', 'contact-detail-submit-btn', 'contact-detail-photo-message'
+    'contact-detail-message-fields', 'contact-detail-field-name', 'contact-detail-field-email', 'contact-detail-field-message', 'contact-detail-submit-btn', 'contact-detail-photo-message'
   ]
   const entityMeta: Record<string, { section: string; kind: string; label: string }> = {
     'portfolio-section-bg': { section: 'Portfolio', kind: 'background', label: 'Portfolio Background' },
@@ -497,6 +500,9 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'contact-detail-message-card': { section: 'Text Me', kind: 'container', label: 'Message Card' },
     'contact-detail-message-title': { section: 'Text Me', kind: 'text', label: 'Text Me Title' },
     'contact-detail-message-fields': { section: 'Text Me', kind: 'container', label: 'Message Fields' },
+    'contact-detail-field-name': { section: 'Text Me', kind: 'text', label: 'Name Field' },
+    'contact-detail-field-email': { section: 'Text Me', kind: 'text', label: 'Email Field' },
+    'contact-detail-field-message': { section: 'Text Me', kind: 'text', label: 'Message Field' },
     'contact-detail-submit-btn': { section: 'Text Me', kind: 'button', label: 'Submit Button' },
     'contact-detail-photo-message': { section: 'Text Me', kind: 'media', label: 'Message Photo' }
   }

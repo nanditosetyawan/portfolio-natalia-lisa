@@ -56,6 +56,18 @@ function restoreObjectScope(scope: RuntimeScope, objectId: string): void {
       else element.style.removeProperty(property)
     }
     for (const [className, enabled] of baseline.classes) element.classList.toggle(className, enabled)
+    const wrapper = element.parentElement?.classList.contains('profile-image-wrapper') ? element.parentElement : null
+    if (wrapper && wrapper.dataset.snapshotZOriginal !== undefined) {
+      wrapper.style.zIndex = wrapper.dataset.snapshotZOriginal
+      delete wrapper.dataset.snapshotZOriginal
+    }
+    if (objectId === 'experience-section-bg') {
+      const sticky = element.querySelector<HTMLElement>('.exp-sticky-viewport')
+      if (sticky && sticky.dataset.snapshotBgOriginal !== undefined) {
+        sticky.style.backgroundColor = sticky.dataset.snapshotBgOriginal
+        delete sticky.dataset.snapshotBgOriginal
+      }
+    }
   }
   objectScope.touched.clear()
 }

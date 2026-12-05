@@ -276,6 +276,16 @@ function isReducedMotion(): boolean {
 // ──────────────────────────────────────────
 // LENIS INITIALIZATION
 // ──────────────────────────────────────────
+function handleSyncScrollDelta(event: Event): void {
+  const detail = (event as CustomEvent<{ delta?: number; handled?: boolean }>).detail
+  const delta = detail?.delta
+  if (typeof delta !== 'number' || !Number.isFinite(delta) || Math.abs(delta) < 0.5) return
+  if (lenis) {
+    lenis.scrollTo(window.scrollY + delta, { immediate: true, force: true })
+    if (detail) detail.handled = true
+  }
+}
+
 function initLenis() {
   const reduced = isReducedMotion()
   lenis = new Lenis({
@@ -369,6 +379,7 @@ function handleResize() {
 onMounted(() => {
   lastScrollY = window.scrollY
   initLenis()
+  window.addEventListener('portfolio:sync-scroll-delta', handleSyncScrollDelta)
   window.addEventListener('scroll', scheduleTick, { passive: true })
   window.addEventListener('resize', handleResize, { passive: true })
   scheduleTick()
@@ -386,6 +397,7 @@ onMounted(() => {
 onUnmounted(() => {
   cancelAnimationFrame(rafId)
   cancelAnimationFrame(pillFrameId)
+  window.removeEventListener('portfolio:sync-scroll-delta', handleSyncScrollDelta)
   cancelAnimationFrame(lenisFrameId)
   window.removeEventListener('scroll', scheduleTick)
   window.removeEventListener('resize', handleResize)

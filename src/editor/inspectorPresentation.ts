@@ -377,9 +377,10 @@ registerMany([
   ['layer.bringFront', {
     label: 'Bring Front', rowKey: 'layer-order', classification: 'USER-FRIENDLY',
     friendlyUi: 'Move one layer forward.',
-    hiddenForTypes: ['Button', 'Container', 'Background', 'Divider'],
+    hiddenForTypes: ['Container', 'Background', 'Divider'],
     typeOverrides: [
       { objectTypes: ['Text'], category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 95, rowKey: 'layer-order' },
+      { objectTypes: ['Button'], category: 'button', categoryLabel: 'BUTTON', categoryOrder: 10, order: 115, rowKey: 'layer-order' },
       { objectTypes: ['Icon'], category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 50, rowKey: 'layer-order' },
       { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 125, rowKey: 'layer-order' }
     ]
@@ -387,12 +388,42 @@ registerMany([
   ['layer.sendBack', {
     label: 'Send Back', rowKey: 'layer-order', classification: 'USER-FRIENDLY',
     friendlyUi: 'Move one layer back.',
-    hiddenForTypes: ['Button', 'Container', 'Background', 'Divider'],
+    hiddenForTypes: ['Container', 'Background', 'Divider'],
     typeOverrides: [
       { objectTypes: ['Text'], category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 96, rowKey: 'layer-order' },
+      { objectTypes: ['Button'], category: 'button', categoryLabel: 'BUTTON', categoryOrder: 10, order: 116, rowKey: 'layer-order' },
       { objectTypes: ['Icon'], category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 51, rowKey: 'layer-order' },
       { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 126, rowKey: 'layer-order' }
     ]
+  }],
+  ['social.color', {
+    label: 'Icon color', category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 10,
+    adapter: 'color', classification: 'USER-FRIENDLY',
+    friendlyUi: 'Shared circle color for all 3 social icons.'
+  }],
+  ['social.size', pxAdapter('Icon size', {
+    minimum: 24, maximum: 96, category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 20,
+    friendlyUi: 'Shared diameter for all 3 social icons.'
+  })],
+  ['field.backgroundColor', {
+    label: 'Field color', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 75, rowKey: 'field-colors',
+    adapter: 'color', classification: 'USER-FRIENDLY',
+    friendlyUi: 'Background color of this input field.'
+  }],
+  ['field.placeholderColor', {
+    label: 'Placeholder color', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 80, rowKey: 'field-colors',
+    adapter: 'color', classification: 'USER-FRIENDLY',
+    friendlyUi: 'Text color of this field placeholder.'
+  }],
+  ['field.placeholderSize', pxAdapter('Placeholder size', {
+    minimum: 8, maximum: 64, category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 85, rowKey: 'field-placeholder-typo',
+    friendlyUi: 'Font size of this field placeholder.'
+  })],
+  ['field.placeholderStyle', {
+    label: 'Placeholder style', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 90, rowKey: 'field-placeholder-typo',
+    control: 'segmented', classification: 'USER-FRIENDLY',
+    options: [{ label: 'Normal', value: 'normal' }, { label: 'Italic', value: 'italic' }],
+    friendlyUi: 'Normal or italic style for this field placeholder.'
   }],
   ['runtime.backgroundColor', advanced('Background color')],
   ['runtime.backgroundGradient', advanced('Background gradient', { advancedEditable: true })],

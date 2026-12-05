@@ -292,7 +292,7 @@ try {
       && scrollKeys.includes('font.positionX')
       && scrollKeys.includes('font.positionY')
       && !scrollKeys.includes('font.shadow')
-      && !scrollKeys.includes('font.rotate')
+      && scrollKeys.includes('font.rotate')
       && !scrollKeys.includes('font.spacing')
       && !scrollKeys.includes('runtime.textAlign'),
     `Scroll Down controls are missing or over-engineered: ${JSON.stringify(scrollKeys)}`

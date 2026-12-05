@@ -414,10 +414,11 @@ try {
   await setColor('font.color', '#344e41')
   await setInput('font.size', 17)
 
-  const shsNoRotateOnGroup = await evaluate(`({
-    hasRotateOnChild: Boolean(document.querySelector('[data-rotate-handle="true"]'))
+  const shsRotateOnGroup = await evaluate(`({
+    hasRotateOnChild: Boolean(document.querySelector('[data-rotate-handle="true"]')),
+    hasRotateInput: Boolean(document.querySelector('[data-property-key="font.rotate"] input'))
   })`)
-  assert(!shsNoRotateOnGroup.hasRotateOnChild, 'SHS grouped child should not show rotate handle')
+  assert(shsRotateOnGroup.hasRotateOnChild && shsRotateOnGroup.hasRotateInput, `SHS grouped child should expose group rotate handle & input: ${JSON.stringify(shsRotateOnGroup)}`)
 
   await selectEntity('shs-frame-back')
   await evaluate(`document.querySelector('#shs-section')?.scrollIntoView({block:'center'})`)

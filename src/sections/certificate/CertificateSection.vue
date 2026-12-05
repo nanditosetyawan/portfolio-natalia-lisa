@@ -44,23 +44,81 @@ const expandedCards = ref<Set<string>>(new Set())
 const currentSlides = reactive<Record<string, number>>({})
 const downloadMessage = ref('')
 const slideTimers: Record<string, ReturnType<typeof setInterval>> = {}
+let cameraLockRaf = 0
+let cameraLockCleanup: (() => void) | null = null
+
+function stopCameraLock() {
+  if (cameraLockRaf) {
+    cancelAnimationFrame(cameraLockRaf)
+    cameraLockRaf = 0
+  }
+  cameraLockCleanup?.()
+  cameraLockCleanup = null
+}
+
+function stabilizeCardCamera(cardEl: HTMLElement, anchorTop: number) {
+  stopCameraLock()
+  const startedAt = performance.now()
+  const abort = () => stopCameraLock()
+  window.addEventListener('wheel', abort, { passive: true, once: true })
+  window.addEventListener('touchstart', abort, { passive: true, once: true })
+  window.addEventListener('keydown', abort, { passive: true, once: true })
+  cameraLockCleanup = () => {
+    window.removeEventListener('wheel', abort)
+    window.removeEventListener('touchstart', abort)
+    window.removeEventListener('keydown', abort)
+  }
+
+  const tick = () => {
+    cameraLockRaf = 0
+    if (!cardEl.isConnected) {
+      stopCameraLock()
+      return
+    }
+    const delta = cardEl.getBoundingClientRect().top - anchorTop
+    if (Math.abs(delta) > 0.5) {
+      const detail = { delta, handled: false }
+      window.dispatchEvent(new CustomEvent('portfolio:sync-scroll-delta', { detail }))
+      if (!detail.handled) window.scrollBy(0, delta)
+    }
+    if (performance.now() - startedAt < 520) {
+      cameraLockRaf = requestAnimationFrame(tick)
+    } else {
+      stopCameraLock()
+    }
+  }
+  cameraLockRaf = requestAnimationFrame(tick)
+}
 
 function isExpanded(id: string): boolean {
   return expandedCards.value.has(id)
 }
 
 function toggleCard(id: string) {
-  if (expandedCards.value.has(id)) {
-    const newSet = new Set(expandedCards.value)
-    newSet.delete(id)
-    expandedCards.value = newSet
-    clearSlideTimer(id)
-  } else {
-    const newSet = new Set(expandedCards.value)
-    newSet.add(id)
-    expandedCards.value = newSet
-    currentSlides[id] = 0
-    startAutoSlide(id)
+  const isClosingSelf = expandedCards.value.has(id)
+  const hadOtherOpen = [...expandedCards.value].some((openId) => openId !== id)
+  const cardEl = !props.editorPreview && typeof document !== 'undefined'
+    ? document.querySelector<HTMLElement>(`.guest-home [data-certificate-id="${CSS.escape(id)}"]`)
+      ?? document.querySelector<HTMLElement>(`[data-certificate-id="${CSS.escape(id)}"]`)
+    : null
+  const beforeTop = cardEl ? cardEl.getBoundingClientRect().top : null
+
+  // Single-open accordion: close every other open card and stop its slideshow timer.
+  for (const openId of expandedCards.value) clearSlideTimer(openId)
+
+  if (isClosingSelf) {
+    expandedCards.value = new Set()
+    stopCameraLock()
+    return
+  }
+
+  expandedCards.value = new Set([id])
+  currentSlides[id] = 0
+  startAutoSlide(id)
+
+  if (cardEl && beforeTop !== null && hadOtherOpen) {
+    const clampedAnchor = Math.max(88, Math.min(beforeTop, window.innerHeight - 160))
+    stabilizeCardCamera(cardEl, clampedAnchor)
   }
 }
 
@@ -132,6 +190,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopCameraLock()
   Object.keys(slideTimers).forEach(id => clearSlideTimer(id))
 })
 </script>
@@ -452,6 +511,16 @@ onBeforeUnmount(() => {
                      </PhotoArea>
                    </div>
                   </div>
+
+                  <!-- Download button — inside bottom-right of photo box -->
+                  <button
+                    class="cert-download-btn"
+                    @click.stop="downloadCert(card)"
+                    title="Download sertifikat"
+                    aria-label="Download sertifikat"
+                  >
+                    <Download :size="18" stroke-width="2" />
+                  </button>
                 </div>
 
                 <!-- Dot indicators (only if >1 image) -->
@@ -466,16 +535,6 @@ onBeforeUnmount(() => {
                   />
                 </div>
               </div>
-
-              <!-- Download button — bottom-right circle with download icon -->
-              <button
-                class="cert-download-btn"
-                @click.stop="downloadCert(card)"
-                title="Download sertifikat"
-                aria-label="Download sertifikat"
-              >
-                <Download :size="18" stroke-width="2" />
-              </button>
             </div>
           </Transition>
         </div>
@@ -525,7 +584,6 @@ onBeforeUnmount(() => {
   width: 100%;
   max-width: 1100px;
   margin: 0 auto;
-  z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -617,10 +675,10 @@ onBeforeUnmount(() => {
   margin-bottom: 3.5rem;
   text-align: center;
   position: relative;
-  z-index: 5;
 }
 .certificate-title {
   position: relative;
+  z-index: 10;
   display: inline-block;
   font-family: 'Inter', system-ui, sans-serif;
   font-size: clamp(3rem, 7vw, 5.5rem);
@@ -667,6 +725,8 @@ onBeforeUnmount(() => {
 }
 /* Broken thin line below title */
 .title-line-divider {
+  position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -690,10 +750,10 @@ onBeforeUnmount(() => {
   gap: 2.2rem; /* Relatively large visually balanced gap */
   width: 100%;
   max-width: 820px; /* Approx 60-70% of viewport width */
-  z-index: 5;
 }
 .certificate-card {
   position: relative;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   border-radius: 20px; /* Large rounded corners */
@@ -845,12 +905,13 @@ onBeforeUnmount(() => {
 }
 /* ===== Bottom-center Circular Refresh Button (Layer 9) ===== */
 .bottom-action {
+  position: relative;
   margin-top: 3.5rem;
-  z-index: 5;
+  z-index: 10;
 }
 .certificate-status {
   position: relative;
-  z-index: 5;
+  z-index: 10;
   margin: 1.5rem 0 -2rem;
   color: rgba(54, 45, 37, 0.7);
   font-family: 'Inter', system-ui, sans-serif;
@@ -972,6 +1033,7 @@ onBeforeUnmount(() => {
 
 /* Slide container: clips overflow so only 1 slide shows and enforces A4 landscape aspect ratio */
 .slide-container {
+  position: relative;
   width: 100%;
   min-width: 0;
   aspect-ratio: 297 / 210; /* A4 Landscape ratio */
@@ -1058,11 +1120,11 @@ onBeforeUnmount(() => {
   background: rgba(242, 140, 56, 0.55);
 }
 
-/* ===== Download button — bottom-right circle ===== */
+/* ===== Download button — bottom-right circle inside photo box ===== */
 .cert-download-btn {
   position: absolute;
-  bottom: 1.4rem;
-  right: 1.8rem;
+  bottom: 14px;
+  right: 14px;
   width: 42px;
   height: 42px;
   border-radius: 50%;

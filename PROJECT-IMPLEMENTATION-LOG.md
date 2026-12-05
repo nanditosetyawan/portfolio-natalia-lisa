@@ -5384,3 +5384,315 @@ PASS
   - E2E test caught that default certificate cards (`cert-a`/`cert-b`) had empty `databaseCertificates` in Pinia so `updateLocalPhotoArea`/`updateLocalCertificateContent` no-op'd and `writeRuntimeProperty` looked up `entity.id` instead of `dragGroupEntityId`; fixed both in memory without touching Supabase tables.
 - Current project status: All Request #202 bugs, controls, Experience scroll/clipping fixes, and bottom canvas rotate handle implemented, visually verified, and passing build, E2E, and regression suites.
 - Next required step: Await next user instruction.
+
+
+---
+
+## Request #203 - ROTATE FOR EDUCATION SCROLL CUE & COLLEGE/SHS/EXPERIENCE TEXT PACKAGES, STRONGER MEDIA SELECTED HIGHLIGHT, AND GUEST CERTIFICATE SINGLE-OPEN POV CAMERA + DOWNLOAD BUTTON PLACEMENT
+- Date/time: 2026-12-06 00:56:48 +07:00
+- User instruction:
+  1. Enable rotation for Education `SCROLL DOWN` + arrow (`education-scroll-cue`).
+  2. Enable rotation for the 1-package text blocks (including date & description) in College (`college-1`), SHS (`shs-1`), and Experience 1–4 (`klinik-1..4`).
+  3. Make the selected-image highlight in Media Library / Picker (`AssetVirtualGrid.vue`) much bolder and immediately noticeable.
+  4. On Guest Certificate cards: allow only 1 card expanded at a time (opening another auto-closes the previous one) and keep the user's camera POV anchored on the newly opened card so the viewport never jumps up/down during close+open transitions.
+  5. Move the expanded Certificate download button neatly inside the bottom-right corner of the photo box (slightly up and left from the outer edge).
+  6. Apply `ponytail` (`full`) mode and verify with browser automation.
+- Execution mode: Ponytail (`full`) surgical implementation + headless Chromium E2E & visual verification (`playwright-cli` binary not installed on PATH; avoided installing new packages per `AGENTS.md` Rule 29 and ran full headless browser CDP verification + screenshot inspection). Zero new dependencies; zero DB schema changes.
+- Specifications & references consulted:
+  - `PROJECT-IMPLEMENTATION-LOG.md` (latest lines), `AGENTS.md` (Rules 4, 6, 7, 11–18, 29, 34, 37), `.agents/skills/ponytail/SKILL.md`, `.agents/skills/playwright-cli/SKILL.md`, user screenshots (`media_1796492197520_9d967e6e.png`, `media_1796492260743_f7268941.png`, `media_1796492541548_ecd2306f.png`, `media_1796492740026_889c0daf.jpg`).
+- Work actually performed:
+  - `src/types/editor.ts` & `src/editor/objectRegistry.ts`:
+    - Added optional `rotateGroupEntityId?: string` on `EditorObjectUxMetadata`.
+    - Removed `'rotate'` from `education-scroll-cue`'s `excludedCapabilities`.
+    - Added `rotatableGroupedTextContainerUxPolicy` and `groupedTextChildUxPolicy(groupId, true)` for College (`college-*`), SHS (`shs-*`), and Experience (`klinik-*`), while keeping Certificate cards & children non-rotatable (`AGENTS.md` Rule 34).
+  - `src/pages/admin/AdminEdit.vue`:
+    - Added `isRotationPropertyKey()` & `rotationTargetId()` and wired them into `readPanelValue`, `updatePanelProperty`, `readInspectorValue`, `canRotateSelected`, `updateResizeOverlay`, `beginHandleRotate`, and the bottom rotate handle template so selecting either a group container OR any text child inside College/SHS/Experience rotates the entire 1-package text block cleanly with two-way panel/handle sync and places the handle cleanly below the whole package.
+  - `src/pages/admin/components/AssetVirtualGrid.vue`:
+    - Upgraded `.asset-card.is-selected` to a high-contrast `3px solid #9e2a3b` border, `4px` outer halo ring, `#fff1ee` tinted card surface, inner thumbnail highlight frame, and a top-left burgundy `✓ Selected` pill badge (`.asset-selected-badge`).
+  - `src/components/GuestNavbar.vue` & `src/sections/certificate/CertificateSection.vue`:
+    - Added `'portfolio:sync-scroll-delta'` Lenis immediate-sync listener in `GuestNavbar.vue`.
+    - Enforced single-open accordion in `toggleCard()` (closing all previously open cards & clearing their slideshow timers) and added `stabilizeCardCamera()` (rAF viewport-top anchor loop over the 520ms collapse/expand transition, immediately cancelled on user `wheel`/`touchstart`/`keydown`).
+    - Moved `.cert-download-btn` inside `.slide-container` (`position: relative`) at `bottom: 14px; right: 14px;` so it sits cleanly inside the bottom-right corner of the photo box, clear of the outer border and slide dots.
+  - Created `tests/req203-rotate-picker-cert-pov-runtime.mjs` and updated rotate expectations in `tests/education-college-media-flow-runtime.mjs` and `tests/frames-shs-exp-cert-rotate-runtime.mjs`.
+- Files created:
+  - `tests/req203-rotate-picker-cert-pov-runtime.mjs`
+- Files modified:
+  - `src/types/editor.ts`
+  - `src/editor/objectRegistry.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/pages/admin/components/AssetVirtualGrid.vue`
+  - `src/components/GuestNavbar.vue`
+  - `src/sections/certificate/CertificateSection.vue`
+  - `tests/education-college-media-flow-runtime.mjs`
+  - `tests/frames-shs-exp-cert-rotate-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (`artifacts/` cleaned to `0` files).
+- Protected files preserved: `design/` and `md/` untouched; Supabase schema & tables untouched.
+- Decisions made:
+  - Rotations from any child text inside College/SHS/Experience delegate to the parent 1-package block (`rotateGroupEntityId`) so title, date, and description rotate together as one clean unit without colliding, while frames remain completely independent.
+- Validation performed (all run AFTER final edit):
+  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (2,052 modules).
+  - `node tests/req203-rotate-picker-cert-pov-runtime.mjs` -> PASS (`cameraDriftPx: 0` across `-576px` card collapse, `insetRight: 14px`, `insetBottom: 14px`, `3px rgb(158, 42, 59)` + `Selected` badge, Scroll Down + College + SHS + Experience 1–3 rotations persisted on Guest).
+  - `node tests/frames-shs-exp-cert-rotate-runtime.mjs` -> PASS.
+  - `node tests/education-college-media-flow-runtime.mjs` -> PASS.
+  - `node tests/media-library-runtime.mjs` -> PASS.
+  - `node tests/human-friendly-inspector-runtime.mjs` -> PASS.
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS.
+  - `npm run test:regression` (5/5 scripts) -> PASS.
+  - `ARTIFACTS_COUNT=0`.
+- Visual verification results:
+  - Inspected `college-group-rotated.png`: confirmed entire 1-package College text block rotated `-9°` together with bottom rotate handle hanging cleanly below the description and `-9°` synced in left panel.
+  - Inspected `picker-selected-highlight.png`: confirmed bold `3px` dark burgundy border, outer halo, soft rose tint, and high-contrast `✓ Selected` badge on the selected card.
+  - Inspected `cert-download-inside.png`: confirmed circular download button sits cleanly inside the bottom-right corner of the rounded certificate photo box (`14px` inset) above the slide dots.
+- Errors encountered: None in production code (initial test run caught test helper calling raw `window.scrollTo` before settling Lenis; synced test helper scroll before measuring click-time baseline and verified `0px` drift).
+- Current project status: All Request #203 improvements implemented, visually verified, and passing build, E2E, and regression suites.
+- Next required step: Await next user instruction.
+
+
+---
+
+## Request #204 - READ-ONLY INSPECTION: MAX MEDIA IMAGES PER DRAFT
+- Date/time: 2026-12-06 01:00:00 +07:00
+- User instruction: Check how many maximum media images can be inserted into 1 draft (`aku mau tanya berapa max gambar media yang bisa di masukkan ke 1 draf? cek`).
+- Execution mode: Read-only code inspection (zero source/config/test modifications).
+- Specifications & files consulted:
+  - `src/editor/editorInstances.ts`, `src/editor/editorSnapshot.ts`, `src/lib/mediaUploadRules.ts`, `src/data/default/photoAreas.ts`, `src/data/default/site.ts`.
+- Findings:
+  - Dynamic/additional images (`snapshot.instances`): max **50 images per section** (`MAX_DYNAMIC_INSTANCES_PER_SECTION = 50`) and max **500 images total per draft/snapshot** (`MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT = 500`), enforced both on insert (`assertCanInsertEditorInstance`) and during snapshot validation (`validateEditorSnapshot`).
+  - Fixed media slots (counted separately from the 50/500 dynamic cap): 3 semantic media usages (`portfolio-profile-media`, `about-foreground-portrait`, `contact-person-media`), 12 fixed photo frames (2 About, 2 College, 2 SHS, 4 Experience, 2 Contact Detail), plus Certificate thumbnail & detail image slots per certificate card.
+  - Per-file upload limits (`validateMediaUploadFile`): `.webp` max **2 MB**, `.gif` max **10 MB** (and `.pdf` max **2 MB** in Media Library only, not insertable as editor image).
+  - No separate hard numeric cap in code on `media.references` or Media Library asset count (only bounded by browser/Supabase Storage/JSONB payload limits).
+- Files modified: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- Protected files preserved: `design/`, `md/`, and all `src/`/`tests/` files untouched.
+- Current project status: Answered user query accurately from authoritative source files.
+- Next required step: Await next user instruction.
+
+---
+
+## Request #205
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Lock Certificate card positions (remove drag-and-drop on Certificate card boxes so they stay fixed in their stack) and diagnose/fix why dynamic images added in the Certificate section could not be layered behind or in front of Certificate card boxes via z-index controls.
+- **Execution Mode**: Implementation + E2E & visual verification (`ponytail` full mode).
+- **Scope**:
+  - `src/editor/objectRegistry.ts`
+  - `src/composables/useAdminEntityRegistry.ts`
+  - `src/sections/certificate/CertificateSection.vue`
+  - `src/pages/admin/AdminEdit.vue`
+  - `tests/cert-lock-zindex-runtime.mjs`
+- **Specifications / References Consulted**:
+  - `AGENTS.md` (Rule 37 user decision overriding prior Rule 34 card-drag rule; Rules 4, 6, 7, 11–18, 29)
+  - `.agents/rules/ponytail.md` & `.agents/skills/ponytail/SKILL.md`
+  - User screenshot `media_1796493632212_43ac716e.jpg`
+- **Root Causes Diagnosed**:
+  1. Certificate card containers (`cert-a`, `cert-b`, DB cards) were registered with `capabilities: ['position']` and `groupedTextContainerUxPolicy` did not exclude `'position'`, enabling mouse drag (card and child text), keyboard arrow nudge, and `X`/`Y` inputs.
+  2. In `CertificateSection.vue`, `.certificate-container`, `.title-wrapper`, and `.cards-stack` each set `z-index: 5` (creating nested stacking contexts trapping all cards at `z = 5`), while `.certificate-card` itself had `z-index: auto` (`effectiveDomZIndex` read `0`), so newly added dynamic images spawned at `z = 1` (trapped behind `.certificate-container { z-index: 5 }`) and `sectionLayerItems` also included phantom interior card children (`cert-*-title`/`date`/`description`/`thumbnail`) at `z = 0`.
+- **Work Completed**:
+  - Excluded `'position'` from `groupedTextContainerUxPolicy` in `src/editor/objectRegistry.ts` and removed `capabilities: ['position']` from Certificate card registration in `src/composables/useAdminEntityRegistry.ts`; filtered `nudgeSelection` in `src/pages/admin/AdminEdit.vue` to positionable unlocked objects only. Legacy saved `layout[cardId].x/y` is automatically ignored by `propertyRuntime.ts`, while `cert-*-title/date/description` content editing remains intact.
+  - Removed stacking-context traps (`z-index: 5`) from `.certificate-container`, `.title-wrapper`, and `.cards-stack` in `src/sections/certificate/CertificateSection.vue`, placing `z-index: 10` directly on `.certificate-title`, `.title-line-divider`, `.certificate-card`, `.certificate-status`, and `.bottom-action` so all section elements and `.snapshot-dynamic-instance-layer` images share `.certificate-section`'s single isolated stacking context (background blobs/dots/decor stay at `z = 1..3`, leaving `z = 4..9` behind cards and `z >= 11` in front of cards).
+  - Updated `sectionLayerItems` and `moveSelectionLayer` in `src/pages/admin/AdminEdit.vue` to treat non-positionable hosts (locked Certificate cards) as immovable obstacles, exclude `host === null` and strictly nested interior children from the section layer pool, and step cleanly past contiguous locked z-bands (`Send Back` / `Bring Front`).
+  - Added E2E test `tests/cert-lock-zindex-runtime.mjs`.
+- **Files Created**: `tests/cert-lock-zindex-runtime.mjs`
+- **Files Modified**: `src/editor/objectRegistry.ts`, `src/composables/useAdminEntityRegistry.ts`, `src/sections/certificate/CertificateSection.vue`, `src/pages/admin/AdminEdit.vue`, `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, Supabase schema/migrations (untouched)
+- **Decisions Made**: Per user instruction (authoritative under `AGENTS.md` Rule 37), Certificate card positions are locked (non-draggable, non-nudgeable, no `X`/`Y`); fixed cards sit at `z-index: 10` inside `.certificate-section`'s unified stacking context so dynamic images can step cleanly in front (`z >= 11`) or behind (`z = 4..9`) cards while remaining above section background decorations (`z = 1..3`).
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS
+  - `node tests/cert-lock-zindex-runtime.mjs` — PASS (card lock, legacy offset ignored, drag/nudge blocked, title content edit preserved, dynamic image front/behind 1-step & 2-image layering, Save Draft -> Publish -> Guest Home)
+  - `node tests/layer-zindex-runtime.mjs` — PASS
+  - `node tests/frames-shs-exp-cert-rotate-runtime.mjs` — PASS
+  - `node tests/editor-ux-polish-runtime.mjs` — PASS
+  - `node tests/req203-rotate-picker-cert-pov-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5)
+- **Visual Verification Results**: Inspected `cert-zindex-front.png`, `cert-zindex-behind.png` (Admin Edit), and `cert-zindex-guest.png` (Guest Home) via `read_file`; confirmed aligned locked `SERTIF A` / `SERTIF B` stack and crisp in-front (`z = 11`) + behind (`z = 9`) dynamic image layering above background decorations. Temporary `artifacts/` cleaned (`ARTIFACTS_COUNT=0`).
+- **Errors Encountered**: None in production code (fixed initial test script hydration/selector waits and Windows `EBUSY` temp Chrome profile cleanup in `tests/cert-lock-zindex-runtime.mjs`).
+- **Current Project Status**: Clean, built, and regression-verified; ready for next user request.
+- **Next Required Step**: Await user feedback / next request.
+
+---
+
+## Request #206
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**:
+  1. Fix `CLICK HERE` (`contact-cta`) height changes shifting sibling elements (`LET'S WORK TOGETHER` / person image) and enable z-index (`Bring Front` / `Send Back`) controls for `CLICK HERE`.
+  2. In Contact Detail, keep `LISA NATALIA`, `NURSE`, and `Description` independently configurable for color and size, let the welcome container expand freely upward/rightward as font sizes grow, and rotate them together as one package (`contact-detail-welcome-group`).
+  3. Allow changing ONLY color and size on the 3 social circle icons (WhatsApp, LinkedIn, CV) as one shared package across all 3 icons, while explaining DB safety clearly.
+- **Execution Mode**: Implementation + E2E & visual verification (`ponytail` full mode).
+- **Scope**:
+  - `src/sections/contact/ContactSection.vue`
+  - `src/pages/guest/ContactDetail.vue`
+  - `src/editor/objectRegistry.ts`
+  - `src/editor/propertyRegistry.ts`
+  - `src/editor/inspectorPresentation.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `tests/req206-contact-cta-detail-runtime.mjs`
+- **Specifications / References Consulted**:
+  - `AGENTS.md` (Rules 4, 6, 7, 11–18, 29, 35, 37)
+  - `.agents/rules/ponytail.md` & `.agents/skills/ponytail/SKILL.md`
+  - User screenshots `media_1796493936493_b44c2c55.png` & `media_1796494027436_ea21e539.png`
+- **Root Causes Diagnosed**:
+  1. `.contact-cta` sat in normal flex flow inside `.contact-text-block` (bottom-aligned inside `.contact-content`), so increasing `Button height` expanded `.contact-text-block` and pushed `LET'S WORK TOGETHER` upward.
+  2. `layer.bringFront` / `layer.sendBack` excluded `Button` in `propertyRegistry.ts` and `inspectorPresentation.ts`, preventing `contact-cta` from controlling z-index.
+  3. In `ContactDetail.vue`, `.welcome-desc` was clamped to `max-width: 480px`, `.welcome-box` did not use `width: fit-content; max-width: none;`, and `contactDetailUxPolicies` excluded `'rotate'` on `contact-detail-welcome-group` and its text children.
+  4. The 3 social circle buttons had hardcoded `44px` diameter and `#FAF9F5` background with no shared color/size properties.
+- **Work Completed**:
+  - Wrapped `.contact-cta` in a fixed-flow `.contact-cta-slot` and positioned `.contact-cta` absolutely (`top: 0; left: 0; z-index: 2; white-space: nowrap;`) alongside `.contact-title { position: relative; z-index: 2; }` in `src/sections/contact/ContactSection.vue`, eliminating sibling shift (`0px` delta) and placing title, CTA, and person image in `.contact-section`'s unified stacking context above `.contact-bg-pattern` (`z-index: 0`).
+  - Enabled `layer.bringFront` / `layer.sendBack` for `contact-cta` in the `BUTTON` panel (`src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`) while preserving `about-cta-learn-more` behavior.
+  - Enabled free upward/rightward growth on `.welcome-box` (`width: fit-content; max-width: none; overflow: visible;`), proportional `.welcome-desc` width (`max-width: 31em`), and 1-package group rotation (`rotateGroupEntityId: 'contact-detail-welcome-group'`) on `contact-detail-welcome-group`, `contact-detail-title`, `contact-detail-subtitle`, and `contact-detail-description` (`src/pages/guest/ContactDetail.vue`, `src/editor/objectRegistry.ts`).
+  - Added shared `social.color` (`--social-icon-bg`, stored in `backgrounds['contact-detail-welcome-group'].color`) and `social.size` (`--social-icon-size`, stored in `typography['contact-detail-welcome-group'].fontSize`) under the `ICON` category for `contact-detail-wa`, `contact-detail-linkedin`, and `contact-detail-cv` (routed cleanly via `snapshotPropertyTargetId` in `src/pages/admin/AdminEdit.vue` and applied via `propertyRuntime.ts` on both Admin Preview and Guest `ContactDetail.vue`, with zero Supabase DB table/schema changes).
+  - Added E2E test `tests/req206-contact-cta-detail-runtime.mjs`.
+- **Files Created**: `tests/req206-contact-cta-detail-runtime.mjs`
+- **Files Modified**: `src/sections/contact/ContactSection.vue`, `src/pages/guest/ContactDetail.vue`, `src/editor/objectRegistry.ts`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`, `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, Supabase schema/migrations (untouched)
+- **Decisions Made**: Zero database table/migration changes; shared 3-icon color and size reuse existing validated `EditorSnapshot` fields (`backgrounds['contact-detail-welcome-group'].color` & `typography['contact-detail-welcome-group'].fontSize`) where `contact-detail-welcome-group` has `'social-icons'` capability and excludes `'background'`/`'typography'`, guaranteeing zero collision with other sections or objects.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS
+  - `node tests/req206-contact-cta-detail-runtime.mjs` — PASS (`titleTopDelta: 0`, `personTopDelta: 0` at `height: 253px`; `contact-cta` z-index behind `z=1` & front `z=3`; independent Contact Detail colors/sizes + free growth + `-8deg` package rotation; shared 3-icon color & size synced across WA/LinkedIn/CV + Guest Home & Contact Detail)
+  - `node tests/button-panel-runtime.mjs` — PASS
+  - `node tests/contact-detail-editor-runtime.mjs` — PASS
+  - `node tests/layer-zindex-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5)
+- **Visual Verification Results**: Inspected `req206-contact-cta-behind.png` and `req206-contact-detail-editor.png` via `read_file`; confirmed `LET'S WORK TOGETHER` unshifted with `CLICK HERE` (`253px`) behind the portrait, clean `ICON` panel (`Icon color` + `Icon size` only) on LinkedIn, and unified `-8°` welcome-box rotation with 3 resized/recolored icons. Temporary `artifacts/` cleaned (`ARTIFACTS_COUNT=0`).
+- **Errors Encountered**: None in production code (adjusted initial z-order assertion order and added 300ms transition settle wait in `tests/req206-contact-cta-detail-runtime.mjs`).
+- **Current Project Status**: Clean, built, visually verified, and regression-verified.
+- **Next Required Step**: Await next user instruction.
+
+---
+
+## Request #207 - READ-ONLY FULL-PROJECT AUDIT: DB PERSISTENCE, ISOLATION & HARDCODED RESET BASELINE
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Verify across the whole project whether all separated elements and newly added controls persist cleanly to DB without dropping fields or overwriting each other, and check whether hardcoded reset defaults still preserve original data so everything (including newly added controls) resets safely to its initial state (`ponytail` mode).
+- **Execution Mode**: Read-only codebase audit (zero `src/`, `tests/`, `supabase/`, `design/`, or `md/` modifications).
+- **Files Inspected**:
+  - `src/editor/editorSnapshot.ts`
+  - `src/editor/propertyRegistry.ts`
+  - `src/editor/propertyRuntime.ts`
+  - `src/editor/objectRegistry.ts`
+  - `src/editor/responsiveLayout.ts`
+  - `src/editor/imageEffectRuntime.ts`
+  - `src/runtime/defaultRuntimeSnapshot.ts`
+  - `src/runtime/publishedRuntime.ts`
+  - `src/runtime/publishedSnapshotDom.ts`
+  - `src/repositories/editorRevisionRepository.ts`
+  - `src/composables/useAdminEntityRegistry.ts`
+  - `src/composables/usePhotoAreaRegistry.ts`
+  - `src/stores/site.ts`
+  - `src/data/default/site.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/pages/admin/AdminMaintenance.vue`
+  - `supabase/migrations/0032_delete_published_revisions_on_reset.sql`
+- **Audit Findings**:
+  1. **DB Save & Publish Persistence — PASS**: All editor properties (including all newly added controls: `zIndex`, `education-toga-icon`, `education-scroll-cue`, `college-deco-badge`, `shs-deco-badge`, split College/SHS/Experience/Certificate text children, `frame.color/hover/shadow`, `contact-cta` z-index, `contact-detail-welcome-group` rotation + `social.color`/`social.size`) write into validated `EditorSnapshot` domains persisted atomically to `public.site_revisions.snapshot` JSONB via `save_editor_draft` / `publish_editor_draft` without dropped fields.
+  2. **Entity Isolation / Cross-Overwrite — PASS**: Every entity uses an isolated `entityId`; intentional group-routed properties (`dragGroupEntityId`, `rotateGroupEntityId`, `social.color`/`social.size` -> `contact-detail-welcome-group`) do not collide with unrelated capabilities or sections.
+  3. **Hardcoded Factory Reset (`Reset System`) — PASS**: `canonicalDefaultRuntimeTemplate` (`src/runtime/defaultRuntimeSnapshot.ts`) is deeply frozen (`deepFreeze`) from `src/data/default/*` + `defaultCertificates.cards`, normalized through `validateEditorSnapshot()` (including all newly added entities and default backgrounds/typography), and `reset_site_to_default()` deletes published revisions then forces a full page reload—cleanly resetting all layout/typography/colors/rotations/z-index/dynamic images/social icon styling back to factory defaults. (By design, `Media Library`, `certificates`, `contact_links`, and `Drafts`/`Favorites` tables are preserved.)
+  4. **Concrete Minor Gaps Found (No Code Changed in Read-Only Audit)**:
+     - **Gap 1 (Tablet override reset on group-routed controls)**: `panelPropertyError`, `panelResponsiveState`, and `resetPanelOverride` in `src/pages/admin/AdminEdit.vue:2152-2205` use raw `entity.id` instead of `snapshotPropertyTargetId(entity, propertyKey)`, so in Tablet view the "Tablet value" badge and per-property "Use Desktop value" reset do not detect or clear Tablet overrides on grouped `font.rotate` (College/SHS/Experience/Contact Detail text children) or shared `social.color`/`social.size` (WA/LinkedIn/CV).
+     - **Gap 2 (Stale wrapper `z-index` on in-page `Discard Draft` / `Undo`)**: `zIndexPreview` (`src/editor/propertyRegistry.ts:234-258`) mutates `.profile-image-wrapper.style.zIndex` directly outside `propertyRuntime`'s `baseline.styles` tracking; when `zIndex` returns to `undefined` (via Undo or Discard Draft without full reload), `propertyRuntime.ts:118` skips `undefined` values and `.profile-image-wrapper` retains stale inline `z-index` until reload.
+     - **Gap 3 (Direct `.exp-sticky-viewport` style write)**: `runtime.backgroundColor` (`src/editor/propertyRegistry.ts:438-441`) writes `.exp-sticky-viewport.style.backgroundColor` outside `baseline.styles` tracking; `Discard Draft` to default still overwrites it to `#FFF0BE`, but undoing to empty/unset would leave stale inline background until reload.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Protected**: All `src/`, `tests/`, `supabase/`, `design/`, `md/` files untouched.
+- **Current Project Status**: Audit complete; ready for user decision on whether to fix Gaps 1–3.
+- **Next Required Step**: Await user instruction (fix Gaps 1–3 or proceed to next task).
+
+---
+
+## Request #208
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Make the 3 Text Me form fields (`Nama`, `Email`, `Message`) independently controllable in Admin Edit for font family, font size, text/label color, field background color, and placeholder color/style/size—without hover, shadow, or rotate controls.
+- **Execution Mode**: Implementation + E2E & visual verification (`ponytail` full mode).
+- **Scope**:
+  - `src/editor/editorSnapshot.ts`
+  - `src/composables/useAdminEntityRegistry.ts`
+  - `src/editor/objectRegistry.ts`
+  - `src/editor/propertyRegistry.ts`
+  - `src/editor/inspectorPresentation.ts`
+  - `src/pages/guest/ContactDetail.vue`
+  - `tests/req208-textme-fields-runtime.mjs`
+- **Specifications / References Consulted**:
+  - `AGENTS.md` (Rules 4, 6, 7, 11–18, 29, 37)
+  - `.agents/rules/ponytail.md` & `.agents/skills/ponytail/SKILL.md`
+  - User screenshot `media_1796494295494_fe0ab768.png`
+- **Work Completed**:
+  - Registered 3 independent Text Me field entities (`contact-detail-field-name`, `contact-detail-field-email`, `contact-detail-field-message`) in `src/editor/editorSnapshot.ts`, `src/composables/useAdminEntityRegistry.ts`, and `src/pages/guest/ContactDetail.vue` while preserving `contact-detail-message-fields` for full backward compatibility.
+  - Added `isContactMessageFieldEntityId` + `messageFieldUxPolicy` + `'message-field'` capability in `src/editor/objectRegistry.ts`, explicitly excluding `hover`, `shadow`, `rotate`, `position`, `content`, `layout`, `effects`, and `delete`.
+  - Added 4 `'message-field'` properties in `src/editor/propertyRegistry.ts` and `src/editor/inspectorPresentation.ts` right inside the open `TYPOGRAPHY` panel:
+    - `field.backgroundColor` (`backgrounds.{entityId}.color` -> `--contact-field-bg`)
+    - `field.placeholderColor` (`buttons.{entityId}.textColor` -> `--contact-ph-tint`)
+    - `field.placeholderSize` (`buttons.{entityId}.borderRadius` -> `--contact-ph-size`)
+    - `field.placeholderStyle` (`buttons.{entityId}.variant` -> `--contact-ph-style`)
+  - Updated `.form-group`, `.form-group label`, `.form-input`, `.form-textarea`, and `::placeholder` rules in `src/pages/guest/ContactDetail.vue` so each field inherits its own font family, font size, text/label color, weight/style, field background color, and placeholder color/size/style with zero cross-field coupling and clean factory reset defaults.
+  - Added E2E test `tests/req208-textme-fields-runtime.mjs`.
+- **Files Created**: `tests/req208-textme-fields-runtime.mjs`
+- **Files Modified**: `src/editor/editorSnapshot.ts`, `src/composables/useAdminEntityRegistry.ts`, `src/editor/objectRegistry.ts`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/pages/guest/ContactDetail.vue`, `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, Supabase schema/migrations (untouched)
+- **Decisions Made**: Zero DB schema/table changes; all 3 field entities persist in validated `EditorSnapshot` JSONB (`typography`, `backgrounds`, `buttons` keyed by each field ID) with empty defaults in `loadDefaultRuntimeTemplate()` so `Reset System` cleanly restores factory styles.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS
+  - `node tests/req208-textme-fields-runtime.mjs` — PASS (all 3 fields verified independently across Editor + Save Draft -> Publish -> Guest `#/contact-detail`, zero hover/shadow/rotate/position controls, `validateEditorSnapshot().valid === true`, `defaultResetClean === true`)
+  - `node tests/contact-detail-editor-runtime.mjs` — PASS
+  - `node tests/req206-contact-cta-detail-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5)
+- **Visual Verification Results**: Inspected `req208-textme-editor.png` and `req208-textme-guest.png` via `read_file`; verified single-panel inspector (`Font`, `Size`, `Color`, `Weight`, `Style`, `Field color`, `Placeholder color`, `Placeholder size`, `Placeholder style`) and exact visual parity across all 3 independently styled fields on Guest. Temporary `artifacts/` cleaned (`ARTIFACTS_COUNT=0`).
+- **Errors Encountered**: None in production code.
+- **Current Project Status**: Clean, built, visually verified, and regression-verified.
+- **Next Required Step**: Await user feedback / next request.
+
+---
+
+## Request #209 - READ-ONLY EXPLANATION & SOLUTION PROPOSAL FOR AUDIT GAPS #1–#3
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Explain Gap #1 in plain terms and propose minimal (`ponytail`) solutions for all 3 minor audit gaps from Request #207.
+- **Execution Mode**: Read-only explanation & solution design (zero `src/`, `tests/`, `supabase/`, `design/`, or `md/` modifications).
+- **Files Referenced**: `src/pages/admin/AdminEdit.vue` (`L2151-L2208`), `src/editor/propertyRegistry.ts` (`L232-L260`, `L438-L441`), `src/editor/propertyRuntime.ts` (`L47-L61`).
+- **Summary**: Explained Gap #1 (Desktop vs Tablet override badge & per-property "Use Desktop value" reset mismatch on group-routed properties) in plain Indonesian and outlined a ~15-line, zero-DB-change `ponytail` fix covering Gaps #1, #2, and #3, awaiting user approval before implementing.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Awaiting user confirmation on whether to implement the 3 small fixes.
+- **Next Required Step**: Implement Gaps #1–#3 if approved, or proceed to next user request.
+
+---
+
+## Request #210
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Record that current editor controls & publishing target Desktop / Laptop / Mac view (not mobile/tablet yet), fix any target-routing mismatch in code (Gap #1), and fix DOM restoration for `.profile-image-wrapper` z-index (Gap #2) and `.exp-sticky-viewport` background (Gap #3) on Undo / Discard Draft without reload (`ponytail` mode).
+- **Execution Mode**: Implementation + E2E verification (`ponytail` full mode).
+- **Scope**:
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/editor/propertyRegistry.ts`
+  - `src/editor/propertyRuntime.ts`
+  - `tests/layer-zindex-runtime.mjs`
+- **Authoritative User Decision Recorded**: Current admin controls and published layout target **Desktop / Laptop / Mac** viewplaces; mobile/tablet authoring is explicitly deferred to a later phase.
+- **Work Completed**:
+  - Updated `panelPropertyError`, `panelResponsiveState`, and `resetPanelOverride` in `src/pages/admin/AdminEdit.vue` (`L2151-L2211`) to use `snapshotPropertyTargetId(entity, property.metadata.propertyKey)` consistently with `readPanelValue` / `writeProperty` (fixes Desktop validation lookup and group-routed state sync).
+  - Updated `runtime.backgroundColor` in `src/editor/propertyRegistry.ts` (`L445-L451`) to record `sticky.dataset.snapshotBgOriginal` before mutating `.exp-sticky-viewport.style.backgroundColor`.
+  - Updated `restoreObjectScope()` in `src/editor/propertyRuntime.ts` (`L58-L71`) to restore both `.profile-image-wrapper.style.zIndex` (from `dataset.snapshotZOriginal`) and `.exp-sticky-viewport.style.backgroundColor` (from `dataset.snapshotBgOriginal`) whenever an object's DOM scope is restored on Undo / Discard Draft / snapshot swap.
+  - Extended `tests/layer-zindex-runtime.mjs` (`4b`) to assert Undo/Redo on `.profile-image-wrapper` `zIndex` and `restoreRegisteredSnapshotProperties` cleanup on `.exp-sticky-viewport` without page reload.
+- **Files Created**: None
+- **Files Modified**: `src/pages/admin/AdminEdit.vue`, `src/editor/propertyRegistry.ts`, `src/editor/propertyRuntime.ts`, `tests/layer-zindex-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, Supabase schema/migrations (untouched)
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS
+  - `node tests/layer-zindex-runtime.mjs` — PASS (including new `domRestoreAudit` for `.profile-image-wrapper` Undo/Redo and `.exp-sticky-viewport` baseline restore)
+  - `node tests/section-bg-reapply-runtime.mjs` — PASS
+  - `node tests/req206-contact-cta-detail-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5)
+- **Visual Verification Results**: No layout/visual design change (DOM cleanup & state-routing fixes verified via live browser E2E). Temporary `artifacts/` cleaned (`ARTIFACTS_COUNT=0`).
+- **Errors Encountered**: None in production code (fixed `.preview-stage` selector and original inline `z-index: 20` baseline assertion in `tests/layer-zindex-runtime.mjs`).
+- **Current Project Status**: All 3 audit gaps resolved, verified, and logged; ready for next user request.
+- **Next Required Step**: Await user feedback / next request.

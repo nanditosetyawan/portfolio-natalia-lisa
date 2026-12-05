@@ -184,6 +184,9 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
     entities.push({ id: detail.messageCardId, section: 'Text Me', label: 'Message Card', kind: 'container', objectType: 'Container', properties: [] })
     entities.push({ id: detail.message.title.id, section: 'Text Me', label: 'Text Me Title', kind: 'text', objectType: 'Text', properties: [] })
     entities.push({ id: detail.messageFieldsId, section: 'Text Me', label: 'Message Fields', kind: 'container', objectType: 'Container', properties: [] })
+    entities.push({ id: 'contact-detail-field-name', section: 'Text Me', label: 'Name Field', kind: 'text', objectType: 'Text', properties: [] })
+    entities.push({ id: 'contact-detail-field-email', section: 'Text Me', label: 'Email Field', kind: 'text', objectType: 'Text', properties: [] })
+    entities.push({ id: 'contact-detail-field-message', section: 'Text Me', label: 'Message Field', kind: 'text', objectType: 'Text', properties: [] })
     entities.push({ id: detail.message.submitButton.id, section: 'Text Me', label: 'Submit Button', kind: 'button', objectType: 'Button', capabilities: ['typography', 'button-background', 'advanced'], properties: [] })
     entities.push({ id: detail.messagePhotoId, section: 'Text Me', label: 'Message Photo', kind: 'media', objectType: 'Image', photoAreaId: detail.messagePhotoId, capabilities: ['media', 'media-slot-upload', 'media-fit'], properties: [] })
 
@@ -191,7 +194,7 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
     current.content.navigation.navItems.forEach((item) => entities.push({ id: item.id, section: 'Navigation', label: item.label, kind: 'navigation', properties: contentProperties(item as unknown as Record<string, unknown>, [['label', 'Label', 'text'], ['targetSectionId', 'Target section ID', 'text']]), ux: { collectionPath: 'content.navigation.navItems' } }))
 
     certificates.editableCards.forEach((card) => {
-      entities.push({ id: card.id, section: 'Certificate', label: `${card.title} card`, kind: 'container', objectType: 'Container', capabilities: ['position'], properties: [] })
+      entities.push({ id: card.id, section: 'Certificate', label: `${card.title} card`, kind: 'container', objectType: 'Container', properties: [] })
       entities.push({ id: `${card.id}-date`, section: 'Certificate', label: `${card.title} date`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'date', 'Date', 'text')] })
       entities.push({ id: `${card.id}-title`, section: 'Certificate', label: `${card.title} title`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'title', 'Title', 'text')] })
       entities.push({ id: `${card.id}-description`, section: 'Certificate', label: `${card.title} description`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'description', 'Description', 'textarea')] })

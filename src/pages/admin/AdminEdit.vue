@@ -1774,10 +1774,11 @@ function readPanelValue(property: PanelProperty, useDefaultFallback = true): str
     return primitiveValue(metadata.defaultValue)
   }
   if (metadata.databaseMapping.kind !== 'snapshot' || !selectedEntity.value) return primitiveValue(metadata.defaultValue)
+  const targetId = snapshotPropertyTargetId(selectedEntity.value, metadata.propertyKey)
   const state = resolveResponsiveSnapshotProperty(
     metadata,
     editor.draftSnapshot,
-    selectedEntity.value.id,
+    targetId,
     activeBreakpoint.value,
     fallbackRuntimeValue(metadata) ?? (useDefaultFallback ? metadata.defaultValue : '')
   )
@@ -1961,7 +1962,8 @@ async function updatePanelProperty(property: PanelProperty, value: string | numb
     return
   }
   if (property.metadata.databaseMapping.kind !== 'snapshot') return
-  const path = bindingPath(property.metadata, entity.id)
+  const targetEntityId = snapshotPropertyTargetId(entity, property.metadata.propertyKey)
+  const path = bindingPath(property.metadata, targetEntityId)
   const serialized = property.metadata.serializer.serialize(value)
   if (property.metadata.propertyKey === 'media.aspectRatioLocked') {
     const changes: Array<{ propertyPath: string; nextValue: EditorValue }> = [{ propertyPath: path, nextValue: serialized }]
@@ -2022,8 +2024,9 @@ async function updatePanelProperty(property: PanelProperty, value: string | numb
       return
     }
   }
-  const applied = editor.setProperty(entity.id, path, serialized, property.metadata.commandType, { coalesceKey: `${entity.id}:${path}` })
+  const applied = editor.setProperty(targetEntityId, path, serialized, property.metadata.commandType, { coalesceKey: `${targetEntityId}:${path}` })
   if (!applied) return
+  if (targetEntityId !== entity.id && previewStage.value) applyEditorPreviewObject(previewStage.value, targetEntityId)
   markDesignPropertyOverride(entity, property)
   markEditorChanged()
   await nextTick()
@@ -2110,8 +2113,8 @@ const resolvedFallbackAdapters = new Set(['font-weight', 'font-family', 'color']
 function readInspectorValue(property: InspectorPanelProperty): string | number | boolean | null {
   if (
     liveRotateDraft.value
-    && selectedEntity.value?.id === liveRotateDraft.value.objectId
-    && ['font.rotate', 'media.rotate', 'position.rotation'].includes(property.metadata.propertyKey)
+    && rotationTargetId(selectedEntity.value) === liveRotateDraft.value.objectId
+    && isRotationPropertyKey(property.metadata.propertyKey)
   ) {
     return liveRotateDraft.value.deg
   }
@@ -2146,7 +2149,8 @@ function panelPropertyError(property: PanelProperty): string {
     }) ?? ''
   }
   if (property.metadata.databaseMapping.kind !== 'snapshot') return ''
-  const state = resolveResponsiveSnapshotProperty(property.metadata, editor.draftSnapshot, selectedEntity.value.id, activeBreakpoint.value)
+  const targetId = snapshotPropertyTargetId(selectedEntity.value, property.metadata.propertyKey)
+  const state = resolveResponsiveSnapshotProperty(property.metadata, editor.draftSnapshot, targetId, activeBreakpoint.value)
   return editor.registeredPropertyErrors.find((error) => error.propertyPath === state.path)?.message ?? ''
 }
 
@@ -2157,10 +2161,11 @@ function panelResponsiveState(property: PanelProperty): ResponsiveLayoutProperty
     return readResponsiveLayoutPropertyState(property.responsiveProperty, editor.draftSnapshot, entity.id, activeBreakpoint.value)
   }
   if (property.metadata.databaseMapping.kind !== 'snapshot' || !property.metadata.databaseMapping.path.includes('{entityId}')) return null
+  const targetId = snapshotPropertyTargetId(entity, property.metadata.propertyKey)
   return resolveResponsiveSnapshotProperty(
     property.metadata,
     editor.draftSnapshot,
-    entity.id,
+    targetId,
     activeBreakpoint.value,
     fallbackRuntimeValue(property.metadata) ?? property.metadata.defaultValue
   )
@@ -2192,14 +2197,15 @@ function canResetPanelOverride(property: PanelProperty): boolean {
 function resetPanelOverride(property: PanelProperty): void {
   const entity = selectedEntity.value
   if (!entity || !canResetPanelOverride(property)) return
+  const targetId = property.responsiveProperty ? entity.id : snapshotPropertyTargetId(entity, property.metadata.propertyKey)
   const changes = property.responsiveProperty
     ? responsiveLayoutResetChanges(property.responsiveProperty, entity.id, activeBreakpoint.value)
     : (() => {
-        const change = responsiveSnapshotResetChange(property.metadata, editor.draftSnapshot, entity.id, activeBreakpoint.value)
+        const change = responsiveSnapshotResetChange(property.metadata, editor.draftSnapshot, targetId, activeBreakpoint.value)
         return change ? [change] : []
       })()
-  if (!changes.length || !editor.setProperties(entity.id, changes, {
-    objectIds: [entity.id],
+  if (!changes.length || !editor.setProperties(targetId, changes, {
+    objectIds: [targetId],
     breakpoint: activeBreakpoint.value,
     responsiveReset: property.metadata.propertyKey
   }, 'SET_PROPERTY')) return
@@ -3047,8 +3053,24 @@ const canResizeSelectedMedia = computed(() => {
   return isMediaOrFrame && entity.capabilities.includes('media-dimensions')
 })
 
+function isRotationPropertyKey(propertyKey: string): boolean {
+  return propertyKey === 'font.rotate' || propertyKey === 'media.rotate' || propertyKey === 'position.rotation'
+}
+
+function snapshotPropertyTargetId(entity: EditorRuntimeObject, propertyKey: string): string {
+  if (isRotationPropertyKey(propertyKey)) return rotationTargetId(entity)
+  if (propertyKey === 'social.color' || propertyKey === 'social.size') return 'contact-detail-welcome-group'
+  return entity.id
+}
+
+function rotationTargetId(entity: EditorRuntimeObject | null | undefined): string {
+  return entity?.ux?.rotateGroupEntityId ?? entity?.id ?? ''
+}
+
 const canRotateSelected = computed(() => {
   if (!editorReady.value || editor.selectedObjectIds.length !== 1 || !selectedEntity.value || selectedObjectLocked.value || selectedObjectHidden.value) return false
+  const targetId = rotationTargetId(selectedEntity.value)
+  if (targetId && targetId !== selectedEntity.value.id && editor.objectState(targetId).locked) return false
   return selectedEntity.value.capabilities.includes('rotate')
 })
 
@@ -3079,7 +3101,10 @@ function updateResizeOverlay(): void {
     resizeOverlayBox.value = null
     return
   }
-  const element = preferredPreviewElement(editor.selectedObjectId)
+  const overlayTargetId = canResizeSelectedMedia.value
+    ? editor.selectedObjectId
+    : rotationTargetId(selectedEntity.value)
+  const element = preferredPreviewElement(overlayTargetId)
   if (!element || !element.isConnected || !element.getClientRects().length) {
     resizeOverlayBox.value = null
     return
@@ -3280,7 +3305,8 @@ function normalizeRotationDeg(deg: number): number {
 
 function beginHandleRotate(event: PointerEvent): void {
   if (event.button !== 0 || !canRotateSelected.value || !selectedEntity.value) return
-  const element = preferredPreviewElement(selectedEntity.value.id)
+  const targetId = rotationTargetId(selectedEntity.value)
+  const element = preferredPreviewElement(targetId)
   if (!element || !element.isConnected) return
   event.preventDefault()
   event.stopPropagation()
@@ -3289,7 +3315,7 @@ function beginHandleRotate(event: PointerEvent): void {
   const rect = element.getBoundingClientRect()
   const centerX = (rect.left + rect.right) / 2
   const centerY = (rect.top + rect.bottom) / 2
-  const layout = effectiveResponsiveLayout(editor.draftSnapshot, selectedEntity.value.id, activeBreakpoint.value)
+  const layout = effectiveResponsiveLayout(editor.draftSnapshot, targetId, activeBreakpoint.value)
   const storedRotation = layout.rotation
   let startRotationDeg = 0
   if (typeof storedRotation === 'number' && Number.isFinite(storedRotation)) startRotationDeg = storedRotation
@@ -3299,7 +3325,7 @@ function beginHandleRotate(event: PointerEvent): void {
 
   handleRotate = {
     pointerId: event.pointerId,
-    objectId: selectedEntity.value.id,
+    objectId: targetId,
     element,
     centerX,
     centerY,
@@ -3310,7 +3336,7 @@ function beginHandleRotate(event: PointerEvent): void {
     moved: false,
     lastDeg: Math.round(startRotationDeg)
   }
-  liveRotateDraft.value = { objectId: selectedEntity.value.id, deg: Math.round(startRotationDeg) }
+  liveRotateDraft.value = { objectId: targetId, deg: Math.round(startRotationDeg) }
   window.addEventListener('pointermove', moveHandleRotate)
   window.addEventListener('pointerup', endHandleRotate, { once: true })
   window.addEventListener('pointercancel', cancelHandleRotate, { once: true })
@@ -3759,6 +3785,11 @@ function applySelectionOffsets(
 
 function nudgeSelection(x: number, y: number): void {
   const targetIds = [...new Set(editor.selectedObjects.map((object) => object.ux?.dragGroupEntityId ?? object.id))]
+    .filter((id) => {
+      const object = editor.objects.find((candidate) => candidate.id === id)
+      return Boolean(object && object.capabilities.includes('position') && !editor.objectState(object.id).locked)
+    })
+  if (!targetIds.length) return
   const offsets = new Map(targetIds.map((objectId) => [objectId, { x, y }]))
   const scale = previewScale.value || 1
   const projectedRects = new Map<string, DOMRect>()
@@ -4072,7 +4103,7 @@ function sectionLayerItems(
   sectionId: string,
   rectOverrides?: ReadonlyMap<string, DOMRect>
 ): SectionLayerItem[] {
-  return editor.objects
+  const candidates = editor.objects
     .filter((object) => (
       normalizeEditorSectionId(object.section) === sectionId
       && object.type !== 'Background'
@@ -4087,9 +4118,12 @@ function sectionLayerItems(
         rect,
         z: effectiveDomZIndex(object),
         positioned: host ? window.getComputedStyle(host).position !== 'static' : false,
-        locked: Boolean(editor.objectState(object.id).locked)
+        // Fixed non-positionable hosts (e.g. locked Certificate cards) act as immovable layer obstacles.
+        locked: Boolean(editor.objectState(object.id).locked) || !object.capabilities.includes('position')
       }
     })
+    .filter((item) => Boolean(item.host))
+  return candidates.filter((item) => !candidates.some((other) => other.host !== item.host && other.host!.contains(item.host!)))
 }
 
 function sectionZIndexBounds(sectionId: string, excludeIds?: ReadonlySet<string>): { min: number; max: number } {
@@ -4218,8 +4252,12 @@ function moveSelectionLayer(direction: 'front' | 'back'): void {
       contextMenu.value.open = false
       return
     }
-    const neighbor = pool[firstIdx - 1]!
-    const beyond = pool[firstIdx - 2]
+    let neighborIdx = firstIdx - 1
+    if (pool.some((item) => item.z === pool[neighborIdx]!.z && item.locked)) {
+      while (neighborIdx > 0 && pool[neighborIdx - 1]!.z === pool[neighborIdx]!.z) neighborIdx -= 1
+    }
+    const neighbor = pool[neighborIdx]!
+    const beyond = pool[neighborIdx - 1]
     const fastBottom = neighbor.z - count
     if (fastBottom >= Z_INDEX_MIN && (!beyond || fastBottom > beyond.z)) {
       changes = selectedItems.map((item, offset) => ({
@@ -4251,8 +4289,12 @@ function moveSelectionLayer(direction: 'front' | 'back'): void {
       contextMenu.value.open = false
       return
     }
-    const neighbor = pool[lastIdx + 1]!
-    const beyond = pool[lastIdx + 2]
+    let neighborIdx = lastIdx + 1
+    if (pool.some((item) => item.z === pool[neighborIdx]!.z && item.locked)) {
+      while (neighborIdx < pool.length - 1 && pool[neighborIdx + 1]!.z === pool[neighborIdx]!.z) neighborIdx += 1
+    }
+    const neighbor = pool[neighborIdx]!
+    const beyond = pool[neighborIdx + 1]
     const fastTop = neighbor.z + count
     if (fastTop <= Z_INDEX_MAX && (!beyond || fastTop < beyond.z)) {
       changes = selectedItems.map((item, offset) => ({
@@ -4960,7 +5002,7 @@ function cancelLibrarySwitch(): void {
                   type="button"
                   tabindex="-1"
                   class="editor-rotate-handle"
-                  :class="{ 'is-rotating': liveRotateDraft?.objectId === selectedEntity?.id }"
+                  :class="{ 'is-rotating': liveRotateDraft?.objectId === rotationTargetId(selectedEntity) }"
                   aria-label="Rotate selected element"
                   title="Drag to rotate (Shift: snap 15°)"
                   data-rotate-handle="true"
@@ -4970,7 +5012,7 @@ function cancelLibrarySwitch(): void {
                   <RotateCw class="editor-rotate-icon" :stroke-width="2.2" aria-hidden="true" />
                 </button>
                 <span
-                  v-if="liveRotateDraft && liveRotateDraft.objectId === selectedEntity?.id"
+                  v-if="liveRotateDraft && liveRotateDraft.objectId === rotationTargetId(selectedEntity)"
                   class="editor-rotate-badge"
                   aria-hidden="true"
                 >{{ liveRotateDraft.deg }}°</span>

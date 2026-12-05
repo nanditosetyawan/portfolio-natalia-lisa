@@ -541,6 +541,44 @@ try {
   const profileFrontHit = await hitTestOverlap(heroSel, profileSel)
   assert(profileFrontHit.winner === 'B', `Portfolio profile Bring Front failed: ${JSON.stringify(profileFrontHit)}`)
 
+  // 4b. Undo on profile z-index MUST restore .profile-image-wrapper inline zIndex without reload, and restoreRegisteredSnapshotProperties MUST restore .exp-sticky-viewport bg
+  const domRestoreAudit = await evaluate(`(async()=>{
+    const tick = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const editor = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
+    const wrapper = document.querySelector('.profile-image-wrapper');
+    const beforeUndoZ = wrapper?.style.zIndex ?? '';
+    editor.undo();
+    await tick();
+    const afterUndoZ = wrapper?.style.zIndex ?? '';
+    const afterUndoDataset = wrapper?.dataset.snapshotZOriginal;
+    editor.redo();
+    await tick();
+    const afterRedoZ = wrapper?.style.zIndex ?? '';
+    const { restoreRegisteredSnapshotProperties, applyRegisteredSnapshotProperties } = await import('/src/editor/propertyRuntime.ts');
+    const stage = document.querySelector('.preview-stage');
+    const sticky = stage?.querySelector('.exp-sticky-viewport');
+    const prevBg = editor.draftSnapshot.backgrounds['experience-section-bg']?.color;
+    editor.setProperty('experience-section-bg', 'backgrounds.experience-section-bg.color', '#123456', 'SET_PROPERTY');
+    await tick();
+    const stickyAppliedBg = sticky?.style.backgroundColor ?? '';
+    restoreRegisteredSnapshotProperties(stage);
+    const stickyRestoredBg = sticky?.style.backgroundColor ?? '';
+    const stickyRestoredDataset = sticky?.dataset.snapshotBgOriginal;
+    editor.undo();
+    applyRegisteredSnapshotProperties(stage, editor.draftSnapshot);
+    await tick();
+    return { beforeUndoZ, afterUndoZ, afterUndoDataset, afterRedoZ, stickyAppliedBg, stickyRestoredBg, stickyRestoredDataset, prevBg };
+  })()`)
+  assert(
+    domRestoreAudit.beforeUndoZ !== domRestoreAudit.afterUndoZ
+      && domRestoreAudit.afterUndoDataset === undefined
+      && domRestoreAudit.afterRedoZ === domRestoreAudit.beforeUndoZ
+      && domRestoreAudit.stickyAppliedBg === 'rgb(18, 52, 86)'
+      && domRestoreAudit.stickyRestoredBg === ''
+      && domRestoreAudit.stickyRestoredDataset === undefined,
+    `Wrapper zIndex / sticky bg DOM restore failed: ${JSON.stringify(domRestoreAudit)}`
+  )
+
   // 5. Save Draft -> Publish -> Guest runtime verification
   await evaluate(`document.querySelector('.tbar-save').click()`)
   await waitFor(`document.querySelector('.editor-save-status')?.textContent.trim()==='Saved'`)

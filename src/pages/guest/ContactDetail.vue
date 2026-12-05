@@ -95,7 +95,7 @@
             <form @submit.prevent="handleSubmit" class="message-form">
               <div class="message-fields-group" :data-entity-id="detail.messageFieldsId">
                 <div class="form-row-grid">
-                  <div class="form-group">
+                  <div class="form-group" data-entity-id="contact-detail-field-name">
                     <label for="name">Nama</label>
                     <input 
                       type="text" 
@@ -109,7 +109,7 @@
                     />
                   </div>
 
-                  <div class="form-group">
+                  <div class="form-group" data-entity-id="contact-detail-field-email">
                     <label for="email">Email</label>
                     <input 
                       type="email" 
@@ -123,7 +123,7 @@
                   </div>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group" data-entity-id="contact-detail-field-message">
                   <label for="message">Message</label>
                   <textarea 
                     id="message" 
@@ -663,6 +663,7 @@ const handleSubmit = async () => {
   display: flex;
   align-items: center;
   gap: 6rem; /* Increased spacing between photo and content */
+  overflow: visible;
 }
 
 /* Left side - Portrait Tall Photo Frame (Height Reduced) */
@@ -721,6 +722,8 @@ const handleSubmit = async () => {
 /* Right side - Typography & Social Circles */
 .contact2-right {
   flex: 1;
+  min-width: 0;
+  overflow: visible;
 }
 
 .welcome-box {
@@ -728,6 +731,9 @@ const handleSubmit = async () => {
   flex-direction: column;
   align-items: flex-start;
   gap: 1rem;
+  width: fit-content;
+  max-width: none;
+  overflow: visible;
 }
 
 .welcome-title {
@@ -754,7 +760,7 @@ const handleSubmit = async () => {
   line-height: 1.6;
   color: #F5EAE6;
   margin: 0 0 0.8rem 0;
-  max-width: 480px;
+  max-width: 31em;
 }
 
 /* Horizontal Social Circles */
@@ -769,10 +775,10 @@ const handleSubmit = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: var(--social-icon-size, 44px);
+  height: var(--social-icon-size, 44px);
   border-radius: 50%;
-  background-color: #FAF9F5;
+  background-color: var(--social-icon-bg, #FAF9F5);
   border: 1px solid rgba(123, 35, 41, 0.1);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -780,7 +786,8 @@ const handleSubmit = async () => {
 
 .social-circle-btn:hover {
   transform: translateY(-2px);
-  background-color: #E8DED0;
+  background-color: var(--social-icon-bg, #E8DED0);
+  filter: brightness(0.93);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
 }
 
@@ -790,8 +797,8 @@ const handleSubmit = async () => {
 }
 
 .social-logo-img {
-  width: 20px;
-  height: 20px;
+  width: calc(var(--social-icon-size, 44px) * 0.455);
+  height: calc(var(--social-icon-size, 44px) * 0.455);
   display: block;
 }
 
@@ -868,14 +875,26 @@ const handleSubmit = async () => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  font-size: 0.85rem;
+  color: #5A3E35;
 }
 
 .form-group label {
-  font-size: 0.72rem;
+  font-size: 0.85em;
+  font-family: inherit;
   font-weight: 700;
+  font-style: inherit;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #7B5F3B;
+}
+
+.form-group[style*="color"] label {
+  color: inherit;
+}
+
+.form-group[style*="font-weight"] label {
+  font-weight: inherit;
 }
 
 .form-input,
@@ -885,12 +904,22 @@ const handleSubmit = async () => {
   background-color: var(--contact-field-bg, #FAF9F5);
   border: 1.5px solid #E8DED0;
   border-radius: 10px;
-  font-size: 0.85rem;
+  font-size: 1em;
   font-family: inherit;
-  color: #5A3E35;
+  font-weight: inherit;
+  font-style: inherit;
+  color: inherit;
   outline: none;
   transition: all 0.2s ease;
   box-sizing: border-box;
+}
+
+.form-input::placeholder,
+.form-textarea::placeholder {
+  color: var(--contact-ph-tint, rgba(90, 62, 53, 0.55));
+  font-style: var(--contact-ph-style, normal);
+  font-size: var(--contact-ph-size, 1em);
+  font-family: inherit;
 }
 
 .form-input:focus,
