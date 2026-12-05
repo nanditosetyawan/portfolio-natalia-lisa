@@ -179,11 +179,19 @@ export const useCertificatesStore = defineStore('certificates', {
       this.isInitialized = true
     },
     updateLocalCertificateContent(cardId: string, patch: Partial<Pick<CertificateCard, 'title' | 'date' | 'description'>>) {
-      const card = this.databaseCertificates.find((candidate) => candidate.id === cardId)
+      let card = this.databaseCertificates.find((candidate) => candidate.id === cardId)
+      if (!card) {
+        this.databaseCertificates = this.editableCards.map(({ origin: _origin, ...candidate }) => cloneCertificateCard(candidate))
+        card = this.databaseCertificates.find((candidate) => candidate.id === cardId)
+      }
       if (card) Object.assign(card, patch)
     },
     updateLocalPhotoArea(photoAreaId: string, patch: { source?: string; objectPosition?: string }) {
-      const card = findCardByPhotoArea(this.databaseCertificates, photoAreaId)
+      let card = findCardByPhotoArea(this.databaseCertificates, photoAreaId)
+      if (!card) {
+        this.databaseCertificates = this.editableCards.map(({ origin: _origin, ...candidate }) => cloneCertificateCard(candidate))
+        card = findCardByPhotoArea(this.databaseCertificates, photoAreaId)
+      }
       if (!card) return
       if (patch.source !== undefined) setCardPhotoSource(card, photoAreaId, patch.source)
       if (patch.objectPosition !== undefined) setCardPhotoObjectPosition(card, photoAreaId, patch.objectPosition)

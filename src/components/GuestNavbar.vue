@@ -20,11 +20,13 @@ import { onMounted, onUnmounted, ref, computed, nextTick, watch } from 'vue'
 import Lenis from 'lenis'
 import { useEducationCollegeMagnet } from '../composables/useEducationCollegeMagnet'
 import { useSiteStore } from '../stores/site'
+import { useSnapshotDomReapply } from '../editor/propertyRuntime'
 
 // ──────────────────────────────────────────
 // SECTION DEFINITIONS — from DEFAULT content
 // ──────────────────────────────────────────
 const site = useSiteStore()
+useSnapshotDomReapply()
 const sections = computed(() => site.current.content.navigation.sections)
 const vConfig = computed(() => site.current.visual.navbar)
 
@@ -475,7 +477,7 @@ onUnmounted(() => {
    Transitions beautifully from full-width block to centered pill
    ═══════════════════════════════════════════════════════ */
 .navbar-inner {
-  pointer-events: auto; /* Enable clicks inside the bar */
+  pointer-events: none; /* Let transparent center pass clicks to Portfolio canvas items */
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -506,6 +508,10 @@ onUnmounted(() => {
 /* ═══════════════════════════════════════════════════════
    BRAND (typo from DEFAULT via inline style, color is state-driven)
    ═══════════════════════════════════════════════════════ */
+.navbar-brand {
+  pointer-events: auto;
+}
+
 .brand-text {
   text-transform: uppercase;
   border: none;
@@ -518,6 +524,7 @@ onUnmounted(() => {
    NAV MENU + LINKS (typo from DEFAULT via inline style, color is state-driven)
    ═══════════════════════════════════════════════════════ */
 .navbar-menu {
+  pointer-events: auto;
   position: relative;
   display: flex;
   min-width: 0;
@@ -644,6 +651,7 @@ onUnmounted(() => {
    SCROLLED STATE — DYNAMIC ISLAND (PILL SHAPE)
    ═══════════════════════════════════════════════════════ */
 .guest-navbar.is-scrolled .navbar-inner {
+  pointer-events: auto;
   margin-top: 0.875rem;
   max-width: min(920px, 92vw);
   padding: 0.85rem 2.25rem;

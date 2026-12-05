@@ -120,18 +120,23 @@ const vConfig = computed(() => site.current.visual.shs)
         </div>
       </div>
 
-      <!-- Decorative large SHS text (left side) -->
-      <div class="shs-deco-text" aria-hidden="true" :style="{
-        top: vConfig.decoText.top,
-        left: vConfig.decoText.left,
-        transform: `rotate(${vConfig.decoText.transformRotate})`,
-        color: vConfig.decoText.color,
-        fontSize: vConfig.decoText.fontSize,
-        fontWeight: vConfig.decoText.fontWeight,
-        fontFamily: vConfig.decoText.fontFamily
-      }">
+      <!-- Decorative large SHS badge (top-left, independently editable) -->
+      <div
+        v-if="item.order === 0"
+        class="shs-deco-text"
+        data-entity-id="shs-deco-badge"
+        :style="{
+          top: vConfig.decoText.top,
+          left: vConfig.decoText.left,
+          rotate: vConfig.decoText.transformRotate,
+          color: vConfig.decoText.color,
+          fontSize: vConfig.decoText.fontSize,
+          fontWeight: vConfig.decoText.fontWeight,
+          fontFamily: vConfig.decoText.fontFamily
+        }"
+      >
         <span>S</span><span>H</span><span>S</span>
-        <div class="deco-sparkles">
+        <div class="deco-sparkles" aria-hidden="true">
           <span></span><span></span><span></span>
         </div>
       </div>
@@ -146,10 +151,11 @@ const vConfig = computed(() => site.current.visual.shs)
           <Sparkles :size="12" :stroke-width="1.5" />
         </div>
 
-<!-- Right content — info block (group for drag) -->
+<!-- Right content — info block (group for drag, independently styled children) -->
         <div class="shs-content" :data-entity-id="item.id">
           <span
             class="shs-label"
+            :data-entity-id="`${item.id}-label`"
             :style="{
               color: vConfig.label.color,
               fontSize: vConfig.label.fontSize,
@@ -161,6 +167,7 @@ const vConfig = computed(() => site.current.visual.shs)
           >{{ item.label }}</span>
           <h2
             class="shs-school"
+            :data-entity-id="`${item.id}-school`"
             :style="{
               color: vConfig.school.color,
               fontSize: vConfig.school.fontSize,
@@ -171,21 +178,21 @@ const vConfig = computed(() => site.current.visual.shs)
             }"
           >{{ item.school }}</h2>
 
-          <div class="shs-calendar" :style="{
-            color: vConfig.calendar.color,
-            gap: vConfig.calendar.gap,
-            marginBottom: vConfig.calendar.marginBottom
-          }">
-            <Calendar :size="22" :stroke-width="1.8" />
+          <div
+            class="shs-calendar"
+            :data-entity-id="`${item.id}-period`"
+            :style="{
+              color: vConfig.calendar.color,
+              fontSize: vConfig.calendar.fontSize,
+              fontWeight: vConfig.calendar.fontWeight,
+              fontFamily: vConfig.calendar.fontFamily ?? (vConfig.calendar as { family?: string }).family,
+              gap: vConfig.calendar.gap,
+              marginBottom: vConfig.calendar.marginBottom
+            }"
+          >
+            <Calendar class="shs-calendar-icon" :stroke-width="1.8" />
             <!-- shortcut: fallback .family untuk snapshot lama, hapus setelah semua revisi terbit ulang -->
-            <span
-              :style="{
-                color: vConfig.calendar.color,
-                fontSize: vConfig.calendar.fontSize,
-                fontWeight: vConfig.calendar.fontWeight,
-                fontFamily: vConfig.calendar.fontFamily ?? (vConfig.calendar as { family?: string }).family
-              }"
-            >{{ item.period }}</span>
+            <span class="shs-calendar-text">{{ item.period }}</span>
           </div>
 
           <div class="shs-separator" aria-hidden="true">
@@ -196,6 +203,7 @@ const vConfig = computed(() => site.current.visual.shs)
 
           <p
             class="shs-desc"
+            :data-entity-id="`${item.id}-description`"
             :style="{
               color: vConfig.description.color,
               fontSize: vConfig.description.fontSize,
@@ -214,7 +222,7 @@ const vConfig = computed(() => site.current.visual.shs)
 <style scoped>
 .shs-section {
   position: relative;
-  overflow: hidden;
+  overflow: clip;
   isolation: isolate;
   padding-bottom: 200px;
 }
@@ -243,11 +251,6 @@ const vConfig = computed(() => site.current.visual.shs)
   right: 0;
 }
 
-/* Active selection */
-.is-selected {
-  z-index: 999 !important;
-}
-
 /* Subtle organic shape top-right */
 .shs-organic {
   position: absolute;
@@ -259,7 +262,6 @@ const vConfig = computed(() => site.current.visual.shs)
   flex: 1 1 55%;
   position: relative;
   height: 580px;
-  z-index: 2;
 }
 
 .polaroid {
@@ -376,47 +378,57 @@ const vConfig = computed(() => site.current.visual.shs)
 /* ===== Decorative large SHS text ===== */
 .shs-deco-text {
   position: absolute;
-  z-index: 100;
+  z-index: 6;
   display: flex;
   align-items: flex-start;
   gap: 0;
   line-height: 0.85;
   text-shadow: 2px 2px 0 rgba(141, 54, 58, 0.15);
-  pointer-events: none;
+  white-space: nowrap;
+  user-select: none;
+  transition: color 0.2s ease;
 }
 
 .shs-deco-text span {
   display: inline-block;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
 }
 
 .deco-sparkles {
   display: flex;
-  gap: 2px;
-  margin-left: 4px;
-  margin-top: 2px;
+  gap: 0.04em;
+  margin-left: 0.07em;
+  margin-top: 0.03em;
+  pointer-events: none;
 }
 
 .deco-sparkles span {
   display: inline-block;
-  width: 3px;
-  height: 10px;
-  background: #FF9A86;
+  width: 0.05em;
+  height: 0.18em;
+  background: currentColor;
   border-radius: 1px;
 }
 
 .deco-sparkles span:nth-child(1) {
   transform: rotate(-20deg);
-  height: 8px;
+  height: 0.14em;
 }
 
 .deco-sparkles span:nth-child(2) {
   transform: rotate(0deg);
-  height: 12px;
+  height: 0.21em;
 }
 
 .deco-sparkles span:nth-child(3) {
   transform: rotate(15deg);
-  height: 7px;
+  height: 0.12em;
 }
 
 /* Sparkles upper-right */
@@ -450,9 +462,26 @@ const vConfig = computed(() => site.current.visual.shs)
 }
 
 .shs-calendar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   font-family: 'Inter', system-ui, sans-serif;
+}
+
+.shs-calendar-icon {
+  width: 1.25em;
+  height: 1.25em;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.shs-calendar-text {
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
 }
 
 .shs-separator {

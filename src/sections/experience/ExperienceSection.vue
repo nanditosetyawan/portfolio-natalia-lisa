@@ -11,6 +11,7 @@
     data-entity-id="experience-section-bg"
     data-editor-section-id="experience"
     class="experience-section"
+    :class="{ 'is-editor-preview': isEditorMode }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
       '--experience-scroll-height': `${site.experienceScrollBudgetVh}vh`
@@ -18,16 +19,12 @@
   >
 
     <!-- ┌─────────────────────────────────────────────────────────────────┐ -->
-    <!-- 
+    <!--
       ── STICKY VIEWPORT — freezes in place while scroll budget runs     ──
-      ── overflow:hidden clips cards as they enter/exit the screen       ──
-      ── In Editor Mode, CSS sticky fails due to transform: scale(),     ──
-      ── so we polyfill it using editorStickyTransform                   ──
+      ── In Admin Edit preview, renders as natural stacked flow for      ──
+      ── native 60fps scrolling with zero clipping or sticky jitter.     ──
     -->
-    <div class="exp-sticky-viewport" :style="{
-      transform: editorStickyTransform,
-      position: (isEditorRuntime && isDesktop) ? 'relative' : undefined
-    }">
+    <div class="exp-sticky-viewport">
 
       <!-- ── Background decorations — FROZEN, inside sticky ── -->
       <div class="exp-decor" aria-hidden="true">
@@ -106,37 +103,31 @@
       ── -->
       <div class="timeline-rail" aria-hidden="true">
         <div class="timeline-line"></div>
-        <!-- Active pulsing dot: JS sets top via rafProgress -->
-        <div class="tl-active-dot" :style="{ top: dotTopVh + 'vh' }"></div>
+        <!-- Active pulsing dot: updated directly via DOM ref on scroll (zero Vue re-render) -->
+        <div ref="dotRef" class="tl-active-dot" style="top: 50vh"></div>
       </div>
 
       <!--
-        ── Cards viewport — clipping container.
-        Each .exp-card is position:absolute.
-        transform: translateY((index - rafProgress) * 100vh)
-          card 0 starts at 0vh  (visible from the start)
-          card 1 starts at 100vh (below, slides in when rafProgress → 1)
-          card 2 starts at 200vh, card 3 at 300vh, etc.
-        Moving DOWN in page increases rafProgress → cards move UP.
+        ── Cards viewport — clipping container on Guest desktop.
+        Each .exp-card is position:absolute on Guest desktop and translated via DOM ref.
+        Text (.exp-text) and Photo frame (.exp-image-frame) are strictly independent entities.
       ── -->
       <div class="exp-cards-viewport">
         <div
           v-for="(item, i) in items"
           :key="item.id"
-          :data-entity-id="item.id"
+          :ref="(el) => setCardRef(el, i)"
           class="exp-card"
           :class="item.layout"
           :style="{
-            transform: isDesktop ? `translateY(${(i - rafProgress) * 100}vh)` : 'none',
-            paddingTop: isDesktop ? vConfig.card.paddingTop : '2rem',
-            paddingBottom: isDesktop ? vConfig.card.paddingBottom : '2rem',
-            paddingLeft: isDesktop ? undefined : '1.5rem',
-            paddingRight: isDesktop ? undefined : '1.5rem'
+            paddingTop: (isDesktop && !isEditorMode) ? vConfig.card.paddingTop : undefined,
+            paddingBottom: (isDesktop && !isEditorMode) ? vConfig.card.paddingBottom : undefined
           }"
         >
-          <!-- Text: title + date + description — moves with card -->
-          <div class="exp-text">
+          <!-- Text block — independent drag group; its 3 children style independently -->
+          <div class="exp-text" :data-entity-id="item.id">
             <h3 class="exp-item-title"
+              :data-entity-id="`${item.id}-title`"
               :style="{
                 color: vConfig.itemTitle.color,
                 fontSize: vConfig.itemTitle.fontSize,
@@ -148,6 +139,7 @@
               {{ item.title }}
             </h3>
             <div class="exp-meta"
+              :data-entity-id="`${item.id}-date`"
               :style="{
                 color: vConfig.date.color,
                 fontSize: vConfig.date.fontSize,
@@ -155,7 +147,7 @@
                 fontFamily: vConfig.date.fontFamily
               }"
             >
-              <svg class="calendar-icon" viewBox="0 0 24 24" width="16" height="16"
+              <svg class="calendar-icon" viewBox="0 0 24 24"
                 fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
@@ -166,6 +158,7 @@
               <span class="exp-date">{{ item.date }}</span>
             </div>
             <p class="exp-description"
+              :data-entity-id="`${item.id}-description`"
               :style="{
                 color: vConfig.description.color,
                 fontSize: vConfig.description.fontSize,
@@ -177,7 +170,7 @@
             </p>
           </div>
 
-          <!-- Photo(s): moves with card as one unit -->
+          <!-- Photo frame — strictly independent from .exp-text -->
           <div class="exp-image-wrapper">
             <div
               class="exp-image-frame"
@@ -213,13 +206,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, type CSSProperties } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick, type CSSProperties, type ComponentPublicInstance } from 'vue'
 import type { ExperienceFrameId } from '../../data/default/experience'
 import PhotoArea from '../../components/PhotoArea.vue'
 import { usePhotoAreaImagesStore } from '../../stores/photoAreaImages'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
+
+const props = defineProps<{ editorPreview?: boolean }>()
 
 // ──────────────────────────────────────────────
 // DATA
@@ -235,9 +230,8 @@ const frameImages = usePhotoAreaImagesStore()
 const frameConfig = (frameId: ExperienceFrameId) => vConfig.value.imageFrames[frameId]
 const imageObjectPosition = (frameId: ExperienceFrameId) => site.current.photoAreas.find((area) => area.id === frameId)?.objectPosition ?? frameConfig(frameId).image.objectPosition
 const frameStyle = (frameId: ExperienceFrameId): CSSProperties => ({
-  position: frameConfig(frameId).position as CSSProperties['position'],
-  width: frameConfig(frameId).width,
-  maxWidth: frameConfig(frameId).maxWidth,
+  position: 'relative',
+  width: frameConfig(frameId).maxWidth || frameConfig(frameId).width,
   aspectRatio: frameConfig(frameId).aspectRatio,
   backgroundColor: frameConfig(frameId).backgroundColor,
   border: frameConfig(frameId).border,
@@ -259,104 +253,82 @@ const placeholderStyle = (frameId: ExperienceFrameId) => {
 }
 
 // ──────────────────────────────────────────────
-// RAF-DRIVEN SCROLL PROGRESS
-// Using requestAnimationFrame for pixel-perfect sync with Lenis smooth scroll.
-// Progress: 0.0 = Klinik 1 visible, 3.0 = Klinik 4 visible
+// ZERO-RERENDER SCROLL DRIVER (Guest Desktop ONLY)
+// Updates .exp-card transforms & .tl-active-dot directly on DOM nodes
+// on scroll events (no idle 60fps loop, no reactive Vue re-renders,
+// no useSnapshotDomReapply() thrashing).
 // ──────────────────────────────────────────────
 const sectionRef = ref<HTMLElement | null>(null)
-const rafProgress = ref(0)   // drives card transforms
-let rafId = 0
+const dotRef = ref<HTMLElement | null>(null)
+const cardRefs: Array<HTMLElement | null> = []
 const isDesktop = ref(false)
-let sectionObserver: IntersectionObserver | null = null
-let sectionVisible = false
-
-// Force HMR 1
 const isEditorRuntime = ref(false)
-const rawProgress = ref(0)
+const isEditorMode = computed(() => Boolean(props.editorPreview) || isEditorRuntime.value)
+let rafId = 0
+let lastAppliedProgress = -1
 
-const editorStickyTransform = computed(() => {
-  if (!isEditorRuntime.value || !isDesktop.value) return 'none'
-  // Max sticky offset in vh: container height (n*100) minus viewport height (100)
-  const maxOffset = items.value.length * 100 - 100
-  const offsetVh = Math.max(0, Math.min(maxOffset, rawProgress.value * 100))
-  return `translateY(${offsetVh}vh)`
-})
+function setCardRef(el: Element | ComponentPublicInstance | null, index: number): void {
+  cardRefs[index] = el instanceof HTMLElement ? el : null
+}
 
-function loop() {
+function applyScrollPositions(force = false): void {
   rafId = 0
-  if (sectionRef.value && isDesktop.value && sectionVisible) {
-    const rect = sectionRef.value.getBoundingClientRect()
-    const canvas = sectionRef.value.closest('.canvas-scroll')
-    let scrolled = 0
-    if (canvas) {
-      // Editor mode: canvas-scroll is the scroll container
-      const canvasRect = canvas.getBoundingClientRect()
-      scrolled = canvasRect.top - rect.top
-    } else {
-      // Guest mode: window is the scroll container
-      scrolled = -rect.top
+  if (isEditorMode.value || !isDesktop.value) {
+    for (const card of cardRefs) {
+      if (card && card.style.transform) card.style.transform = ''
     }
-    
-    // We calculate cardHeight from getBoundingClientRect() to cancel out any Editor scaling factors
-    // Note: rect.height is exactly (n * 100)vh.
-    const cardHeight = rect.height / items.value.length
-    const raw = cardHeight > 0 ? scrolled / cardHeight : 0
-    rawProgress.value = raw
-    rafProgress.value = Math.max(0, Math.min(items.value.length - 1, raw))
+    return
   }
-  if (isDesktop.value && sectionVisible) rafId = requestAnimationFrame(loop)
+  const section = sectionRef.value
+  const count = items.value.length
+  if (!section || !count) return
+  const rect = section.getBoundingClientRect()
+  const cardHeight = rect.height / count
+  const raw = cardHeight > 0 ? -rect.top / cardHeight : 0
+  const progress = Math.max(0, Math.min(count - 1, raw))
+  if (!force && Math.abs(progress - lastAppliedProgress) < 0.0005) return
+  lastAppliedProgress = progress
+
+  for (let i = 0; i < count; i += 1) {
+    const card = cardRefs[i]
+    if (card) card.style.transform = `translate3d(0, ${(i - progress) * 100}vh, 0)`
+  }
+  if (dotRef.value) {
+    const t = progress - Math.floor(progress)
+    const dotTop = progress >= count - 1 ? 50 : 50 + 14 * Math.sin(Math.PI * t)
+    dotRef.value.style.top = `${dotTop}vh`
+  }
 }
 
-function scheduleLoop() {
-  if (!rafId && isDesktop.value && sectionVisible) rafId = requestAnimationFrame(loop)
+function scheduleScrollSync(): void {
+  if (isEditorMode.value || !isDesktop.value || rafId) return
+  rafId = requestAnimationFrame(() => applyScrollPositions(false))
 }
 
-function onResize() {
+function onResize(): void {
   isDesktop.value = window.innerWidth > 900
-  if (!isDesktop.value && rafId) {
-    cancelAnimationFrame(rafId)
-    rafId = 0
-  } else scheduleLoop()
+  applyScrollPositions(true)
 }
+
+watch(() => items.value.length, () => {
+  cardRefs.length = items.value.length
+  void nextTick(() => applyScrollPositions(true))
+})
 
 onMounted(() => {
   isEditorRuntime.value = !!sectionRef.value?.closest('.editor-preview-runtime')
-  onResize()
-  window.addEventListener('resize', onResize)
-  if (typeof IntersectionObserver !== 'undefined') {
-    sectionObserver = new IntersectionObserver(([entry]) => {
-      sectionVisible = Boolean(entry?.isIntersecting)
-      if (!sectionVisible && rafId) {
-        cancelAnimationFrame(rafId)
-        rafId = 0
-      } else scheduleLoop()
-    }, { rootMargin: '100% 0px' })
-    if (sectionRef.value) sectionObserver.observe(sectionRef.value)
+  isDesktop.value = window.innerWidth > 900
+  applyScrollPositions(true)
+  window.addEventListener('resize', onResize, { passive: true })
+  if (!isEditorMode.value) {
+    window.addEventListener('scroll', scheduleScrollSync, { passive: true })
   }
 })
 
 onUnmounted(() => {
-  cancelAnimationFrame(rafId)
-  sectionObserver?.disconnect()
+  if (rafId) cancelAnimationFrame(rafId)
   window.removeEventListener('resize', onResize)
-})
-
-// ──────────────────────────────────────────────
-// DOT POSITION
-// At rest (between cards): 50vh (center)
-// During transition t ∈ (0,1): dips DOWN toward 72vh (toward the incoming card)
-// then returns to 50vh as card settles.
-// Uses sin curve so motion is smooth and natural.
-// ──────────────────────────────────────────────
-const dotTopVh = computed(() => {
-  const p = rafProgress.value
-  const t = p - Math.floor(p)           // 0..1 within each interval
-  const lastCard = items.value.length === 0 || p >= items.value.length - 1 // clamped at last card
-  if (lastCard) return 50
-  
-  // 50 = center, 14 = max dip (peaks at t=0.5 → 64vh from top)
-  // Dikurangi dari 22 agar saat dip (turun) tidak terlalu jauh/menabrak frame garis bawah (fix: titik mentok kurang naik)
-  return 50 + 14 * Math.sin(Math.PI * t)
+  window.removeEventListener('scroll', scheduleScrollSync)
 })
 </script>
 
@@ -388,6 +360,7 @@ const dotTopVh = computed(() => {
   position: relative;
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: inherit;
 }
@@ -397,6 +370,58 @@ const dotTopVh = computed(() => {
     position: sticky;
     top: 0;
   }
+}
+
+/* Admin Edit Preview: natural stacked flow — native 60fps scroll, zero clipping, zero sticky lag */
+.experience-section.is-editor-preview {
+  height: auto !important;
+  min-height: 100vh;
+  padding-bottom: 4rem;
+}
+
+.experience-section.is-editor-preview .exp-sticky-viewport {
+  position: relative !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.experience-section.is-editor-preview .experience-title {
+  position: relative;
+  top: auto !important;
+  padding: clamp(3.5rem, 6vh, 5rem) 1rem 2rem;
+  pointer-events: auto;
+}
+
+.experience-section.is-editor-preview .timeline-rail {
+  top: 12rem;
+  bottom: 4rem;
+}
+
+.experience-section.is-editor-preview .timeline-line {
+  top: 0;
+  bottom: 0;
+}
+
+.experience-section.is-editor-preview .tl-active-dot {
+  display: none;
+}
+
+.experience-section.is-editor-preview .exp-cards-viewport {
+  position: relative;
+  inset: auto;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.experience-section.is-editor-preview .exp-card {
+  position: relative;
+  height: auto;
+  min-height: 540px;
+  padding-top: 3.5rem !important;
+  padding-bottom: 3.5rem !important;
+  transform: none !important;
+  will-change: auto;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -441,7 +466,7 @@ const dotTopVh = computed(() => {
   color: #8D363A;
   margin: 0;
   z-index: 10;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -514,6 +539,9 @@ const dotTopVh = computed(() => {
   inset: 0;
   overflow: hidden;
   z-index: 3;
+  /* Softly clear the frozen "Experience" heading at top while keeping the bottom edge 100% open to the viewport edge. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 15%, #000 23%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 15%, #000 23%, #000 100%);
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -572,7 +600,7 @@ const dotTopVh = computed(() => {
 }
 
 .exp-meta {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   color: #FF9A86;
@@ -582,8 +610,22 @@ const dotTopVh = computed(() => {
   font-family: 'Inter', system-ui, sans-serif;
 }
 
-.calendar-icon { flex-shrink: 0; opacity: 0.85; }
-.exp-date      { letter-spacing: 0.02em; }
+.calendar-icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex-shrink: 0;
+  opacity: 0.85;
+  color: currentColor;
+}
+.exp-date {
+  letter-spacing: inherit;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+  text-shadow: inherit;
+}
 
 .exp-description {
   color: #3A3030;
@@ -607,18 +649,13 @@ const dotTopVh = computed(() => {
 
 .exp-image-frame {
   box-sizing: border-box;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(var(--frame-rotation, 0deg));
+  position: relative;
+  transform: rotate(var(--frame-rotation, 0deg));
+  transition: transform 0.3s ease, box-shadow 0.3s ease, background-color 0.2s ease;
 }
 
 .exp-image-frame:hover {
-  transform: translate(-50%, -50%) rotate(var(--frame-rotation, 0deg)) scale(1.02);
-  box-shadow:
-    0 24px 48px rgba(61, 40, 34, 0.16),
-    0 10px 20px rgba(61, 40, 34, 0.1);
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transform: rotate(var(--frame-rotation, 0deg)) scale(1.02);
 }
 
 .exp-frame-photo {
@@ -739,8 +776,4 @@ const dotTopVh = computed(() => {
   .exp-description { font-size: 0.95rem; }
 }
 
-/* Active selection */
-.is-selected {
-  z-index: 999 !important;
-}
 </style>

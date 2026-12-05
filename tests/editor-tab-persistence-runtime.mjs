@@ -180,7 +180,12 @@ try {
 
   const webpFixture = path.join(projectRoot, 'public', 'social-preview.webp')
   assert(existsSync(webpFixture), 'Missing social-preview.webp fixture')
-  await setFileInput('[data-property-key="media.upload"] input[type="file"]', webpFixture)
+  await evaluate(`document.querySelector('[data-property-key="media.choose"] button').click()`)
+  await waitFor(`Boolean(document.querySelector('.asset-picker [data-asset-upload-card="true"] input[type="file"]'))`)
+  const assetsBeforeTabUpload = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length`)
+  await setFileInput('.asset-picker [data-asset-upload-card="true"] input[type="file"]', webpFixture)
+  await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length === ${assetsBeforeTabUpload + 1}`)
+  await evaluate(`document.querySelector('.asset-picker footer button.primary').click()`)
   await waitFor(`(() => { const editor = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor'); return editor.draftSnapshot.instances.length > 0 && Boolean(document.querySelector('[data-snapshot-instance-id]')); })()`)
 
   const uploadResult = await evaluate(`(() => {

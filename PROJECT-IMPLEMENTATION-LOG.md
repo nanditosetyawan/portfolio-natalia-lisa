@@ -5051,3 +5051,336 @@ PASS
 - Visual verification results: Not applicable for read-only audit (`Belum dilakukan` anew).
 - Current project status: Verified baseline remains passing (`Request #196`); 2 minor real edge cases flagged for optional follow-up.
 - Next required step: Present honest audit verdict to the user and await confirmation if follow-up fixes are desired.
+
+## Request #198 - FIX ALL REMAINING AUDIT GAPS FROM REQUEST #197
+
+- Date: 2026-12-05 14:52:10 +07:00 (Asia/Jakarta).
+- Execution mode: Surgical Ponytail (`full`) patch for all 3 audit gaps identified in Request #197 + expanded E2E reload/scroll assertions + full post-edit verification and logging. Zero database/dependency changes.
+- User instruction: "fix all, pakai ponytail"
+- Scope: Close all 3 gaps from Request #197 (`GuestNavbar.vue` reactive `:style` re-apply, `AdminEdit.vue` `editorHasChanges` flag after legacy outline repair, and `PropertyInputControl.vue` intermediate empty numeric editing + blur restore) and cover them in E2E verification.
+- Specifications consulted: `AGENTS.md` (Rules 4, 6, 11, 12, 37), `.agents/rules/ponytail.md`, `.agents/skills/ponytail/SKILL.md`, `src/components/GuestNavbar.vue`, `src/pages/admin/AdminEdit.vue`, `src/pages/admin/components/property-controls/PropertyInputControl.vue`, `tests/editor-ux-polish-runtime.mjs`, `tests/section-bg-reapply-runtime.mjs`.
+- Design references consulted: None.
+- Work actually performed:
+  - Wired `useSnapshotDomReapply()` in `src/components/GuestNavbar.vue` so reactive scroll/pill updates (`isScrolled`, `activeKey`, `pillReady`) never overwrite Editor/Published typography customizations on `navigation-brand` or `navigation-*` items.
+  - Updated `editorHasChanges.value` initialization in `src/pages/admin/AdminEdit.vue` (`(restoredUnsaved || repairedLegacyOutline) ? editor.hasUnsavedChanges : false`) so automatically repaired drafts cleanly indicate `Unsaved Changes`.
+  - Updated `src/pages/admin/components/property-controls/PropertyInputControl.vue` so clearing a numeric input to `""` while typing waits without snapping to `0`/`minimum` on `input`, while `handleBlur` restores/clamps the active value (`normalizedNumber(next)`).
+  - Expanded `tests/editor-ux-polish-runtime.mjs` with intermediate empty numeric input + blur restore assertions AND full `Page.reload` recovery from `sessionStorage` seeded with `about-frame-main.outlineWidth = 226.95` -> heals cleanly, displays `Unsaved Changes`, preserves `objectFit: 'contain'`, `aspectRatioLocked: true`, and `about` edits, and saves (`Saved`).
+  - Expanded `tests/section-bg-reapply-runtime.mjs` to customize `navigation-brand` `font.size` (`32px`), publish, scroll past hero on Guest (`GuestNavbar` reactive update), and assert `navigation-brand` remains `32px`.
+- Files created: None.
+- Files modified:
+  - `src/components/GuestNavbar.vue`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/pages/admin/components/property-controls/PropertyInputControl.vue`
+  - `tests/editor-ux-polish-runtime.mjs`
+  - `tests/section-bg-reapply-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (`artifacts/` verified at `0` files).
+- Files explicitly protected: `package.json`, `package-lock.json`, `supabase/`, `public/`.
+- Decisions made: Kept intermediate empty numeric inputs non-mutating on `input` and committed bounded fallback on `blur`, matching standard desktop form behavior while preserving non-`NaN` snapshot guarantees.
+- Unresolved decisions: None.
+- Validation performed (with `$env:CHROME_PATH` set; run after final edit):
+  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (Vite 8.2.1, 2,052 modules transformed).
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS (empty mid-type/blur restore, `0..64` clamp, full `Page.reload` healing from `sessionStorage` `outlineWidth: 226.95` with `Unsaved Changes` + clean `Saved`).
+  - `node tests/section-bg-reapply-runtime.mjs` -> PASS (includes Guest scroll `GuestNavbar` `navigation-brand` `32px` preservation).
+  - `node tests/editor-tab-persistence-runtime.mjs` -> PASS.
+  - `node tests/editor-professional-ux-runtime.mjs` -> PASS.
+  - `node tests/numeric-scrub-text-outline-runtime.mjs` -> PASS.
+  - `node tests/human-friendly-inspector-runtime.mjs` -> PASS.
+  - `node tests/about-media-drag-runtime.mjs` -> PASS.
+  - `node tests/button-panel-runtime.mjs` -> PASS.
+  - `node tests/contact-detail-editor-runtime.mjs` -> PASS.
+  - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS.
+  - `node tests/media-image-effects-runtime.mjs` -> PASS.
+  - `npm run test:regression` (5/5: `auth-session-sync-runtime.mjs`, `admin-certificates-retention-runtime.mjs`, `rollback-revision-numbering-runtime.mjs`, `storage-cleanup-runtime.mjs`, `production-pwa-runtime.mjs`) -> PASS (exit 0).
+- Visual verification results: E2E layout, style, scroll, and reload DOM checks passed across headless Chromium suites (`ARTIFACTS_COUNT=0`). Formal `design/` comparison not applicable (`design/` folder absent).
+- Current project status: Verified clean build, full E2E and regression pass, all audit gaps closed, `ARTIFACTS_COUNT=0`.
+- Next required step: Await next user instruction.
+
+---
+
+## Request #199 - SHARED Z-INDEX LAYER CONTROLS (`Bring Front` / `Send Back`) IN TYPOGRAPHY & MEDIA TABS + STACKING-CONTEXT FIXES
+- Date/time: 2026-12-05 15:33:43 +07:00
+- User instruction: Add 2 shared Z-Index positioning buttons (Front / Back) in both the TYPOGRAPHY tab (for typography/text elements) and the MEDIA tab (for image elements — fixed frames, cutouts, and dynamic images) so Text can be layered in front of or behind Images, and Images/Frames can be layered in front of or behind Cutouts/Text, with both tabs sharing the exact same underlying control/handler.
+- Execution mode: Ponytail (`full`) surgical implementation + full post-final-edit E2E/regression & visual verification. Zero new dependencies; zero database migrations (`layout.{entityId}.zIndex` is already persisted & schema-validated `-10000..10000`).
+- Scope:
+  - Expose shared `layer.bringFront` (`Bring Front`) and `layer.sendBack` (`Send Back`) action buttons on one row (`rowKey: 'layer-order'`) inside `TYPOGRAPHY` for `Text` and inside `MEDIA` for `Image`, hidden on `Button`/`Container`/`Background`/`Divider`/`Icon`.
+  - Fix stacking-context barriers that prevented Text, fixed frames/cutouts, and dynamic images from freely reordering in front of or behind each other in both Admin Editor Preview and Published Guest runtime.
+  - Fix `GuestNavbar` placement & transparent-area pointer passthrough caught by `tests/dynamic-editor-instances-runtime.mjs` so `<GuestNavbar />` is never trapped inside `.portfolio-section`'s `isolation: isolate` when scrolling Guest Home and its transparent gap does not block canvas pointer hits.
+- Specifications & references consulted:
+  - `PROJECT-IMPLEMENTATION-LOG.md` (latest 200 lines), `AGENTS.md` (Rules 4, 6, 7, 11, 12, 33, 37), `.agents/rules/ponytail.md`, user screenshots (`media_1796457779495_024ae2ca.png`, `media_1796457788958_9d36e7df.png`).
+- Work actually performed:
+  - `src/types/editor.ts`: Added `'bring-front' | 'send-back'` to `PropertyBinding` action union.
+  - `src/editor/propertyRegistry.ts`: Added `zIndexPreview` (`styles: ['z-index', 'position']`) on `runtime.zIndex` to apply `z-index`, promote `position: static` elements (`<h1>`, `<p>`, etc.) to `position: relative` (tracked via `dataset.snapshotZPosition` for clean restoration), and propagate/restore `z-index` on `.profile-image-wrapper` for `portfolio-profile-media`; registered shared `layer.bringFront` & `layer.sendBack` actions.
+  - `src/editor/inspectorPresentation.ts`: Placed `layer.bringFront` & `layer.sendBack` in `TYPOGRAPHY` (`category: 'font'`, `order: 95/96`) for `Text` and `MEDIA` (`category: 'media'`, `order: 125/126`) for `Image`, hidden for `Button`/`Container`/`Background`/`Divider`/`Icon`.
+  - `src/runtime/dynamicInstanceRuntime.ts`: Kept `.snapshot-dynamic-instance-layer` at `z-index: auto` so dynamic images share their section's stacking context; computed per-image default z-index via `sectionBaseZIndex(targetSection) + instance.order + 1` when no explicit `layout.{id}.zIndex` is set.
+  - `src/pages/admin/AdminEdit.vue`: Wired `'bring-front'` / `'send-back'` action handlers to `moveSelectionLayer()`; added section-scoped `effectiveDomZIndex()` & `sectionZIndexBounds()` (reading saved `layout.zIndex` or rendered CSS `z-index` including `.profile-image-wrapper`, excluding `Background`) for `moveSelectionLayer()`, `imageObjectLayout()`, and `imageInsertionFallbackLayout()`.
+  - Section stacking-context fixes (preserving default visual order identically):
+    - `src/pages/guest/HomePage.vue` & `src/sections/portfolio/PortfolioSection.vue`: Moved `<GuestNavbar />` from inside `.portfolio-section` to sibling inside `.guest-home`; added `isolation: isolate` on `.portfolio-section`, removed `z-index: 10` from `.portfolio-layout`, and placed `position: relative; z-index: 10` on `.portfolio-title`.
+    - `src/components/GuestNavbar.vue`: Changed unscrolled `.navbar-inner` to `pointer-events: none` while keeping `pointer-events: auto` on `.navbar-brand`, `.navbar-menu`, and `.guest-navbar.is-scrolled .navbar-inner`.
+    - `src/sections/about/AboutSection.vue`, `src/sections/education/college/CollegeSection.vue`, `src/sections/education/shs/SHSSection.vue`, `src/sections/experience/ExperienceSection.vue`, `src/sections/certificate/CertificateSection.vue`: Removed wrapper `z-index` barriers (`.about-container`, `.about-content`, `.about-visual`, `.college-visual`, `.shs-visual`) and `.is-selected { z-index: 999 !important }` overrides that masked `Send Back` while selected.
+    - `src/sections/contact/ContactSection.vue` & `src/pages/guest/ContactDetail.vue`: Added `isolation: isolate` on section roots, set `.contact-bg-pattern` `z-index: 0`, and removed `.contact-content` `z-index: 2` barrier.
+  - Added dedicated E2E test `tests/layer-zindex-runtime.mjs` covering inspector tab placement, real `document.elementsFromPoint` overlap verification (About Text vs dynamic Image in both directions, About Frame vs Portrait cutout including `Send Back` while selected, Portfolio Hero vs Profile cutout), and Draft -> Publish -> Guest `<HomePage />` persistence.
+- Files created:
+  - `tests/layer-zindex-runtime.mjs`
+- Files modified:
+  - `src/types/editor.ts`
+  - `src/editor/propertyRegistry.ts`
+  - `src/editor/inspectorPresentation.ts`
+  - `src/runtime/dynamicInstanceRuntime.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/pages/guest/HomePage.vue`
+  - `src/components/GuestNavbar.vue`
+  - `src/sections/portfolio/PortfolioSection.vue`
+  - `src/sections/about/AboutSection.vue`
+  - `src/sections/education/college/CollegeSection.vue`
+  - `src/sections/education/shs/SHSSection.vue`
+  - `src/sections/experience/ExperienceSection.vue`
+  - `src/sections/certificate/CertificateSection.vue`
+  - `src/sections/contact/ContactSection.vue`
+  - `src/pages/guest/ContactDetail.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (cleaned temporary `artifacts/*` so `ARTIFACTS_COUNT=0`).
+- Protected files preserved: `design/` and `md/` untouched.
+- Decisions made:
+  - Reused canonical `layout.{entityId}.zIndex` without DB schema changes.
+  - Shared one pair of property definitions (`layer.bringFront`, `layer.sendBack`) and one `moveSelectionLayer()` handler across `TYPOGRAPHY` (Text) and `MEDIA` (Image).
+- Validation performed (all re-run AFTER final edit):
+  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (`built in 2.29s`, 2,052 modules).
+  - `node tests/layer-zindex-runtime.mjs` -> PASS.
+  - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS (60.01 FPS).
+  - `node tests/human-friendly-inspector-runtime.mjs` -> PASS (0 developer jargon issues).
+  - `node tests/editor-professional-ux-runtime.mjs` -> PASS.
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS.
+  - `node tests/about-media-drag-runtime.mjs` -> PASS.
+  - `node tests/section-bg-reapply-runtime.mjs` -> PASS.
+  - `node tests/button-panel-runtime.mjs` -> PASS.
+  - `node tests/contact-detail-editor-runtime.mjs` -> PASS.
+  - `node tests/media-image-effects-runtime.mjs` -> PASS.
+  - `node tests/editor-tab-persistence-runtime.mjs` -> PASS.
+  - `npm run test:regression` (5/5 scripts) -> PASS.
+  - `ARTIFACTS_COUNT=0`.
+- Visual verification results:
+  - Inspected `zindex-about-verified.png` rendered by `tests/layer-zindex-runtime.mjs`: confirmed About title `"Lisa Natalia"` visually renders IN FRONT of overlapping dynamic image, and `Main frame` polaroid visually renders IN FRONT of `About portrait` cutout cleanly with 60 FPS and zero clipping/artifacts.
+- Errors encountered:
+  - `tests/dynamic-editor-instances-runtime.mjs` initially failed because `.portfolio-section { isolation: isolate }` trapped `<GuestNavbar />` (`z-index: 9999`) inside Portfolio and unscrolled `.navbar-inner` (`pointer-events: auto`) blocked hit-testing on dynamic images near the top of Portfolio. Fixed by moving `<GuestNavbar />` to `.guest-home` in `HomePage.vue` and setting pointer-events passthrough on unscrolled `.navbar-inner`; re-verified full suite PASS.
+- Current project status: Shared `Bring Front` / `Send Back` Z-Index controls implemented in both `TYPOGRAPHY` (Text) and `MEDIA` (Image), stacking contexts unified per section across Editor and Guest, and full verification suite 100% PASS.
+- Next required step: Await next user instruction.
+
+---
+
+## Request #200 - STEP-BY-STEP (1 LAYER AT A TIME) Z-INDEX ORDERING + EQUAL-Z DRAG COLLISION ERROR HANDLING
+- Date/time: 2026-12-05 15:58:20 +07:00
+- User instruction: Fix `Send Back` jumping straight to the very bottom of a 3-layer stack (`FLOP.` -> `Portrait` -> `Main frame`) so `Bring Front` / `Send Back` move strictly 1 overlapping layer at a time, and design + implement error handling when a dragged element overlaps a stationary element sharing the exact same `z-index` so the dragged element automatically rises above the stationary tied element. Apply `ponytail` (`full`) mode.
+- Execution mode: Ponytail (`full`) surgical implementation + expanded E2E + visual & regression verification. Zero new dependencies; zero database migrations.
+- Scope:
+  - Replace extreme-edge jump in `moveSelectionLayer()` with overlap-aware 1-layer-per-click stepping (`Bring Front` / `Send Back`) sorted by exact CSS paint order (`zIndex`, static vs positioned at `z=0`, DOM `compareDocumentPosition`), with zero-side-effect fast path when an integer gap exists and minimal upward/downward ripple (`tryRippleUpward` / `tryRippleDownward`) when integers are consecutive or tied.
+  - Add equal-`zIndex` drag/nudge collision resolution (`resolveEqualZOverlapChanges`) + live mid-drag tie preview in `movePreviewObjectDrag` so dragging an element with `z = k` onto a stationary element with `z = k` deterministically places the dragged element strictly above the stationary one without overriding intentionally higher layers (`z > k`), mutating locked objects, or exceeding schema bounds (`-10000..10000`), committed atomically in a single undoable command.
+  - Ensure `objectIds` in both `moveSelectionLayer()` and `applySelectionOffsets()` include any rippled sibling IDs so DOM projection and single-click Undo (`Ctrl+Z`) stay 100% synchronized.
+- Specifications & references consulted:
+  - `PROJECT-IMPLEMENTATION-LOG.md` (latest 120 lines), `AGENTS.md` (Rules 4, 6, 7, 11, 12, 33, 37), `.agents/skills/ponytail/SKILL.md`, user screenshots (`media_1796459759692_9c768988.jpg`, `media_1796459774642_87dd7710.png`).
+- Work actually performed:
+  - `src/pages/admin/AdminEdit.vue`:
+    - Added `Z_INDEX_MIN`/`Z_INDEX_MAX` (`-10000..10000`), `clampZIndex()`, `layerHostElement()`, `rectsOverlap()` (`> 1px` intersection), `isNestedDomPair()` (prevents parent/child false collisions), `compareLayerItems()` (W3C CSS paint order), `sectionLayerItems()`, `tryRippleUpward()`, `tryRippleDownward()`, and `resolveEqualZOverlapChanges()`.
+    - Upgraded `moveSelectionLayer()` to step 1 overlapping layer per click (falling back to section siblings when isolated), keep boundary clicks idempotent (`'Already at front.'` / `'Already at back.'`), never mutate locked items, and pass all touched `objectIds` to `editor.setProperties()`.
+    - Upgraded `PreviewDragState`, `movePreviewObjectDrag()`, `endPreviewObjectDrag()`, `applySelectionOffsets()`, and `nudgeSelection()` for live equal-`z` preview during drag, atomic commit of position + tie-break `zIndex`, and boundary overflow fallback (`z=10000` tie decrements unlocked stationary sibling to `9999`).
+  - `src/editor/propertyRegistry.ts`: Updated `layer.bringFront` / `layer.sendBack` helper text to `'Move one layer forward.'` / `'Move one layer back.'`.
+  - `tests/layer-zindex-runtime.mjs`: Expanded with 4-layer step-by-step down & up assertions (`9 -> 7 -> 3 -> 0 -> no-op -> 2 -> 5 -> 9`), tight consecutive integers (`1/2/3`), real CDP pointer drag on equal `z=3` + atomic Undo verification, and `z=10000` boundary cap collision verification.
+- Files created: None.
+- Files modified:
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/editor/propertyRegistry.ts`
+  - `tests/layer-zindex-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (`artifacts/` cleaned to `0` files).
+- Protected files preserved: `design/` and `md/` untouched.
+- Decisions made:
+  - Kept the exact 2 buttons (`Bring Front` / `Send Back`) in both `TYPOGRAPHY` & `MEDIA`, changing their behavior from jump-to-extreme to 1-layer-per-click stepping.
+  - Equal-`z` auto-promotion fires ONLY on exact `stationary.z === moved.z` overlap (never overrides explicitly higher `z > moved.z`).
+- Validation performed (all run AFTER final edit):
+  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (2,052 modules).
+  - `node tests/layer-zindex-runtime.mjs` -> PASS (4-layer step-by-step, tight `1/2/3`, equal `z=3` drag + atomic Undo, `z=10000` boundary cap, Draft -> Publish -> Guest).
+  - `node tests/about-media-drag-runtime.mjs` -> PASS.
+  - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS.
+  - `node tests/human-friendly-inspector-runtime.mjs` -> PASS.
+  - `node tests/editor-professional-ux-runtime.mjs` -> PASS.
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS.
+  - `node tests/section-bg-reapply-runtime.mjs` -> PASS.
+  - `npm run test:regression` (5/5 scripts) -> PASS.
+  - `ARTIFACTS_COUNT=0`.
+- Visual verification results:
+  - Inspected `zindex-3layer-middle.png`: confirmed 1st `Send Back` moves `FLOP.` cleanly behind `About portrait` (`z=8`) while remaining visually in front of `Main frame` (`z=4`) and `Back 2` (`z=1`).
+- Errors encountered:
+  - During E2E testing, caught that `editor.setProperties()` only refreshes DOM for IDs in `mutation.objectIds`; fixed both `moveSelectionLayer()` and `applySelectionOffsets()` to pass all touched/rippled `objectIds` so DOM & Undo stay synchronized.
+- Current project status: 1-layer-per-click Z-Index stepping and equal-`zIndex` drag collision error handling implemented, visually verified, and passing build/E2E/regression checks.
+- Next required step: Await next user instruction.
+
+
+---
+
+## Request #201 - EDUCATION & COLLEGE GRANULAR EDITOR CONTROLS + LIBRARY-FIRST MEDIA PICKER UPLOAD FLOW
+- Date/time: 2026-12-05 18:25:54 +07:00
+- User instruction:
+  1. Fix Education section title (`education-section`) typography/style/alignment visual updates.
+  2. Make Education `SCROLL DOWN` + downward arrow (`education-scroll-cue`) editable as 1 package with strictly minimal controls (`size, color, style, position, hover` — no bloat).
+  3. Make Education top graduation-cap icon (`education-toga-icon`) independently draggable/positionable, rotatable, colorable, resizable, and hoverable.
+  4. Allow flexibly adding images to `Education` (and all sections), expose `Choose from Media` directly when selecting a section background, remove redundant `Upload New Image` from the left Inspector `MEDIA` tab, and add a top-left dashed `+` upload card inside the `Choose from Media` modal that uploads into Media Library ONLY (entering the Editor only when the user clicks `Add Image` or double-clicks).
+  5. Make top-right `COLLEGE` badge (`college-deco-badge`) independently draggable, colorable, stylable, shadowable, hoverable, rotatable, and resizable (removing duplicate non-interactive copy).
+  6. Split College text card (`college-1`) into 4 independently configurable sub-elements (`COLLEGE` eyebrow, `STIKKES KEDIRI` title, calendar icon + date period together, and description) while keeping the card selectable & draggable as 1 box (`college-1` drag group).
+  7. Keep Supabase database tables strictly untouched/un-overwritten; apply `ponytail` (`full`) and `D:\DITO\skills` (`ui-visual-validator`).
+- Execution mode: Ponytail (`full`) incremental implementation + `ui-visual-validator` visual inspection + full E2E & regression verification. Zero new dependencies; zero database table schema changes or migrations (all new entity states persist inside canonical `EditorSnapshot` JSONB in `editor_revisions` with non-destructive backfill for older drafts).
+- Specifications & references consulted:
+  - `PROJECT-IMPLEMENTATION-LOG.md` (latest lines), `AGENTS.md` (Rules 4, 6, 7, 11–14, 17–18, 33, 37), `.agents/skills/ponytail/SKILL.md`, `D:\DITO\skills\rmyndharis_antigravity-skills\skills\ui-visual-validator\SKILL.md`, user screenshots (`media_1796460249656_db463c29.png`, `media_1796460466239_63d4be8e.png`, `media_1796460886221_54d2f5a7.png`, `media_1796461032195_eb5d51f4.jpg`, `media_1796461305477_2bddfc01.png`).
+- Work actually performed:
+  - `src/sections/education/EducationSection.vue`: Added `width: 100%` on `.edu-content`/`.edu-title` (fixes `Text alignment`) and removed `.edu-content` stacking-context barrier; added `data-entity-id="education-toga-icon"` with `em`-scaled `currentColor` `.edu-icon-svg`; added `data-entity-id="education-scroll-cue"` wrapping `SCROLL DOWN` + `em`-scaled `currentColor` `<ArrowDown />` as one package.
+  - `src/components/EducationGlobal.vue` & `src/sections/education/college/CollegeSection.vue`: Removed duplicate static `.college-deco-text` from `EducationGlobal.vue`; added interactive `data-entity-id="college-deco-badge"` inside `CollegeSection.vue` with inherited typography/shadow/color/rotation and `em`/`currentColor` `.deco-lines`; added independent `data-entity-id` bindings for `${item.id}-label`, `${item.id}-school`, `${item.id}-period` (combining `1.25em` `currentColor` calendar icon + date text), and `${item.id}-description` inside the shared `:data-entity-id="item.id"` drag group.
+  - `src/composables/useAdminEntityRegistry.ts` & `src/editor/editorSnapshot.ts`: Registered `education-toga-icon` (`Icon`), `education-scroll-cue` (`Text`), `college-deco-badge` (`Text`), and per-item College group (`Container`) + 4 sub-elements (`Text`) with non-destructive backfill in `normalizeContactDetailSnapshot()`.
+  - `src/editor/objectRegistry.ts`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`:
+    - Enabled `media-insert` on section backgrounds so `Choose from Media` is exposed on all 8 Home sections (including `Education`).
+    - Hid `media.upload` (`Upload New Image`) from the left Inspector `MEDIA` tab (`mode: 'hidden'`, `visibilityRule: () => false`) and updated `media.choose` helper copy to human-friendly wording (`this part of the page`).
+    - Added `Icon` capability support (`typography`, `font-hover`) and `iconOverride` (`ICON` tab) plus focused `resolveFixedUxPolicy()` entries for `education-toga-icon`, `education-scroll-cue` (strictly minimal controls), `college-deco-badge`, College container group, and College children (`dragGroupEntityId`).
+  - `src/pages/admin/components/AssetVirtualGrid.vue` & `src/pages/admin/components/AssetPickerModal.vue`: Added top-left (`row 1, col 1`, `data-asset-upload-card="true"`) dashed `+` upload card (`Upload to Library`) in picker mode; `handlePickerFileUpload` validates via `validateMediaUploadFile(file, 'image')`, uploads to Media Library ONLY, selects the uploaded card, and waits for explicit `Add Image` / `Replace Image` / double-click.
+  - `src/pages/admin/AdminEdit.vue`: Guarded `editableTextTarget()` against elements containing `<svg>` so inline editing on `college-1-period` targets `.college-calendar-text` without removing `<Calendar />`; rendered `media` (`Choose from Media`) inline on `Background` entities while keeping `COLOUR` (`color`) as the default open accordion.
+  - Created `tests/education-college-media-flow-runtime.mjs` and updated existing E2E tests referencing the removed Inspector `media.upload` button (`tests/about-media-drag-runtime.mjs`, `tests/dynamic-editor-instances-runtime.mjs`, `tests/editor-tab-persistence-runtime.mjs`, `tests/human-friendly-inspector-runtime.mjs`, `tests/editor-professional-ux-runtime.mjs`, `tests/media-image-effects-runtime.mjs`, `tests/section-bg-reapply-runtime.mjs`, `tests/media-library-runtime.mjs`).
+- Files created:
+  - `tests/education-college-media-flow-runtime.mjs`
+- Files modified:
+  - `src/sections/education/EducationSection.vue`
+  - `src/components/EducationGlobal.vue`
+  - `src/sections/education/college/CollegeSection.vue`
+  - `src/composables/useAdminEntityRegistry.ts`
+  - `src/editor/editorSnapshot.ts`
+  - `src/editor/objectRegistry.ts`
+  - `src/editor/propertyRegistry.ts`
+  - `src/editor/inspectorPresentation.ts`
+  - `src/pages/admin/components/AssetVirtualGrid.vue`
+  - `src/pages/admin/components/AssetPickerModal.vue`
+  - `src/pages/admin/AdminEdit.vue`
+  - `tests/about-media-drag-runtime.mjs`
+  - `tests/dynamic-editor-instances-runtime.mjs`
+  - `tests/editor-tab-persistence-runtime.mjs`
+  - `tests/human-friendly-inspector-runtime.mjs`
+  - `tests/editor-professional-ux-runtime.mjs`
+  - `tests/media-image-effects-runtime.mjs`
+  - `tests/section-bg-reapply-runtime.mjs`
+  - `tests/media-library-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (`artifacts/` cleaned to `0` files).
+- Protected files preserved: `design/` and `md/` untouched; Supabase schema & tables untouched.
+- Decisions made:
+  - Kept `education-scroll-cue` controls strictly scoped to Font, Size, Color, Weight, Style, X, Y, and Hover style (no shadow, rotation, alignment, spacing, or border bloat).
+  - Rendered `Choose from Media` inline on section backgrounds alongside default-open `COLOUR` so users see both controls immediately without extra accordion clicks.
+  - Enforced 2-step upload in `Choose from Media` modal: `+` card -> Media Library only -> `Add Image` (or double-click) -> Editor canvas.
+- Validation performed:
+  - Post-final-edit (`src/pages/admin/AdminEdit.vue` + `src/editor/inspectorPresentation.ts`):
+    - `npx vue-tsc --noEmit` -> PASS (0 errors).
+    - `npm run build` -> PASS (2,052 modules).
+    - `node tests/education-college-media-flow-runtime.mjs` -> PASS.
+    - `node tests/section-bg-reapply-runtime.mjs` -> PASS.
+    - `node tests/media-image-effects-runtime.mjs` -> PASS.
+    - `node tests/editor-tab-persistence-runtime.mjs` -> PASS.
+    - `node tests/button-panel-runtime.mjs` -> PASS.
+    - `node tests/contact-detail-editor-runtime.mjs` -> PASS.
+    - `node tests/media-library-runtime.mjs` -> PASS.
+    - `npm run test:regression` (5/5: `auth-session-sync`, `admin-certificates-retention`, `rollback-revision-numbering`, `storage-cleanup`, `production-pwa`) -> PASS.
+    - `ARTIFACTS_COUNT=0`.
+  - Earlier in Request #201 (before final 2-line `Background` inline-media / defaultAccordion `'color'` polish in `AdminEdit.vue`):
+    - `node tests/layer-zindex-runtime.mjs` -> PASS.
+    - `node tests/about-media-drag-runtime.mjs` -> PASS.
+    - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS.
+    - `node tests/human-friendly-inspector-runtime.mjs` -> PASS.
+    - `node tests/editor-professional-ux-runtime.mjs` -> PASS.
+    - `node tests/editor-ux-polish-runtime.mjs` -> PASS.
+- Visual verification results:
+  - Inspected `picker-upload-card-verified.png` (post-final-edit): confirmed `Education Background` shows `Choose from Media` inline above `COLOUR` with zero `Upload New Image` button, and the modal shows the top-left dashed `+` `Upload to Library` card in slot (1,1) beside the newly uploaded `social-preview` card (`0 usages`, `Safe to delete`, ready for `Add Image`).
+  - Inspected `education-verified.png`: confirmed dynamic image inside `Education` with 4 corner handles, bold italic left-aligned `Education` title, rotated colored Toga icon, and italicized scaled `SCROLL DOWN` + arrow.
+  - Inspected `college-verified.png`: confirmed single rotated colored italic `COLLEGE` badge with shadow & matching lines, dragged `college-1` group container, and 4 independently styled sub-elements (`COLLEGE`, `STIKKES KEDIRI`, `📅 2020 - 2024`, description).
+- Errors encountered:
+  - `human-friendly-inspector-runtime.mjs` caught developer term `"section"` in `media.choose` helper copy; updated to `"this part of the page"` in `src/editor/inspectorPresentation.ts`.
+  - `section-bg-reapply-runtime.mjs` caught that `Background` opened `MEDIA` instead of `COLOUR` by default (category key is `'color'`, not `'effects'`), and needed `waitFor` on `about-cta-learn-more` 0.2s CSS transition after reload; fixed both and re-verified PASS.
+- Current project status: All Education & College customization bugs, flexible Education image insertion, section-background `Choose from Media`, and Library-first `+` picker upload flow implemented, visually verified, and passing build, E2E, and regression checks.
+- Next required step: Await next user instruction.
+
+
+---
+
+## Request #202 - PHOTO FRAME PICKER & STYLE CONTROLS, SHS & CERTIFICATE GRANULARITY, EXPERIENCE DECOUPLING & SCROLL PERF/CLIPPING FIX, AND BOTTOM CANVAS ROTATE HANDLE
+- Date/time: 2026-12-05 19:20:28 +07:00
+- User instruction:
+  1. Replace direct OS device file-dialog upload on ALL photo frames and Certificate thumbnails (`media.slotUpload`) with `Choose from Media` opening the Media Library picker modal (pick existing or upload via top-left `+` card into Library first, then apply).
+  2. Expose independent **Frame color, Frame hover color, Frame shadow, and Rotate** controls for ALL photo frames across the project (About, College, SHS, Experience, Contact Detail), keeping every frame strictly independent without colliding DB data.
+  3. Upgrade SHS section to full parity with College: interactive `SHS"` top-left badge (`shs-deco-badge`) + `shs-1` shared drag group with 4 independently configurable sub-elements (`label`, `school`, `period` with calendar icon, `description`).
+  4. Add an on-canvas **bottom rotate handle** (`[data-rotate-handle="true"]`) centered beneath the selection box for every rotatable element, synced two-way with the left Inspector `Rotate` control.
+  5. Fix Experience drag coupling so dragging Experience 1–4 text NEVER moves its photo frame (and vice versa), with independent title/date/description styling per Experience item.
+  6. Explain & fix Experience bottom clipping/emergence and sluggish/choppy scrolling in Admin Edit (and Guest scroll smoothness).
+  7. Make Certificate card Date (calendar + date), Title, and Description independently configurable per card while preserving draggable-only card behavior and keeping DB tables strictly isolated.
+  8. Apply `ponytail` (`full`) mode.
+- Execution mode: Ponytail (`full`) incremental implementation + visual screenshot verification (`ui-visual-validator`) + full E2E & regression verification. Zero new dependencies; zero Supabase DB table migrations (all new properties & entities live inside canonical `EditorSnapshot` JSONB in `editor_revisions` with non-destructive backfill).
+- Specifications & references consulted:
+  - `PROJECT-IMPLEMENTATION-LOG.md` (latest lines), `AGENTS.md` (Rules 4, 6, 7, 11–18, 33–37), `.agents/skills/ponytail/SKILL.md`, user screenshots (`media_1796470359441_2def68b1.jpg`, `media_1796470532631_8559ad41.png`, `media_1796470747706_e8c994bd.png`, `media_1796470812591_e7e9b255.png`, `media_1796470857949_26fe6c71.png`, `media_1796471147863_17c7b255.png`).
+- Work actually performed:
+  - **Photo Frame & Certificate Thumbnail Media Picker + Frame Styles**:
+    - `src/editor/propertyRegistry.ts` & `src/editor/inspectorPresentation.ts`: Converted `media.slotUpload` from `control: 'file'` to `control: 'button'` (`Choose from Media`, `action('replace-media')`) and hid duplicate `media.replace` on slot-upload targets so ALL photo frames and Certificate thumbnails open `AssetPickerModal` (no local OS file input in Inspector). Added `frame.color` (`backgrounds.{entityId}.color`), `frame.hover` (`backgrounds.{entityId}.hoverColor`), and `frame.shadow` (`backgrounds.{entityId}.boxShadow`) scoped strictly to `'photo-frame'` capability (cutout/standalone images remain unaffected).
+    - `src/types/editorSnapshot.ts`, `src/editor/editorSnapshot.ts`, `src/styles/main.css`, `src/editor/imageEffectRuntime.ts`, `src/pages/admin/components/AssetPickerModal.vue`: Added optional `BackgroundSettings.hoverColor` validation, `.snapshot-runtime-frame-hover` CSS rule, preserved `box-shadow` on frame containers inside `imageEffectPreview`, added `'Use Image'` CTA when filling empty slots, and backfilled `shs-deco-badge`, all photo frames (`kind: 'media'`), and SHS/Experience/Certificate grouped text entities non-destructively.
+    - `src/editor/objectRegistry.ts`: Added `isPhotoFrameEntityId(id)` granting `'photo-frame'` capability in both Admin Edit and Guest Runtime, enabled `'rotate'` on Contact Detail photo frames, added `shs-deco-badge` policy, and generalized `resolveFixedUxPolicy(id, section, objectType)` for SHS, Experience, and Certificate (including UUID-based DB certificates).
+  - **SHS Parity & Certificate Independence**:
+    - `src/components/EducationGlobal.vue` & `src/sections/education/shs/SHSSection.vue`: Removed duplicate static `.shs-deco-text` from `EducationGlobal.vue`; made `shs-deco-badge` interactive with `currentColor`/`em`-scaled sparkles; split `shs-1` into shared drag group + 4 independent children (`-label`, `-school`, `-period`, `-description`); switched `.education-global` and `.shs-section` from `overflow: hidden` to `overflow: clip` to prevent phantom internal `scrollTop` during `scrollIntoView`.
+    - `src/sections/certificate/CertificateSection.vue`, `src/stores/certificates.ts`, `src/composables/useAdminEntityRegistry.ts`, `src/pages/admin/AdminEdit.vue`: Added independent `data-entity-id` attributes (`-date`, `-title`, `-description`) per certificate card, guarded `handleCardHeaderClick` in Admin Edit so only `.action-btn` expands/collapses, lazily hydrated local default cards in `updateLocalCertificateContent` / `updateLocalPhotoArea` (in-memory only, zero Supabase writes), and resolved `certificateOwnerId` via `dragGroupEntityId` in `writeRuntimeProperty`.
+  - **Experience Decoupling + Scroll Performance & Clipping Fix**:
+    - `src/sections/experience/ExperienceSection.vue` & `src/pages/guest/HomePage.vue`: Passed `:editor-preview` to `<ExperienceSection />`; moved `:data-entity-id="item.id"` from `.exp-card` onto `.exp-text` ONLY (completely decoupling text drag from `experience-frame-klinik-1..4`) and added independent `-title`/`-date`/`-description` text entities; replaced the 60fps reactive `rafProgress`/`rawProgress` loop (which triggered `useSnapshotDomReapply()` full-DOM re-application every frame!) with a zero-Vue-rerender scroll-triggered direct DOM `translate3d` driver on Guest desktop (`100dvh` sticky viewport + top-only heading fade mask so bottom edge is 100% open to the screen edge); rendered Admin Edit preview in natural stacked flow (`.is-editor-preview`, `overflow: visible`, native 60fps scroll, zero clipping or sticky jitter).
+  - **Synced Bottom Canvas Rotate Handle**:
+    - `src/pages/admin/AdminEdit.vue`: Added `canRotateSelected`, `beginHandleRotate`/`moveHandleRotate`/`endHandleRotate` with continuous angle unwrapping and optional `Shift` 15° snap, `liveRotateDraft` two-way real-time sync in `readInspectorValue`, `.editor-rotate-stem`/`.editor-rotate-handle` (`[data-rotate-handle="true"]`, `aria-label="Rotate selected element"`) + live degree badge below the selected box, and synced `updateResizeOverlay()` on `.canvas-scroll` scroll.
+- Files created:
+  - `tests/frames-shs-exp-cert-rotate-runtime.mjs`
+- Files modified:
+  - `src/types/editorSnapshot.ts`
+  - `src/styles/main.css`
+  - `src/editor/imageEffectRuntime.ts`
+  - `src/editor/objectRegistry.ts`
+  - `src/editor/propertyRegistry.ts`
+  - `src/editor/inspectorPresentation.ts`
+  - `src/editor/editorSnapshot.ts`
+  - `src/composables/useAdminEntityRegistry.ts`
+  - `src/stores/certificates.ts`
+  - `src/components/EducationGlobal.vue`
+  - `src/sections/education/shs/SHSSection.vue`
+  - `src/sections/experience/ExperienceSection.vue`
+  - `src/sections/certificate/CertificateSection.vue`
+  - `src/pages/guest/HomePage.vue`
+  - `src/pages/admin/components/AssetPickerModal.vue`
+  - `src/pages/admin/AdminEdit.vue`
+  - `tests/about-media-drag-runtime.mjs`
+  - `tests/contact-detail-editor-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- Files deleted: None (`artifacts/` cleaned to `0` files).
+- Protected files preserved: `design/` and `md/` untouched; Supabase schema & tables untouched.
+- Decisions made:
+  - Kept standalone/cutout images (`portfolio-profile-media`, `about-foreground-portrait`, dynamic images) free of `Image Shadow` and `Hover Style`, exposing `Frame color` / `Frame hover color` / `Frame shadow` exclusively on `'photo-frame'` slots (`-frame-*`, `contact-detail-photo-*`).
+  - Rendered Experience in natural stacked flow in Admin Edit (`.is-editor-preview`) while preserving the sticky two-viewport scroll storytelling on Guest desktop (`AGENTS.md` Rule 36) without Vue re-render thrashing or bottom clipping.
+- Validation performed (all run AFTER final edit):
+  - `npx vue-tsc --noEmit` -> PASS (0 errors).
+  - `npm run build` -> PASS (2,052 modules).
+  - `node tests/frames-shs-exp-cert-rotate-runtime.mjs` -> PASS (0.00px overlay alignment, handle rotate 2-way sync + Undo, SHS frame picker/styles/badge/4-children, Experience decoupled text/frame drag + frame isolation + Guest `translate3d` scroll, Certificate thumbnail picker + independent date/title/description + Save Draft -> Publish -> Guest).
+  - `node tests/about-media-drag-runtime.mjs` -> PASS.
+  - `node tests/contact-detail-editor-runtime.mjs` -> PASS.
+  - `node tests/education-college-media-flow-runtime.mjs` -> PASS.
+  - `node tests/layer-zindex-runtime.mjs` -> PASS.
+  - `node tests/editor-ux-polish-runtime.mjs` -> PASS.
+  - `node tests/human-friendly-inspector-runtime.mjs` -> PASS (138 properties audited, `developerIssues: []`, `broken: []`).
+  - `node tests/editor-professional-ux-runtime.mjs` -> PASS (`namelessButtons: 0`, `unlabeledInputs: 0`).
+  - `node tests/section-bg-reapply-runtime.mjs` -> PASS.
+  - `node tests/media-image-effects-runtime.mjs` -> PASS.
+  - `node tests/dynamic-editor-instances-runtime.mjs` -> PASS.
+  - `npm run test:regression` (5/5 scripts) -> PASS.
+  - `ARTIFACTS_COUNT=0`.
+- Visual verification results:
+  - Inspected `shs-frame-rotate-verified.png` (post-fix): confirmed `0.00px` alignment of all 4 corner handles + centered bottom rotate handle on rotated yellow `shs-frame-back`, zero white gap below SHS, single teal rotated `SHS"` badge with matching sparkles, 4 independently styled SHS text elements, and `Choose from Media` button without any local file input.
+  - Inspected `experience-decoupled-verified.png`: confirmed `"Experience"` title above natural stacked cards (zero collision, zero bottom clipping), decoupled `Praktik Klinik 1` text vs rotated yellow frame with 4 corner handles + bottom rotate button, and untouched white `Praktik Klinik 2` frame.
+  - Inspected `certificate-independent-verified.png`: confirmed `SERTIF A` thumbnail picked from Media Library and independently styled date/title/description without affecting `SERTIF B`, with 0 resize/rotate handles on the draggable card.
+- Errors encountered:
+  - Visual screenshot check caught a `170px` overlay shift + white strip below SHS caused by `scrollIntoView()` internally scrolling `.education-global { overflow: hidden }`; resolved cleanly by switching `.education-global` and `.shs-section` to `overflow: clip` and syncing `updateResizeOverlay()` on `.canvas-scroll` scroll.
+  - E2E test caught that default certificate cards (`cert-a`/`cert-b`) had empty `databaseCertificates` in Pinia so `updateLocalPhotoArea`/`updateLocalCertificateContent` no-op'd and `writeRuntimeProperty` looked up `entity.id` instead of `dragGroupEntityId`; fixed both in memory without touching Supabase tables.
+- Current project status: All Request #202 bugs, controls, Experience scroll/clipping fixes, and bottom canvas rotate handle implemented, visually verified, and passing build, E2E, and regression suites.
+- Next required step: Await next user instruction.

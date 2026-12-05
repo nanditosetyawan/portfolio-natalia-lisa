@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from 'vue'
+import GuestNavbar from '../../components/GuestNavbar.vue'
 import PortfolioSection from '../../sections/portfolio/PortfolioSection.vue'
 import AboutSection from '../../sections/about/AboutSection.vue'
 import EducationGlobal from '../../components/EducationGlobal.vue'
@@ -155,10 +156,11 @@ function handleMediaLoadError(event: Event): void {
     @load.capture="handleMediaLoad"
     @error.capture="handleMediaLoadError"
   >
+    <GuestNavbar />
     <PortfolioSection />
     <AboutSection />
     <EducationGlobal />
-    <ExperienceSection />
+    <ExperienceSection :editor-preview="editorPreview" />
     <CertificateSection :editor-preview="editorPreview" />
     <ContactSection />
   </div>

@@ -38,18 +38,18 @@ const assets = computed(() => library
 const selectedAsset = computed(() => library.assets.find((asset) => asset.id === selectedId.value) ?? null)
 const title = computed(() => props.mode === 'browse'
   ? 'Browse Media'
-  : props.mode === 'replace'
+  : props.mode === 'replace' && props.currentAssetId
     ? 'Replace Selected Image'
     : 'Choose from Media')
 const description = computed(() => props.mode === 'browse'
   ? 'Browse reusable assets in the existing Media Library.'
   : props.mode === 'replace'
-    ? `Choose an existing asset for ${props.targetLabel || 'the selected image'}. Its layout and styling will be preserved.`
+    ? `Choose or upload an asset for ${props.targetLabel || 'the selected image'}. Its layout and styling will be preserved.`
     : `Add an existing asset as another image in ${props.targetLabel ? `${props.targetLabel}'s section` : 'the selected section'}.`)
 const actionLabel = computed(() => props.mode === 'browse'
   ? 'Show in Media Library'
   : props.mode === 'replace'
-    ? 'Replace Image'
+    ? (props.currentAssetId ? 'Replace Image' : 'Use Image')
     : 'Add Image')
 
 function selectAsset(asset: MediaLibraryAsset): void {
@@ -60,17 +60,16 @@ function applyAsset(asset = selectedAsset.value): void {
   if (asset) emit('apply', asset)
 }
 
-async function handleModalFileUpload(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
+async function handlePickerFileUpload(file: File): Promise<void> {
   uploadError.value = ''
   uploading.value = true
   try {
     validateMediaUploadFile(file, 'image')
     const asset = await library.upload(file)
-    emit('apply', asset)
+    // Add to Media Library only; user explicitly adds it to the Editor via Add Image / double-click.
+    search.value = ''
+    filter.value = 'all'
+    selectedId.value = asset.id
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : 'Image upload failed.'
   } finally {
@@ -134,9 +133,13 @@ watch(() => props.open, async (open) => {
           :selected-ids="selectedId ? [selectedId] : []"
           :primary-id="selectedId"
           :busy="library.loading"
+          :show-upload-card="mode !== 'browse'"
+          :uploading="uploading"
+          :upload-accept="EDITOR_IMAGE_FILE_ACCEPT"
           @select="selectAsset($event)"
           @activate="applyAsset($event)"
           @favorite="library.toggleFavorite($event.id)"
+          @upload="void handlePickerFileUpload($event)"
           @reset="resetView"
         />
       </div>
@@ -146,12 +149,8 @@ watch(() => props.open, async (open) => {
           <img v-if="selectedAsset.thumbnailUrl" :src="selectedAsset.thumbnailUrl" alt="" />
           <span><strong>{{ selectedAsset.name }}</strong><small>{{ selectedAsset.location }} · {{ selectedAsset.usageCount }} usages</small></span>
         </div>
-        <span v-else class="picker-selection-empty">Select an asset</span>
+        <span v-else class="picker-selection-empty">Select an asset or click + to upload</span>
         <div class="picker-actions">
-          <label v-if="mode === 'replace'" class="picker-upload-button" :class="{ disabled: uploading }">
-            <span>{{ uploading ? 'Uploading...' : 'Upload New Image' }}</span>
-            <input type="file" :accept="EDITOR_IMAGE_FILE_ACCEPT" :disabled="uploading" @change="void handleModalFileUpload($event)" />
-          </label>
           <button type="button" @click="emit('close')">Cancel</button>
           <button type="button" class="primary" :disabled="!selectedAsset" @click="applyAsset()">{{ actionLabel }}</button>
         </div>

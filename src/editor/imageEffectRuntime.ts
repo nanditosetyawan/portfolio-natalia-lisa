@@ -147,7 +147,7 @@ export const imageEffectPreview: PropertyPreviewUpdater = {
       context.setStyle('filter', filters.join(' '))
     }
 
-    context.setStyle('box-shadow', '')
+    if (!isFrameContainer) context.setStyle('box-shadow', '')
     context.setStyle('border', '')
     context.setStyle('outline', '')
     context.toggleClass('snapshot-runtime-media-hover', false)

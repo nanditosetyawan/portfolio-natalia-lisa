@@ -29,6 +29,26 @@ const vConfig = computed(() => site.current.visual.college)
     }"
   >
     <div
+      v-if="item.order === 0"
+      class="college-deco-text"
+      data-entity-id="college-deco-badge"
+      :style="{
+        top: '10%',
+        right: vConfig.decoText.right,
+        rotate: vConfig.decoText.transformRotate,
+        color: vConfig.decoText.color,
+        fontSize: vConfig.decoText.fontSize,
+        fontWeight: vConfig.decoText.fontWeight,
+        fontFamily: vConfig.decoText.fontFamily
+      }"
+    >
+      <span>C</span><span>O</span><span>L</span><span>L</span><span>E</span><span>G</span><span>E</span>
+      <div class="deco-lines" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+    </div>
+
+    <div
       class="college-container"
       :style="{
         maxWidth: vConfig.container.maxWidth,
@@ -49,6 +69,7 @@ const vConfig = computed(() => site.current.visual.college)
 
           <span
           class="college-label"
+          :data-entity-id="`${item.id}-label`"
           :style="{
             color: vConfig.label.color,
             fontSize: vConfig.label.fontSize,
@@ -61,6 +82,7 @@ const vConfig = computed(() => site.current.visual.college)
         </span>
           <h2
         class="college-school"
+        :data-entity-id="`${item.id}-school`"
         :style="{
           color: vConfig.school.color,
           fontSize: vConfig.school.fontSize,
@@ -73,25 +95,23 @@ const vConfig = computed(() => site.current.visual.college)
 
       <div
         class="college-calendar"
+        :data-entity-id="`${item.id}-period`"
         :style="{
+          color: vConfig.calendar.color,
+          fontSize: vConfig.calendar.fontSize,
+          fontWeight: vConfig.calendar.fontWeight,
+          fontFamily: vConfig.calendar.fontFamily,
           gap: vConfig.calendar.gap,
           marginBottom: vConfig.calendar.marginBottom
         }"
       >
-        <Calendar :size="22" :stroke-width="1.8" />
-        <span
-          :style="{
-            color: vConfig.calendar.color,
-            fontSize: vConfig.calendar.fontSize,
-            fontWeight: vConfig.calendar.fontWeight,
-            fontFamily: vConfig.calendar.fontFamily
-          }"
-        >
+        <Calendar class="college-calendar-icon" :stroke-width="1.8" />
+        <span class="college-calendar-text">
           {{ item.period }}
         </span>
       </div>
 
-          <p class="college-desc" :style="{
+          <p class="college-desc" :data-entity-id="`${item.id}-description`" :style="{
             color: vConfig.description.color,
             fontSize: vConfig.description.fontSize,
             fontWeight: vConfig.description.fontWeight,
@@ -257,7 +277,7 @@ const vConfig = computed(() => site.current.visual.college)
 }
 
 .college-calendar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.6rem;
   color: #FF9A86;
@@ -265,6 +285,76 @@ const vConfig = computed(() => site.current.visual.college)
   font-size: 1.05rem;
   font-weight: 600;
   margin-bottom: 1.25rem;
+}
+
+.college-calendar-icon {
+  width: 1.25em;
+  height: 1.25em;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.college-calendar-text {
+  color: inherit;
+  font-size: 1em;
+  font-weight: inherit;
+  font-family: inherit;
+  font-style: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+}
+
+.college-deco-text {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0;
+  color: #FF9A86;
+  font-size: 4.5rem;
+  font-weight: 800;
+  line-height: 0.85;
+  font-family: 'Inter', system-ui, sans-serif;
+  text-shadow: 2px 2px 0 rgba(141, 54, 58, 0.15);
+  user-select: none;
+  transition: color 0.2s ease;
+}
+
+.college-deco-text > span {
+  color: inherit;
+  font-size: 1em;
+  font-weight: inherit;
+  line-height: inherit;
+  font-family: inherit;
+  font-style: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+}
+
+.college-deco-text .deco-lines {
+  display: flex;
+  gap: 0.06em;
+  margin-top: 0.06em;
+  margin-left: 0.06em;
+}
+
+.college-deco-text .deco-lines span {
+  width: 0.045em;
+  height: 0.26em;
+  background: currentColor;
+  border-radius: 2px;
+  transform: rotate(-15deg);
+}
+
+.college-deco-text .deco-lines span:nth-child(2) {
+  height: 0.2em;
+  transform: rotate(0deg);
+}
+
+.college-deco-text .deco-lines span:nth-child(3) {
+  height: 0.14em;
+  transform: rotate(15deg);
 }
 
 .college-desc {
@@ -282,7 +372,6 @@ const vConfig = computed(() => site.current.visual.college)
   flex: 1 1 55%;
   position: relative;
   height: 580px;
-  z-index: 2;
 }
 
 .polaroid {
@@ -416,8 +505,4 @@ const vConfig = computed(() => site.current.visual.college)
   flex: 1;
 }
 
-/* Active selection */
-.is-selected {
-  z-index: 999 !important;
-}
 </style>

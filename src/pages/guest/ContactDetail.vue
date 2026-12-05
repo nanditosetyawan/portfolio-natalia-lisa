@@ -645,6 +645,8 @@ const handleSubmit = async () => {
 
 /* ================= SECTION 1: CONTACT2 ================= */
 .section-contact2 {
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -795,6 +797,8 @@ const handleSubmit = async () => {
 
 /* ================= SECTION 2: MESSAGE ================= */
 .section-message {
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
   background-color: #F6F4E8;
   display: flex;

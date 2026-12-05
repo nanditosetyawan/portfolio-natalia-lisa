@@ -105,6 +105,7 @@ export interface MediaStyleSettings {
 
 export interface BackgroundSettings {
   color?: string
+  hoverColor?: string
   gradient?: string
   imageAssetId?: string
   opacity?: number

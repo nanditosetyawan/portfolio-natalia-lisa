@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ClipboardCopy, ClipboardPaste, Eye, EyeOff, Layers, Lock, Palette, Unlock } from 'lucide-vue-next'
+import { ClipboardCopy, ClipboardPaste, Eye, EyeOff, Layers, Lock, Palette, RotateCw, Unlock } from 'lucide-vue-next'
 import HomePage from '../guest/HomePage.vue'
 import ContactDetail from '../guest/ContactDetail.vue'
 import type { RuntimeAdminProperty } from '../../composables/useAdminEntityRegistry'
@@ -245,12 +245,34 @@ interface CornerResizeState {
   lastDriftY: number
 }
 
+interface HandleRotateState {
+  pointerId: number
+  objectId: string
+  element: HTMLElement
+  centerX: number
+  centerY: number
+  startRotationDeg: number
+  lastPointerAngleDeg: number
+  cumulativeDeltaDeg: number
+  originalRotate: string
+  moved: boolean
+  lastDeg: number
+}
+
 interface PreviewDragState {
   pointerId: number
   startX: number
   startY: number
   moved: boolean
-  elements: Array<{ objectId: string; element: HTMLElement; originalTranslate: string }>
+  elements: Array<{
+    objectId: string
+    sectionId: string
+    element: HTMLElement
+    host: HTMLElement
+    originalTranslate: string
+    originalZIndex: string
+    baseZ: number
+  }>
 }
 
 interface MediaInsertionContext {
@@ -329,6 +351,8 @@ let selectionBoxAdditive = false
 let previewDrag: PreviewDragState | null = null
 const resizeOverlayBox = ref<ResizeOverlayBox | null>(null)
 let cornerResize: CornerResizeState | null = null
+let handleRotate: HandleRotateState | null = null
+const liveRotateDraft = ref<{ objectId: string; deg: number } | null>(null)
 let unregisterSave: (() => void) | null = null
 let unregisterPublish: (() => void) | null = null
 let reducedMotionQuery: MediaQueryList | null = null
@@ -814,7 +838,7 @@ const selectedPanelGroups = computed<PanelGroup[]>(() => {
     const current = groups.get(category) ?? {
       label: property.metadata.categoryLabel ?? category.toUpperCase(),
       order: property.metadata.categoryOrder ?? 100,
-      presentation: property.metadata.presentation ?? 'accordion',
+      presentation: (selectedEntity.value?.type === 'Background' && category === 'media') ? 'inline' : (property.metadata.presentation ?? 'accordion'),
       properties: []
     }
     if (!query || propertyMatchesQuery(property, query)) {
@@ -1494,7 +1518,7 @@ async function initializeEditor(): Promise<void> {
       canvasScroll.value.scrollLeft = editor.draftSnapshot.session.previewScrollLeft
     }
 
-    editorHasChanges.value = restoredUnsaved ? editor.hasUnsavedChanges : false
+    editorHasChanges.value = (restoredUnsaved || repairedLegacyOutline) ? editor.hasUnsavedChanges : false
     editorSaveStatus.value = editorHasChanges.value ? 'Unsaved Changes' : ''
     saveStatus.value = restoredFromStorage && editor.hasUnsavedChanges
       ? 'Restored unsaved edits from this browser tab session.'
@@ -1579,6 +1603,7 @@ onBeforeUnmount(() => {
   endCanvasPan()
   endPreviewObjectDrag()
   endCornerResize()
+  endHandleRotate()
   endSelectionBox()
   clearMediaDropTarget()
   if (previewFrameRequest) cancelAnimationFrame(previewFrameRequest)
@@ -1641,6 +1666,7 @@ function availableGroups(entity: EditorRuntimeObject): string[] {
 
 function defaultAccordion(entity: EditorRuntimeObject): string {
   const groups = availableGroups(entity).filter((category) => category !== 'content' && category !== 'advanced')
+  if (entity.type === 'Background' && groups.includes('color')) return 'color'
   if (entity.type === 'Button' && groups.includes('button')) return 'button'
   if (entity.type === 'Text' && groups.includes('font')) return 'font'
   if (entity.type === 'Image' && groups.includes('media')) return 'media'
@@ -2009,7 +2035,8 @@ async function writeRuntimeProperty(entity: EditorRuntimeObject, property: Runti
   if (Object.is(previousValue, value)) return
   let path = property.target ? findObjectPath(site.current as unknown as Record<string, unknown>, property.target) : null
   if (!path) {
-    const certificateIndex = editor.draftSnapshot.certificateCards.findIndex((card) => card.id === entity.id)
+    const certificateOwnerId = entity.ux?.dragGroupEntityId ?? entity.id
+    const certificateIndex = editor.draftSnapshot.certificateCards.findIndex((card) => card.id === certificateOwnerId)
     if (certificateIndex >= 0) path = `certificateCards.${certificateIndex}`
   }
   if (!path) throw new Error(`Snapshot binding was not found for ${entity.id}.${property.path}.`)
@@ -2081,6 +2108,13 @@ function resolvedInspectorStyle(property: InspectorPanelProperty): string | unde
 const resolvedFallbackAdapters = new Set(['font-weight', 'font-family', 'color'])
 
 function readInspectorValue(property: InspectorPanelProperty): string | number | boolean | null {
+  if (
+    liveRotateDraft.value
+    && selectedEntity.value?.id === liveRotateDraft.value.objectId
+    && ['font.rotate', 'media.rotate', 'position.rotation'].includes(property.metadata.propertyKey)
+  ) {
+    return liveRotateDraft.value.deg
+  }
   const useDefaultFallback = !resolvedFallbackAdapters.has(property.presentation.adapter) || property.advancedRaw
   const canonicalValue = readPanelValue(property, useDefaultFallback)
   if (property.advancedRaw) return canonicalValue
@@ -2190,7 +2224,9 @@ const propertyButtonActionHandlers: Partial<Record<PropertyAction, (property: Pa
   'preview-animation': () => previewSelectedAnimation(false),
   'preview-animation-timeline': () => previewSelectedAnimation(true),
   'copy-animation': () => copySelectedAnimation(),
-  'paste-animation': () => pasteSelectedAnimation()
+  'paste-animation': () => pasteSelectedAnimation(),
+  'bring-front': () => moveSelectionLayer('front'),
+  'send-back': () => moveSelectionLayer('back')
 }
 
 function handlePropertyAction(property: PanelProperty): void {
@@ -2276,8 +2312,7 @@ function imageObjectLayout(entity: EditorRuntimeObject, addInstanceOffset: boole
   const style = element ? getComputedStyle(element) : null
   const width = source.width ?? (style && Number.isFinite(Number.parseFloat(style.width)) ? Number.parseFloat(style.width) : 320)
   const height = source.height ?? (style && Number.isFinite(Number.parseFloat(style.height)) ? Number.parseFloat(style.height) : 240)
-  const sectionObjects = editor.objects.filter((object) => object.section === entity.section)
-  const highestZ = Math.max(0, ...sectionObjects.map((object) => Number(effectiveResponsiveLayout(editor.draftSnapshot, object.id, 'desktop').zIndex ?? 0)))
+  const highestZ = sectionZIndexBounds(normalizeEditorSectionId(entity.section)).max
   const offset = addInstanceOffset
     ? 24 * (editor.draftSnapshot.instances.filter((instance) => instance.sectionId === normalizeEditorSectionId(entity.section)).length + 1)
     : 0
@@ -2328,8 +2363,7 @@ function mediaInsertionAvailabilityError(): string {
 }
 
 function imageInsertionFallbackLayout(sectionId: string): LayoutSettings {
-  const sectionObjects = editor.objects.filter((object) => normalizeEditorSectionId(object.section) === sectionId)
-  const highestZ = Math.max(0, ...sectionObjects.map((object) => Number(effectiveResponsiveLayout(editor.draftSnapshot, object.id, 'desktop').zIndex ?? 0)))
+  const highestZ = sectionZIndexBounds(sectionId).max
   const offset = 24 * (editor.draftSnapshot.instances.filter((instance) => instance.type === 'image' && instance.sectionId === sectionId).length + 1)
   return {
     positionMode: 'absolute',
@@ -3013,6 +3047,11 @@ const canResizeSelectedMedia = computed(() => {
   return isMediaOrFrame && entity.capabilities.includes('media-dimensions')
 })
 
+const canRotateSelected = computed(() => {
+  if (!editorReady.value || editor.selectedObjectIds.length !== 1 || !selectedEntity.value || selectedObjectLocked.value || selectedObjectHidden.value) return false
+  return selectedEntity.value.capabilities.includes('rotate')
+})
+
 function parseCssRotateDeg(raw: string): number {
   const trimmed = raw.trim()
   if (!trimmed || trimmed === 'none') return 0
@@ -3036,7 +3075,7 @@ function elementVisualAngleDeg(element: HTMLElement): number {
 
 function updateResizeOverlay(): void {
   const stage = previewStage.value
-  if (!canResizeSelectedMedia.value || !stage) {
+  if ((!canResizeSelectedMedia.value && !canRotateSelected.value) || !stage) {
     resizeOverlayBox.value = null
     return
   }
@@ -3233,6 +3272,106 @@ function endCornerResize(): void {
   updateSelectedOutline()
 }
 
+function normalizeRotationDeg(deg: number): number {
+  const wrapped = ((((deg + 180) % 360) + 360) % 360) - 180
+  if (wrapped === -180 && deg > 0) return 180
+  return Object.is(wrapped, -0) ? 0 : wrapped
+}
+
+function beginHandleRotate(event: PointerEvent): void {
+  if (event.button !== 0 || !canRotateSelected.value || !selectedEntity.value) return
+  const element = preferredPreviewElement(selectedEntity.value.id)
+  if (!element || !element.isConnected) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (inlineTextEdit.value) void commitInlineTextEdit()
+
+  const rect = element.getBoundingClientRect()
+  const centerX = (rect.left + rect.right) / 2
+  const centerY = (rect.top + rect.bottom) / 2
+  const layout = effectiveResponsiveLayout(editor.draftSnapshot, selectedEntity.value.id, activeBreakpoint.value)
+  const storedRotation = layout.rotation
+  let startRotationDeg = 0
+  if (typeof storedRotation === 'number' && Number.isFinite(storedRotation)) startRotationDeg = storedRotation
+  else if (typeof storedRotation === 'string' && storedRotation.trim()) startRotationDeg = parseCssRotateDeg(storedRotation) || Number.parseFloat(storedRotation) || 0
+  else if (element.style.rotate) startRotationDeg = parseCssRotateDeg(element.style.rotate)
+  const startPointerAngleDeg = (Math.atan2(event.clientY - centerY, event.clientX - centerX) * 180) / Math.PI
+
+  handleRotate = {
+    pointerId: event.pointerId,
+    objectId: selectedEntity.value.id,
+    element,
+    centerX,
+    centerY,
+    startRotationDeg,
+    lastPointerAngleDeg: startPointerAngleDeg,
+    cumulativeDeltaDeg: 0,
+    originalRotate: element.style.rotate,
+    moved: false,
+    lastDeg: Math.round(startRotationDeg)
+  }
+  liveRotateDraft.value = { objectId: selectedEntity.value.id, deg: Math.round(startRotationDeg) }
+  window.addEventListener('pointermove', moveHandleRotate)
+  window.addEventListener('pointerup', endHandleRotate, { once: true })
+  window.addEventListener('pointercancel', cancelHandleRotate, { once: true })
+}
+
+function moveHandleRotate(event: PointerEvent): void {
+  const rot = handleRotate
+  if (!rot || rot.pointerId !== event.pointerId) return
+  event.preventDefault()
+  const currentAngleDeg = (Math.atan2(event.clientY - rot.centerY, event.clientX - rot.centerX) * 180) / Math.PI
+  let step = currentAngleDeg - rot.lastPointerAngleDeg
+  if (step > 180) step -= 360
+  if (step < -180) step += 360
+  rot.lastPointerAngleDeg = currentAngleDeg
+  rot.cumulativeDeltaDeg += step
+  if (!rot.moved && Math.abs(rot.cumulativeDeltaDeg) < 0.5) return
+  rot.moved = true
+
+  const rawNext = rot.startRotationDeg + rot.cumulativeDeltaDeg
+  const snapped = event.shiftKey ? Math.round(rawNext / 15) * 15 : Math.round(rawNext)
+  const nextDeg = normalizeRotationDeg(snapped)
+  rot.lastDeg = nextDeg
+  rot.element.style.rotate = `${nextDeg}deg`
+  liveRotateDraft.value = { objectId: rot.objectId, deg: nextDeg }
+  updateResizeOverlay()
+}
+
+function cancelHandleRotate(): void {
+  if (handleRotate) handleRotate.moved = false
+  endHandleRotate()
+}
+
+function endHandleRotate(): void {
+  window.removeEventListener('pointermove', moveHandleRotate)
+  window.removeEventListener('pointerup', endHandleRotate)
+  window.removeEventListener('pointercancel', cancelHandleRotate)
+  const rot = handleRotate
+  if (!rot) return
+  handleRotate = null
+  liveRotateDraft.value = null
+  selectionBoxMoved = true
+  window.setTimeout(() => { selectionBoxMoved = false }, 0)
+  rot.element.style.rotate = rot.originalRotate
+  if (!rot.moved) {
+    updateResizeOverlay()
+    return
+  }
+  const path = responsiveLayoutFieldPath(rot.objectId, 'rotation', activeBreakpoint.value)
+  if (editor.setProperties(rot.objectId, [{ propertyPath: path, nextValue: rot.lastDeg }], {
+    objectIds: [rot.objectId],
+    breakpoint: activeBreakpoint.value,
+    interaction: 'handle-rotate'
+  }, 'SET_PROPERTY')) {
+    markEditorChanged()
+    if (previewStage.value) applyEditorPreviewObject(previewStage.value, rot.objectId)
+    saveStatus.value = `Rotated to ${rot.lastDeg} deg.`
+  }
+  reapplyPreviewSnapshotDom()
+  updateSelectedOutline()
+}
+
 function beginPreviewPointer(event: PointerEvent): void {
   if ((event.target as HTMLElement).closest('[contenteditable="true"]')) return
   const target = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
@@ -3253,7 +3392,17 @@ function beginPreviewPointer(event: PointerEvent): void {
     const candidate = editor.objects.find((item) => item.id === targetId)
     if (!candidate || !candidate.capabilities.includes('position') || editor.objectState(candidate.id).locked) return []
     const element = preferredPreviewElement(candidate.id)
-    return element ? [{ objectId: candidate.id, element, originalTranslate: element.style.translate }] : []
+    if (!element) return []
+    const host = element.parentElement?.classList.contains('profile-image-wrapper') ? element.parentElement : element
+    return [{
+      objectId: candidate.id,
+      sectionId: normalizeEditorSectionId(candidate.section),
+      element,
+      host,
+      originalTranslate: element.style.translate,
+      originalZIndex: host.style.zIndex,
+      baseZ: effectiveDomZIndex(candidate)
+    }]
   })
   if (!elements.length) return
   previewDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false, elements }
@@ -3290,6 +3439,18 @@ function movePreviewObjectDrag(event: PointerEvent): void {
     item.element.classList.add('editor-preview-dragging')
     item.element.style.translate = offsetCssTranslate(item.originalTranslate, x, y)
   }
+  if (drag.elements.length === 1) {
+    const active = drag.elements[0]!
+    const draggedRect = active.host.getBoundingClientRect()
+    const stationary = sectionLayerItems(active.sectionId).filter((s) => (
+      s.object.id !== active.objectId && !isNestedDomPair(active.host, s.host) && rectsOverlap(draggedRect, s.rect)
+    ))
+    const hasTie = stationary.some((s) => s.z === active.baseZ)
+    const hasBlockingNext = stationary.some((s) => s.z === active.baseZ + 1)
+    active.host.style.zIndex = hasTie && !hasBlockingNext && active.baseZ < Z_INDEX_MAX
+      ? String(active.baseZ + 1)
+      : active.originalZIndex
+  }
   updateResizeOverlay()
 }
 
@@ -3307,15 +3468,23 @@ function endPreviewObjectDrag(event?: PointerEvent): void {
   previewDrag = null
   const x = ((event?.clientX ?? drag.startX) - drag.startX) / (previewScale.value || 1)
   const y = ((event?.clientY ?? drag.startY) - drag.startY) / (previewScale.value || 1)
+  const finalRects = drag.moved
+    ? new Map(drag.elements.map((item) => [item.objectId, item.host.getBoundingClientRect()]))
+    : null
   for (const item of drag.elements) {
     item.element.style.translate = item.originalTranslate
+    item.host.style.zIndex = item.originalZIndex
     item.element.classList.remove('editor-preview-dragging')
   }
   if (!drag.moved) return
   window.setTimeout(() => { selectionBoxMoved = false }, 0)
   const offsets = new Map(drag.elements.map((item) => [item.objectId, { x, y }]))
-  if (applySelectionOffsets(offsets, 'NUDGE') && previewStage.value) {
-    for (const item of drag.elements) applyEditorPreviewObject(previewStage.value, item.objectId)
+  const equalZResolution = finalRects
+    ? resolveEqualZOverlapChanges(drag.elements.map((item) => item.objectId), finalRects)
+    : { changes: [], touchedIds: [] }
+  if (applySelectionOffsets(offsets, 'NUDGE', equalZResolution.changes, equalZResolution.touchedIds) && previewStage.value) {
+    const refreshIds = new Set([...drag.elements.map((item) => item.objectId), ...equalZResolution.touchedIds])
+    for (const id of refreshIds) applyEditorPreviewObject(previewStage.value, id)
     reapplyPreviewSnapshotDom()
     updateSelectedOutline()
     saveStatus.value = `Moved ${drag.elements.length} object${drag.elements.length === 1 ? '' : 's'}.`
@@ -3335,6 +3504,7 @@ function endCanvasPan(): void {
 }
 
 function persistPreviewScroll(event: Event): void {
+  if (resizeOverlayBox.value) updateResizeOverlay()
   if (!editorReady.value || editor.isSavingDraft) return
   const element = event.currentTarget as HTMLElement
   const session = editor.draftSnapshot.session
@@ -3559,20 +3729,28 @@ function offsetValue(value: EditorValue, delta: number): EditorValue {
   return Number(delta.toFixed(3))
 }
 
-function applySelectionOffsets(offsets: Map<string, { x: number; y: number }>, type: EditorCommandType): boolean {
+function applySelectionOffsets(
+  offsets: Map<string, { x: number; y: number }>,
+  type: EditorCommandType,
+  extraChanges: Array<{ propertyPath: string; nextValue: EditorValue }> = [],
+  extraObjectIds: string[] = []
+): boolean {
   const editableObjects = editor.objects.filter((object) => object.capabilities.includes('position') && !editor.objectState(object.id).locked && offsets.has(object.id))
-  const changes = editableObjects.flatMap((object) => {
-    const offset = offsets.get(object.id) ?? { x: 0, y: 0 }
-    const layout = effectiveResponsiveLayout(editor.draftSnapshot, object.id, activeBreakpoint.value)
-    return [
-      ...(offset.x ? [{ propertyPath: responsiveLayoutFieldPath(object.id, 'x', activeBreakpoint.value), nextValue: offsetValue(layout.x, offset.x) }] : []),
-      ...(offset.y ? [{ propertyPath: responsiveLayoutFieldPath(object.id, 'y', activeBreakpoint.value), nextValue: offsetValue(layout.y, offset.y) }] : [])
-    ]
-  })
+  const changes = [
+    ...editableObjects.flatMap((object) => {
+      const offset = offsets.get(object.id) ?? { x: 0, y: 0 }
+      const layout = effectiveResponsiveLayout(editor.draftSnapshot, object.id, activeBreakpoint.value)
+      return [
+        ...(offset.x ? [{ propertyPath: responsiveLayoutFieldPath(object.id, 'x', activeBreakpoint.value), nextValue: offsetValue(layout.x, offset.x) }] : []),
+        ...(offset.y ? [{ propertyPath: responsiveLayoutFieldPath(object.id, 'y', activeBreakpoint.value), nextValue: offsetValue(layout.y, offset.y) }] : [])
+      ]
+    }),
+    ...extraChanges
+  ]
   const primaryId = editableObjects[0]?.id ?? editor.selectedObjectId
   if (!changes.length || !primaryId) return false
   const applied = editor.setProperties(primaryId, changes, {
-    objectIds: editableObjects.map((object) => object.id),
+    objectIds: [...new Set([...editableObjects.map((object) => object.id), ...extraObjectIds])],
     interaction: type.toLowerCase()
   }, type)
   if (applied) markEditorChanged()
@@ -3582,7 +3760,22 @@ function applySelectionOffsets(offsets: Map<string, { x: number; y: number }>, t
 function nudgeSelection(x: number, y: number): void {
   const targetIds = [...new Set(editor.selectedObjects.map((object) => object.ux?.dragGroupEntityId ?? object.id))]
   const offsets = new Map(targetIds.map((objectId) => [objectId, { x, y }]))
-  if (applySelectionOffsets(offsets, 'NUDGE')) saveStatus.value = `Moved ${targetIds.length} object${targetIds.length === 1 ? '' : 's'}.`
+  const scale = previewScale.value || 1
+  const projectedRects = new Map<string, DOMRect>()
+  for (const id of targetIds) {
+    const object = editor.objects.find((candidate) => candidate.id === id)
+    const host = object ? layerHostElement(object) : null
+    if (!host) continue
+    const rect = host.getBoundingClientRect()
+    projectedRects.set(id, new DOMRect(rect.x + x * scale, rect.y + y * scale, rect.width, rect.height))
+  }
+  const equalZ = resolveEqualZOverlapChanges(targetIds, projectedRects)
+  if (applySelectionOffsets(offsets, 'NUDGE', equalZ.changes, equalZ.touchedIds)) {
+    if (previewStage.value) {
+      for (const id of equalZ.touchedIds) applyEditorPreviewObject(previewStage.value, id)
+    }
+    saveStatus.value = `Moved ${targetIds.length} object${targetIds.length === 1 ? '' : 's'}.`
+  }
 }
 
 function selectedElementRects(): Array<{ object: EditorObject; element: HTMLElement; rect: DOMRect }> {
@@ -3822,13 +4015,273 @@ async function deleteSelectedObjects(): Promise<void> {
   saveStatus.value = `Deleted ${sources.length} object${sources.length === 1 ? '' : 's'}${hardDeleteIds.size < sources.length ? ' (fixed template objects use reversible display removal)' : ''}.`
 }
 
+const Z_INDEX_MIN = -10000
+const Z_INDEX_MAX = 10000
+
+interface SectionLayerItem {
+  object: EditorObject
+  host: HTMLElement | null
+  rect: DOMRect | null
+  z: number
+  positioned: boolean
+  locked: boolean
+}
+
+function clampZIndex(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(Z_INDEX_MIN, Math.min(Z_INDEX_MAX, Math.trunc(value)))
+}
+
+function layerHostElement(object: EditorObject): HTMLElement | null {
+  const root = previewStage.value
+  const element = root ? resolveObjectDomTarget(root, object.id, object.type) : null
+  if (!element) return null
+  return element.parentElement?.classList.contains('profile-image-wrapper') ? element.parentElement : element
+}
+
+function rectsOverlap(a: DOMRect | null, b: DOMRect | null): boolean {
+  if (!a || !b || a.width <= 0 || a.height <= 0 || b.width <= 0 || b.height <= 0) return false
+  return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+    && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+}
+
+function isNestedDomPair(a: HTMLElement | null, b: HTMLElement | null): boolean {
+  return Boolean(a && b && (a.contains(b) || b.contains(a)))
+}
+
+function compareLayerItems(a: SectionLayerItem, b: SectionLayerItem): number {
+  if (a.z !== b.z) return a.z - b.z
+  if (a.z === 0 && a.positioned !== b.positioned) return a.positioned ? 1 : -1
+  if (!a.host || !b.host || a.host === b.host) return 0
+  const rel = a.host.compareDocumentPosition(b.host)
+  if (rel & Node.DOCUMENT_POSITION_FOLLOWING) return -1
+  if (rel & Node.DOCUMENT_POSITION_PRECEDING) return 1
+  return 0
+}
+
+function effectiveDomZIndex(object: EditorObject): number {
+  const saved = effectiveResponsiveLayout(editor.draftSnapshot, object.id, activeBreakpoint.value).zIndex
+  if (typeof saved === 'number' && Number.isFinite(saved)) return clampZIndex(saved)
+  const host = layerHostElement(object)
+  if (!host) return 0
+  const parsed = Number.parseInt(window.getComputedStyle(host).zIndex, 10)
+  return Number.isFinite(parsed) ? clampZIndex(parsed) : 0
+}
+
+function sectionLayerItems(
+  sectionId: string,
+  rectOverrides?: ReadonlyMap<string, DOMRect>
+): SectionLayerItem[] {
+  return editor.objects
+    .filter((object) => (
+      normalizeEditorSectionId(object.section) === sectionId
+      && object.type !== 'Background'
+      && !editor.objectState(object.id).hidden
+    ))
+    .map((object) => {
+      const host = layerHostElement(object)
+      const rect = rectOverrides?.get(object.id) ?? (host ? host.getBoundingClientRect() : null)
+      return {
+        object,
+        host,
+        rect,
+        z: effectiveDomZIndex(object),
+        positioned: host ? window.getComputedStyle(host).position !== 'static' : false,
+        locked: Boolean(editor.objectState(object.id).locked)
+      }
+    })
+}
+
+function sectionZIndexBounds(sectionId: string, excludeIds?: ReadonlySet<string>): { min: number; max: number } {
+  const siblings = editor.objects.filter((object) => (
+    normalizeEditorSectionId(object.section) === sectionId
+    && object.type !== 'Background'
+    && !excludeIds?.has(object.id)
+  ))
+  const values = siblings.map((object) => effectiveDomZIndex(object))
+  return {
+    min: values.length ? Math.min(...values) : 0,
+    max: values.length ? Math.max(0, ...values) : 0
+  }
+}
+
+function tryRippleUpward(ordered: SectionLayerItem[], startIndex: number, count: number, anchorZ: number): number[] | null {
+  if (anchorZ < Z_INDEX_MIN || anchorZ + count - 1 > Z_INDEX_MAX) return null
+  const values = ordered.map((item) => item.z)
+  for (let offset = 0; offset < count; offset += 1) values[startIndex + offset] = anchorZ + offset
+  for (let index = startIndex + count; index < ordered.length; index += 1) {
+    const minAllowed = values[index - 1]! + 1
+    if (values[index]! >= minAllowed) break
+    if (ordered[index]!.locked || minAllowed > Z_INDEX_MAX) return null
+    values[index] = minAllowed
+  }
+  return values
+}
+
+function tryRippleDownward(ordered: SectionLayerItem[], startIndex: number, count: number, topZ: number): number[] | null {
+  const bottomZ = topZ - count + 1
+  if (topZ > Z_INDEX_MAX || bottomZ < Z_INDEX_MIN) return null
+  const values = ordered.map((item) => item.z)
+  for (let offset = 0; offset < count; offset += 1) values[startIndex + offset] = bottomZ + offset
+  for (let index = startIndex - 1; index >= 0; index -= 1) {
+    const maxAllowed = values[index + 1]! - 1
+    if (values[index]! <= maxAllowed) break
+    if (ordered[index]!.locked || maxAllowed < Z_INDEX_MIN) return null
+    values[index] = maxAllowed
+  }
+  return values
+}
+
+function resolveEqualZOverlapChanges(
+  movedIds: string[],
+  finalRects: ReadonlyMap<string, DOMRect>
+): { changes: Array<{ propertyPath: string; nextValue: EditorValue }>; touchedIds: string[] } {
+  const movedSet = new Set(movedIds)
+  const sections = new Set(
+    movedIds
+      .map((id) => editor.objects.find((candidate) => candidate.id === id))
+      .filter((object): object is EditorObject => Boolean(object))
+      .map((object) => normalizeEditorSectionId(object.section))
+  )
+  const nextById = new Map<string, number>()
+
+  for (const sectionId of sections) {
+    const items = sectionLayerItems(sectionId, finalRects)
+    const movedItems = items.filter((item) => movedSet.has(item.object.id) && !item.locked).sort(compareLayerItems)
+    const stationaryItems = items.filter((item) => !movedSet.has(item.object.id))
+    if (!movedItems.length || !stationaryItems.length) continue
+
+    const readZ = (item: SectionLayerItem) => nextById.get(item.object.id) ?? item.z
+    const byZGroup = new Map<number, SectionLayerItem[]>()
+    for (const item of movedItems) {
+      const z = readZ(item)
+      const list = byZGroup.get(z) ?? []
+      list.push(item)
+      byZGroup.set(z, list)
+    }
+
+    for (const [groupZ, groupMoved] of byZGroup) {
+      const overlappingStationary = stationaryItems.filter((s) => (
+        groupMoved.some((m) => !isNestedDomPair(m.host, s.host) && rectsOverlap(m.rect, s.rect))
+      ))
+      const tiedStationary = overlappingStationary.filter((s) => readZ(s) === groupZ)
+      if (!tiedStationary.length) continue
+
+      const lower = overlappingStationary.filter((s) => readZ(s) < groupZ).sort(compareLayerItems)
+      const higher = overlappingStationary.filter((s) => readZ(s) > groupZ).sort(compareLayerItems)
+      const ordered = [...lower, ...tiedStationary.sort(compareLayerItems), ...groupMoved, ...higher]
+        .map((item) => ({ ...item, z: readZ(item) }))
+      const startIndex = lower.length + tiedStationary.length
+      const resolved = tryRippleUpward(ordered, startIndex, groupMoved.length, groupZ + 1)
+        ?? tryRippleDownward(ordered, startIndex, groupMoved.length, Math.min(Z_INDEX_MAX, groupZ))
+
+      if (resolved) {
+        ordered.forEach((item, index) => {
+          const next = clampZIndex(resolved[index]!)
+          if (next !== item.z && !item.locked) nextById.set(item.object.id, next)
+        })
+      }
+    }
+  }
+
+  const changes: Array<{ propertyPath: string; nextValue: EditorValue }> = []
+  const touchedIds: string[] = []
+  for (const [id, nextZ] of nextById) {
+    changes.push({ propertyPath: responsiveLayoutFieldPath(id, 'zIndex', activeBreakpoint.value), nextValue: nextZ })
+    touchedIds.push(id)
+  }
+  return { changes, touchedIds }
+}
+
 function moveSelectionLayer(direction: 'front' | 'back'): void {
   const editable = editor.selectedObjects.filter((object) => object.capabilities.includes('position') && !editor.objectState(object.id).locked)
   if (!editable.length || !editor.selectedObjectId) return
-  const zIndexes = editor.objects.map((object) => Number(effectiveResponsiveLayout(editor.draftSnapshot, object.id, activeBreakpoint.value).zIndex ?? 0))
-  const edge = direction === 'front' ? Math.max(0, ...zIndexes) + 1 : Math.min(0, ...zIndexes) - editable.length
-  const changes = editable.map((object, index) => ({ propertyPath: responsiveLayoutFieldPath(object.id, 'zIndex', activeBreakpoint.value), nextValue: edge + index }))
-  if (editor.setProperties(editor.selectedObjectId, changes, { objectIds: editable.map((object) => object.id), interaction: direction }, 'REORDER')) markEditorChanged()
+  const selectedSet = new Set(editable.map((object) => object.id))
+  const sectionId = normalizeEditorSectionId(editable[0]!.section)
+  const allItems = sectionLayerItems(sectionId)
+  const selectedItems = allItems.filter((item) => selectedSet.has(item.object.id)).sort(compareLayerItems)
+  if (!selectedItems.length) return
+
+  const overlappingSiblings = allItems.filter((item) => (
+    !selectedSet.has(item.object.id)
+    && selectedItems.some((sel) => !isNestedDomPair(sel.host, item.host) && rectsOverlap(sel.rect, item.rect))
+  ))
+  const pool = (overlappingSiblings.length ? [...selectedItems, ...overlappingSiblings] : allItems).sort(compareLayerItems)
+  const count = selectedItems.length
+  let changes: Array<{ propertyPath: string; nextValue: EditorValue }> = []
+  const touchedIds = new Set(editable.map((object) => object.id))
+
+  if (direction === 'back') {
+    const firstIdx = pool.findIndex((item) => selectedSet.has(item.object.id))
+    if (firstIdx <= 0) {
+      saveStatus.value = 'Already at back.'
+      contextMenu.value.open = false
+      return
+    }
+    const neighbor = pool[firstIdx - 1]!
+    const beyond = pool[firstIdx - 2]
+    const fastBottom = neighbor.z - count
+    if (fastBottom >= Z_INDEX_MIN && (!beyond || fastBottom > beyond.z)) {
+      changes = selectedItems.map((item, offset) => ({
+        propertyPath: responsiveLayoutFieldPath(item.object.id, 'zIndex', activeBreakpoint.value),
+        nextValue: clampZIndex(fastBottom + offset)
+      }))
+    } else {
+      const rest = pool.filter((item) => !selectedSet.has(item.object.id))
+      const neighborRestIdx = rest.findIndex((item) => item.object.id === neighbor.object.id)
+      const reordered = [...rest.slice(0, neighborRestIdx), ...selectedItems, ...rest.slice(neighborRestIdx)]
+      const anchorZ = beyond ? beyond.z + 1 : Math.max(Z_INDEX_MIN, neighbor.z - count)
+      const resolved = tryRippleUpward(reordered, neighborRestIdx, count, anchorZ)
+        ?? tryRippleDownward(reordered, neighborRestIdx, count, neighbor.z - 1)
+      if (resolved) {
+        changes = reordered.flatMap((item, index) => {
+          if (resolved[index]! === item.z || item.locked) return []
+          touchedIds.add(item.object.id)
+          return [{ propertyPath: responsiveLayoutFieldPath(item.object.id, 'zIndex', activeBreakpoint.value), nextValue: clampZIndex(resolved[index]!) }]
+        })
+      }
+    }
+  } else {
+    let lastIdx = -1
+    for (let index = pool.length - 1; index >= 0; index -= 1) {
+      if (selectedSet.has(pool[index]!.object.id)) { lastIdx = index; break }
+    }
+    if (lastIdx < 0 || lastIdx >= pool.length - 1) {
+      saveStatus.value = 'Already at front.'
+      contextMenu.value.open = false
+      return
+    }
+    const neighbor = pool[lastIdx + 1]!
+    const beyond = pool[lastIdx + 2]
+    const fastTop = neighbor.z + count
+    if (fastTop <= Z_INDEX_MAX && (!beyond || fastTop < beyond.z)) {
+      changes = selectedItems.map((item, offset) => ({
+        propertyPath: responsiveLayoutFieldPath(item.object.id, 'zIndex', activeBreakpoint.value),
+        nextValue: clampZIndex(neighbor.z + 1 + offset)
+      }))
+    } else {
+      const rest = pool.filter((item) => !selectedSet.has(item.object.id))
+      const neighborRestIdx = rest.findIndex((item) => item.object.id === neighbor.object.id)
+      const insertIdx = neighborRestIdx + 1
+      const reordered = [...rest.slice(0, insertIdx), ...selectedItems, ...rest.slice(insertIdx)]
+      const resolved = tryRippleUpward(reordered, insertIdx, count, neighbor.z + 1)
+        ?? tryRippleDownward(reordered, insertIdx, count, beyond ? beyond.z - 1 : Z_INDEX_MAX)
+      if (resolved) {
+        changes = reordered.flatMap((item, index) => {
+          if (resolved[index]! === item.z || item.locked) return []
+          touchedIds.add(item.object.id)
+          return [{ propertyPath: responsiveLayoutFieldPath(item.object.id, 'zIndex', activeBreakpoint.value), nextValue: clampZIndex(resolved[index]!) }]
+        })
+      }
+    }
+  }
+
+  if (changes.length && editor.setProperties(editor.selectedObjectId, changes, { objectIds: [...touchedIds], interaction: direction }, 'REORDER')) {
+    markEditorChanged()
+    saveStatus.value = direction === 'front' ? 'Moved forward one layer.' : 'Moved back one layer.'
+  } else {
+    saveStatus.value = direction === 'front' ? 'Already at front.' : 'Already at back.'
+  }
   contextMenu.value.open = false
 }
 
@@ -3846,7 +4299,7 @@ function closeContextMenuOnOutside(event: PointerEvent): void {
 }
 
 function editableTextTarget(target: HTMLElement, boundary: HTMLElement): HTMLElement | null {
-  if (!['IMG', 'SVG', 'PATH', 'INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) && target.textContent?.trim()) return target
+  if (!['IMG', 'SVG', 'PATH', 'INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) && !target.querySelector('svg') && target.textContent?.trim()) return target
   return boundary.querySelector<HTMLElement>('h1,h2,h3,h4,h5,h6,p,a,button,span')
 }
 
@@ -4481,21 +4934,47 @@ function cancelLibrarySwitch(): void {
                 height: `${resizeOverlayBox.height}px`,
                 transform: `rotate(${resizeOverlayBox.angleDeg}deg)`,
                 '--resize-handle-size': `${Math.max(8, 11 / resizeOverlayBox.scale)}px`,
-                '--resize-handle-border': `${Math.max(1.5, 2.2 / resizeOverlayBox.scale)}px`
+                '--resize-handle-border': `${Math.max(1.5, 2.2 / resizeOverlayBox.scale)}px`,
+                '--rotate-handle-size': `${Math.max(22, 28 / resizeOverlayBox.scale)}px`,
+                '--rotate-handle-offset': `${Math.max(22, 28 / resizeOverlayBox.scale)}px`,
+                '--rotate-icon-size': `${Math.max(12, 15 / resizeOverlayBox.scale)}px`
               }"
-              aria-hidden="true"
             >
-              <button
-                v-for="corner in (['nw', 'ne', 'sw', 'se'] as const)"
-                :key="corner"
-                type="button"
-                tabindex="-1"
-                class="editor-resize-handle"
-                :class="`editor-resize-handle--${corner}`"
-                :data-resize-corner="corner"
-                @pointerdown.stop="beginCornerResize($event, corner)"
-                @click.stop
-              />
+              <template v-if="canResizeSelectedMedia">
+                <button
+                  v-for="corner in (['nw', 'ne', 'sw', 'se'] as const)"
+                  :key="corner"
+                  type="button"
+                  tabindex="-1"
+                  class="editor-resize-handle"
+                  :class="`editor-resize-handle--${corner}`"
+                  :aria-label="`Resize ${corner.toUpperCase()} corner`"
+                  :data-resize-corner="corner"
+                  @pointerdown.stop="beginCornerResize($event, corner)"
+                  @click.stop
+                />
+              </template>
+              <template v-if="canRotateSelected">
+                <span class="editor-rotate-stem" aria-hidden="true" />
+                <button
+                  type="button"
+                  tabindex="-1"
+                  class="editor-rotate-handle"
+                  :class="{ 'is-rotating': liveRotateDraft?.objectId === selectedEntity?.id }"
+                  aria-label="Rotate selected element"
+                  title="Drag to rotate (Shift: snap 15°)"
+                  data-rotate-handle="true"
+                  @pointerdown.stop="beginHandleRotate($event)"
+                  @click.stop
+                >
+                  <RotateCw class="editor-rotate-icon" :stroke-width="2.2" aria-hidden="true" />
+                </button>
+                <span
+                  v-if="liveRotateDraft && liveRotateDraft.objectId === selectedEntity?.id"
+                  class="editor-rotate-badge"
+                  aria-hidden="true"
+                >{{ liveRotateDraft.deg }}°</span>
+              </template>
             </div>
           </div>
         </div>
@@ -4688,6 +5167,12 @@ function cancelLibrarySwitch(): void {
 .editor-resize-handle--ne { top: 0; left: 100%; cursor: nesw-resize; }
 .editor-resize-handle--sw { top: 100%; left: 0; cursor: nesw-resize; }
 .editor-resize-handle--se { top: 100%; left: 100%; cursor: nwse-resize; }
+.editor-rotate-stem { position: absolute; top: 100%; left: 50%; width: var(--resize-handle-border, 2px); height: var(--rotate-handle-offset, 26px); background: rgba(184,91,105,.82); transform: translateX(-50%); pointer-events: none; }
+.editor-rotate-handle { position: absolute; top: calc(100% + var(--rotate-handle-offset, 26px)); left: 50%; display: grid; place-items: center; width: var(--rotate-handle-size, 28px); height: var(--rotate-handle-size, 28px); padding: 0; border: var(--resize-handle-border, 2px) solid #b85b69; border-radius: 999px; background: #fff; color: #8d363a; box-shadow: 0 2px 8px rgba(45,32,28,.24); pointer-events: auto; cursor: grab; transform: translate(-50%, 0); transition: transform .1s ease, background-color .1s ease; }
+.editor-rotate-handle:hover { background: #fff0ed; transform: translate(-50%, 0) scale(1.1); }
+.editor-rotate-handle.is-rotating { cursor: grabbing; background: #8d363a; color: #fff; }
+.editor-rotate-icon { width: var(--rotate-icon-size, 15px); height: var(--rotate-icon-size, 15px); }
+.editor-rotate-badge { position: absolute; top: calc(100% + var(--rotate-handle-offset, 26px) + var(--rotate-handle-size, 28px) + 6px); left: 50%; padding: 2px 7px; border-radius: 999px; background: #3f2b25; color: #fffaf4; font: 700 12px/1.2 system-ui,sans-serif; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
 .editor-preview-runtime :deep([data-editor-object-id]) { cursor: pointer; outline-offset: 3px; user-select: none; }
 .editor-preview-runtime :deep([data-editor-object-id]:hover) { outline: 1px dashed rgba(184,91,105,.55); }
 .editor-preview-runtime :deep(.editor-preview-selected) { outline: 1.5px solid rgba(184,91,105,.78) !important; outline-offset: 3px !important; }.editor-preview-runtime :deep(.editor-preview-selected--primary) { outline-width: 3px !important; outline-color: rgba(184,91,105,.98) !important; outline-offset: 4px !important; }

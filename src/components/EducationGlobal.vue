@@ -123,20 +123,6 @@ const shsVConfig = site.current.visual.shs
           right: collegeVConfig.circleDecor.right,
           boxShadow: collegeVConfig.circleDecor.boxShadow
         }"></div>
-        <div class="college-deco-text" :style="{
-          top: collegeVConfig.decoText.top,
-          right: collegeVConfig.decoText.right,
-          transform: `rotate(${collegeVConfig.decoText.transformRotate})`,
-          color: collegeVConfig.decoText.color,
-          fontSize: collegeVConfig.decoText.fontSize,
-          fontWeight: collegeVConfig.decoText.fontWeight,
-          fontFamily: collegeVConfig.decoText.fontFamily
-        }">
-          <span>C</span><span>O</span><span>L</span><span>L</span><span>E</span><span>G</span><span>E</span>
-          <div class="deco-lines">
-            <span></span><span></span><span></span>
-          </div>
-        </div>
         <div class="college-dot-grid" :data-decoration-id="collegeVConfig.dotGrid3.id" :style="{
           width: collegeVConfig.dotGrid3.width,
           height: collegeVConfig.dotGrid3.height,
@@ -222,20 +208,6 @@ const shsVConfig = site.current.visual.shs
           height: shsVConfig.organicShape.height,
           opacity: shsVConfig.organicShape.opacity
         }"></div>
-        <div class="shs-deco-text" :style="{
-          top: shsVConfig.decoText.top,
-          left: shsVConfig.decoText.left,
-          transform: `rotate(${shsVConfig.decoText.transformRotate})`,
-          color: shsVConfig.decoText.color,
-          fontSize: shsVConfig.decoText.fontSize,
-          fontWeight: shsVConfig.decoText.fontWeight,
-          fontFamily: shsVConfig.decoText.fontFamily
-        }">
-          <span>S</span><span>H</span><span>S</span>
-          <div class="deco-sparkles">
-            <span></span><span></span><span></span>
-          </div>
-        </div>
         <div class="shs-sparkles" :style="{
           top: shsVConfig.sparkles.top,
           right: shsVConfig.sparkles.right,
@@ -316,7 +288,7 @@ const shsVConfig = site.current.visual.shs
   position: relative;
   width: 100%;
   isolation: isolate;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .education-global-decor {
@@ -347,7 +319,6 @@ const shsVConfig = site.current.visual.shs
 .college-arrow,
 .shs-dot-grid,
 .shs-organic,
-.shs-deco-text,
 .shs-sparkles,
 .shs-arrow {
   position: absolute;
@@ -361,93 +332,6 @@ const shsVConfig = site.current.visual.shs
 
 .ring-2 {
   box-shadow: inset 0 0 0 1.5px rgba(220, 190, 170, 0.12);
-}
-
-/* College deco text */
-.college-deco-text {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0;
-  transform: rotate(14deg);
-}
-
-.college-deco-text span {
-  color: #FF9A86;
-  font-size: 4.5rem;
-  font-weight: 800;
-  line-height: 0.85;
-  font-family: 'Inter', system-ui, sans-serif;
-  text-shadow: 2px 2px 0 rgba(141, 54, 58, 0.15);
-}
-
-.deco-lines {
-  display: flex;
-  gap: 4px;
-  margin-top: 4px;
-  margin-left: auto;
-}
-
-.deco-lines span {
-  width: 3px;
-  height: 18px;
-  background: #FF9A86;
-  border-radius: 2px;
-  transform: rotate(-15deg);
-}
-
-.deco-lines span:nth-child(2) {
-  height: 14px;
-  transform: rotate(0deg);
-}
-
-.deco-lines span:nth-child(3) {
-  height: 10px;
-  transform: rotate(15deg);
-}
-
-/* SHS deco text */
-.shs-deco-text {
-  display: flex;
-  align-items: flex-start;
-  gap: 0;
-  line-height: 0.85;
-  text-shadow: 2px 2px 0 rgba(141, 54, 58, 0.15);
-  pointer-events: none;
-}
-
-.shs-deco-text span {
-  display: inline-block;
-}
-
-.deco-sparkles {
-  display: flex;
-  gap: 2px;
-  margin-left: 4px;
-  margin-top: 2px;
-}
-
-.deco-sparkles span {
-  display: inline-block;
-  width: 3px;
-  height: 10px;
-  background: #FF9A86;
-  border-radius: 1px;
-}
-
-.deco-sparkles span:nth-child(1) {
-  transform: rotate(-20deg);
-  height: 8px;
-}
-
-.deco-sparkles span:nth-child(2) {
-  transform: rotate(0deg);
-  height: 12px;
-}
-
-.deco-sparkles span:nth-child(3) {
-  transform: rotate(15deg);
-  height: 7px;
 }
 
 .shs-sparkles {

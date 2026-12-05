@@ -189,21 +189,33 @@ try {
   const gifFixture = path.join(projectRoot, 'tests', 'fixtures', 'frame-b-1600x900.svg')
   assert(existsSync(webpFixture), 'Missing social-preview.webp fixture')
 
-  // 1. Frame upload goes INSIDE the selected frame (no floating instance created)
+  // 1. Frame upload opens Media Picker (NO OS file input in Inspector) and goes INSIDE the selected frame
   const mainFramePanel = await selectEntity('about-frame-main')
   assert(
     mainFramePanel.active === 'media'
     && mainFramePanel.keys.includes('media.slotUpload')
-    && mainFramePanel.keys.includes('media.replace')
+    && !mainFramePanel.keys.includes('media.replace')
     && !mainFramePanel.keys.includes('media.upload')
     && !mainFramePanel.keys.includes('media.choose')
+    && mainFramePanel.keys.includes('frame.color')
+    && mainFramePanel.keys.includes('frame.hover')
+    && mainFramePanel.keys.includes('frame.shadow')
     && !mainFramePanel.keys.includes('effects.shadow')
     && !mainFramePanel.keys.includes('media.outlineEnabled')
     && !mainFramePanel.keys.includes('media.hover'),
-    `about-frame-main panel exposed wrong upload controls: ${JSON.stringify(mainFramePanel)}`
+    `about-frame-main panel exposed wrong controls: ${JSON.stringify(mainFramePanel)}`
   )
 
-  await setFileInput('[data-property-key="media.slotUpload"] input[type="file"]', webpFixture)
+  const pickIntoFrame = async (filePath) => {
+    await evaluate(`document.querySelector('[data-property-key="media.slotUpload"] button').click()`)
+    await waitFor(`Boolean(document.querySelector('.asset-picker [data-asset-upload-card="true"] input[type="file"]')) && !document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').loading`)
+    const beforeAssets = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length`)
+    await setFileInput('.asset-picker [data-asset-upload-card="true"] input[type="file"]', filePath)
+    await waitFor(`(()=>{const lib=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library');return lib.assets.length===${beforeAssets + 1}&&!lib.mutating&&!document.querySelector('.asset-picker footer button.primary')?.disabled})()`)
+    await evaluate(`document.querySelector('.asset-picker footer button.primary').click()`)
+    await waitFor(`!document.querySelector('.asset-picker')`)
+  }
+  await pickIntoFrame(webpFixture)
   await waitFor(`Boolean(document.querySelector('[data-photo-area-id="about-frame-main"] img.photo-area-image'))`)
   await wait(120)
 
@@ -266,14 +278,14 @@ try {
     `Frame geometry / fit update failed: ${JSON.stringify(frameEdited)}`
   )
 
-  // Verify about-frame-back-2 ALSO has media.slotUpload and excludes media-insert, and saves independently
+  // Verify about-frame-back-2 ALSO uses media picker via media.slotUpload and excludes media-insert, and saves independently
   const backFramePanel = await selectEntity('about-frame-back-2')
   assert(
     backFramePanel.keys.includes('media.slotUpload')
     && !backFramePanel.keys.includes('media.upload'),
-    `about-frame-back-2 missing direct slot upload: ${JSON.stringify(backFramePanel)}`
+    `about-frame-back-2 missing media picker slot control: ${JSON.stringify(backFramePanel)}`
   )
-  await setFileInput('[data-property-key="media.slotUpload"] input[type="file"]', webpFixture)
+  await pickIntoFrame(webpFixture)
   await waitFor(`Boolean(document.querySelector('[data-photo-area-id="about-frame-back-2"] img.photo-area-image'))`)
   await setInput('media.positionX', -15)
   await setInput('media.positionY', 22)
@@ -370,7 +382,12 @@ try {
 
   // 3. Floating image drag across About frames and portrait must NOT reset translate to (0,0) mid-drag!
   await selectEntity('about-foreground-portrait')
-  await setFileInput('[data-property-key="media.upload"] input[type="file"]', webpFixture)
+  await evaluate(`document.querySelector('[data-property-key="media.choose"] button').click()`)
+  await waitFor(`Boolean(document.querySelector('.asset-picker [data-asset-upload-card="true"] input[type="file"]'))`)
+  const assetsBeforeUpload = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length`)
+  await setFileInput('.asset-picker [data-asset-upload-card="true"] input[type="file"]', webpFixture)
+  await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length === ${assetsBeforeUpload + 1}`)
+  await evaluate(`document.querySelector('.asset-picker footer button.primary').click()`)
   await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.length===1`)
   await wait(120)
 

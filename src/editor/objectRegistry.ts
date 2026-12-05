@@ -24,9 +24,48 @@ export interface EditorObjectCandidate {
 const registrations = new Map<EditorObjectType, EditorObjectTypeRegistration>()
 
 const sectionBackgroundUxPolicy: EditorObjectUxMetadata = {
-  excludedCapabilities: ['position', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+  excludedCapabilities: ['position', 'rotate', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
   visibleProperties: ['runtime.backgroundColor'],
   disableDelete: true
+}
+
+const groupedTextContainerUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: ['container', 'background', 'media-insert', 'layout', 'effects', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+  excludedProperties: ['position.width', 'position.height'],
+  disableDelete: true
+}
+
+function groupedTextChildUxPolicy(groupId: string): EditorObjectUxMetadata {
+  return {
+    excludedCapabilities: ['position', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    dragGroupEntityId: groupId,
+    disableDelete: true
+  }
+}
+
+export function isPhotoFrameEntityId(id: string): boolean {
+  return /-frame-/.test(id) || /^contact-detail-photo-/.test(id)
+}
+
+function resolveFixedUxPolicy(id: string, section?: string, objectType?: EditorObjectType): EditorObjectUxMetadata | undefined {
+  if (contactDetailUxPolicies[id]) return contactDetailUxPolicies[id]
+  if (isPhotoFrameEntityId(id)) {
+    return { excludedCapabilities: ['media-insert', 'media-outline'] }
+  }
+  const eduChildMatch = id.match(/^((?:college|shs)-[^-]+)-(?:label|school|period|description)$/)
+  if (eduChildMatch) return groupedTextChildUxPolicy(eduChildMatch[1]!)
+  if (/^(?:college|shs)-[^-]+$/.test(id)) return groupedTextContainerUxPolicy
+  if (section === 'Experience' && id !== 'experience-section') {
+    const expChildMatch = id.match(/^(.+)-(?:title|date|description)$/)
+    if (expChildMatch) return groupedTextChildUxPolicy(expChildMatch[1]!)
+    if (objectType === 'Container') return groupedTextContainerUxPolicy
+  }
+  if (section === 'Certificate' && id !== 'certificate-section' && id !== 'certificate-behavior') {
+    const certChildMatch = id.match(/^(.+)-(?:date|title|description)$/)
+    if (certChildMatch) return groupedTextChildUxPolicy(certChildMatch[1]!)
+    if (objectType === 'Container') return groupedTextContainerUxPolicy
+  }
+  return undefined
 }
 
 /** Centralized UX policy for fixed section backgrounds and ContactDetail & Text Me entities. */
@@ -34,8 +73,28 @@ export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
   'portfolio-section-bg': sectionBackgroundUxPolicy,
   'about-section-bg': sectionBackgroundUxPolicy,
   'education-section-bg': sectionBackgroundUxPolicy,
+  'education-toga-icon': {
+    excludedCapabilities: ['content', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedProperties: ['font.family', 'font.spacing', 'font.shadow', 'runtime.textAlign', 'runtime.fontWeight', 'font.style'],
+    disableDelete: true
+  },
+  'education-scroll-cue': {
+    excludedCapabilities: ['content', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedProperties: ['font.spacing', 'font.shadow', 'runtime.textAlign', 'layer.bringFront', 'layer.sendBack'],
+    disableDelete: true
+  },
   'college-section-bg': sectionBackgroundUxPolicy,
+  'college-deco-badge': {
+    excludedCapabilities: ['content', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedProperties: ['runtime.textAlign'],
+    disableDelete: true
+  },
   'shs-section-bg': sectionBackgroundUxPolicy,
+  'shs-deco-badge': {
+    excludedCapabilities: ['content', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedProperties: ['runtime.textAlign'],
+    disableDelete: true
+  },
   'experience-section-bg': sectionBackgroundUxPolicy,
   'certificate-section-bg': sectionBackgroundUxPolicy,
   'contact-section-bg': sectionBackgroundUxPolicy,
@@ -45,7 +104,7 @@ export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
     disableDelete: true
   },
   'contact-detail-photo-main': {
-    excludedCapabilities: ['media-insert', 'media-dimensions', 'media-hover', 'media-outline', 'layout', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation'],
+    excludedCapabilities: ['media-insert', 'media-dimensions', 'media-hover', 'media-outline', 'layout', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation'],
     excludedProperties: ['media.duplicateReference'],
     disableDelete: true
   },
@@ -110,7 +169,7 @@ export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
     disableDelete: true
   },
   'contact-detail-photo-message': {
-    excludedCapabilities: ['position', 'rotate', 'media-insert', 'media-dimensions', 'media-hover', 'media-outline', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation'],
+    excludedCapabilities: ['position', 'media-insert', 'media-dimensions', 'media-hover', 'media-outline', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation'],
     excludedProperties: ['media.duplicateReference'],
     disableDelete: true
   }
@@ -156,8 +215,8 @@ const builtInRegistrations: EditorObjectTypeRegistration[] = [
   {
     type: 'Icon',
     label: 'Icon',
-    capabilities: ['icon', 'color', 'media-insert', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation', 'advanced'],
-    compatibleStyleCapabilities: ['color', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation']
+    capabilities: ['icon', 'color', 'typography', 'font-hover', 'media-insert', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation', 'advanced'],
+    compatibleStyleCapabilities: ['color', 'typography', 'font-hover', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'timeline-animation']
   }
 ]
 
@@ -216,10 +275,15 @@ export function createEditorObject(candidate: EditorObjectCandidate, order: numb
   const objectType = candidate.objectType
     ?? (candidate.isMedia ? 'Image' : objectTypeByRuntimeKind[candidate.kind] ?? 'Container')
   const typeRegistration = getEditorObjectType(objectType)
-  const capabilities = [...new Set([...typeRegistration.capabilities, ...(candidate.capabilities ?? [])])]
-  const fixedPolicy = contactDetailUxPolicies[candidate.id]
+  const photoFrameCapabilities = objectType === 'Image' && isPhotoFrameEntityId(candidate.id) ? ['photo-frame'] : []
+  const capabilities = [...new Set([...typeRegistration.capabilities, ...photoFrameCapabilities, ...(candidate.capabilities ?? [])])]
+  const fixedPolicy = resolveFixedUxPolicy(candidate.id, candidate.section, objectType)
   const mergedUx: EditorObjectUxMetadata | undefined = fixedPolicy
-    ? { ...fixedPolicy, ...(candidate.ux ?? {}) }
+    ? {
+      ...fixedPolicy,
+      ...(candidate.ux ?? {}),
+      excludedCapabilities: [...new Set([...(fixedPolicy.excludedCapabilities ?? []), ...(candidate.ux?.excludedCapabilities ?? [])])]
+    }
     : candidate.ux
   const filteredCapabilities = mergedUx?.excludedCapabilities?.length
     ? capabilities.filter((cap) => !mergedUx.excludedCapabilities!.includes(cap))

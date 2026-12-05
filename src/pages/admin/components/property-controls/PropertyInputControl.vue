@@ -53,6 +53,7 @@ function update(event: Event): void {
   const target = event.target as HTMLInputElement
   const value = target.value
   if (props.control === 'number') {
+    if (!value.trim()) return
     const num = Number(value)
     if (!Number.isFinite(num)) return
     if (props.minimum !== undefined && num < props.minimum) {
@@ -74,13 +75,12 @@ function update(event: Event): void {
 function handleBlur(event: Event): void {
   if (props.control === 'number') {
     const target = event.target as HTMLInputElement
-    const num = Number(target.value)
-    if (Number.isFinite(num)) {
-      const clamped = normalizedNumber(num)
-      if (clamped !== num || target.value !== String(clamped)) {
-        target.value = String(clamped)
-        emit('update:modelValue', clamped)
-      }
+    const num = target.value.trim() ? Number(target.value) : Number.NaN
+    const next = Number.isFinite(num) ? num : currentNumber()
+    const clamped = normalizedNumber(next)
+    if (clamped !== num || target.value !== String(clamped)) {
+      target.value = String(clamped)
+      emit('update:modelValue', clamped)
     }
   }
 }

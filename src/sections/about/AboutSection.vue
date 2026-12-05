@@ -348,7 +348,6 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
 /* ===== Container / two column layout ===== */
 .about-container {
   position: relative;
-  z-index: 2;
   max-width: 1400px;
   margin: 0 auto;
   display: flex;
@@ -360,7 +359,6 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
 /* ===== Left content ===== */
 .about-content {
   flex: 1 1 v-bind('vConfig.content.flexBasis');
-  z-index: 2;
   padding-top: v-bind('vConfig.content.paddingTop');
 }
 
@@ -439,7 +437,6 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
   flex: 1 1 v-bind('vConfig.visual.flexBasis');
   position: relative;
   height: v-bind('vConfig.visual.height');
-  z-index: 2;
 }
 
 /* Polaroid base */
@@ -748,8 +745,4 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
   }
 }
 
-/* Active selection */
-.is-selected {
-  z-index: 999 !important;
-}
 </style>

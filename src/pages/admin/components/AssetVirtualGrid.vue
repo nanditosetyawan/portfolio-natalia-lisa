@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Heart, ImageOff, SearchX, ShieldCheck } from 'lucide-vue-next'
+import { Heart, ImageOff, Plus, SearchX, ShieldCheck } from 'lucide-vue-next'
 import ProductEmptyState from '../../../components/ProductEmptyState.vue'
 import ProductSkeleton from '../../../components/ProductSkeleton.vue'
 import type { MediaLibraryAsset } from '../../../types/mediaLibrary'
@@ -10,12 +10,16 @@ const props = defineProps<{
   selectedIds: string[]
   primaryId?: string | null
   busy?: boolean
+  showUploadCard?: boolean
+  uploading?: boolean
+  uploadAccept?: string
 }>()
 
 const emit = defineEmits<{
   select: [asset: MediaLibraryAsset, mode: 'replace' | 'toggle' | 'range']
   activate: [asset: MediaLibraryAsset]
   favorite: [asset: MediaLibraryAsset]
+  upload: [file: File]
   reset: []
 }>()
 
@@ -31,16 +35,30 @@ const MIN_CARD_WIDTH = 190
 const ROW_HEIGHT = 276
 const OVERSCAN = 2
 
+const uploadSlotCount = computed(() => (props.showUploadCard ? 1 : 0))
+const totalItems = computed(() => props.assets.length + uploadSlotCount.value)
 const columns = computed(() => Math.max(1, Math.floor((viewportWidth.value + GAP) / (MIN_CARD_WIDTH + GAP))))
 const cardWidth = computed(() => Math.max(MIN_CARD_WIDTH, (viewportWidth.value - GAP * (columns.value - 1)) / columns.value))
-const rowCount = computed(() => Math.ceil(props.assets.length / columns.value))
+const rowCount = computed(() => Math.ceil(totalItems.value / columns.value))
 const canvasHeight = computed(() => Math.max(viewportHeight.value, rowCount.value * ROW_HEIGHT))
 const startRow = computed(() => Math.max(0, Math.floor(scrollTop.value / ROW_HEIGHT) - OVERSCAN))
 const endRow = computed(() => Math.min(rowCount.value, Math.ceil((scrollTop.value + viewportHeight.value) / ROW_HEIGHT) + OVERSCAN))
-const visibleAssets = computed(() => props.assets.slice(startRow.value * columns.value, endRow.value * columns.value).map((asset, offset) => ({
-  asset,
-  index: startRow.value * columns.value + offset
-})))
+const visibleAssets = computed(() => {
+  const offset = uploadSlotCount.value
+  const assetStart = Math.max(0, startRow.value * columns.value - offset)
+  const assetEnd = Math.max(0, endRow.value * columns.value - offset)
+  return props.assets.slice(assetStart, assetEnd).map((asset, localOffset) => ({
+    asset,
+    index: assetStart + localOffset + offset
+  }))
+})
+
+function handleUploadChange(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) emit('upload', file)
+}
 
 function updateMetrics(): void {
   if (!viewport.value) return
@@ -169,6 +187,27 @@ onBeforeUnmount(() => {
   >
     <ProductSkeleton v-if="busy && !assets.length" class="asset-grid-loading" variant="cards" :count="6" label="Loading media assets" />
     <div v-else class="asset-grid-canvas" :style="{ height: `${canvasHeight}px` }">
+      <label
+        v-if="showUploadCard && startRow === 0"
+        class="asset-card asset-upload-card"
+        :class="{ 'is-uploading': uploading }"
+        :style="cardStyle(0)"
+        role="gridcell"
+        aria-rowindex="1"
+        aria-colindex="1"
+        data-asset-upload-card="true"
+      >
+        <input
+          type="file"
+          :accept="uploadAccept"
+          :disabled="uploading"
+          aria-label="Upload new image to Media Library"
+          @change="handleUploadChange"
+        />
+        <span class="asset-upload-plus" aria-hidden="true"><Plus :size="36" :stroke-width="1.8" /></span>
+        <strong>{{ uploading ? 'Uploading...' : 'Upload to Library' }}</strong>
+        <small>WEBP or GIF · then click Add Image</small>
+      </label>
       <article
         v-for="item in visibleAssets"
         :key="item.asset.id"
@@ -209,7 +248,7 @@ onBeforeUnmount(() => {
         </div>
       </article>
     </div>
-    <ProductEmptyState v-if="!assets.length && !busy" compact title="No assets found" description="No media matches the current search and filter selection." eyebrow="Asset Library" :icon="SearchX">
+    <ProductEmptyState v-if="!assets.length && !busy && !showUploadCard" compact title="No assets found" description="No media matches the current search and filter selection." eyebrow="Asset Library" :icon="SearchX">
       <button type="button" @click="emit('reset')">Clear filters</button>
     </ProductEmptyState>
   </div>
@@ -234,6 +273,13 @@ onBeforeUnmount(() => {
 .asset-card-body small { display: inline-flex; align-items: center; gap: .22rem; width: fit-content; color: #8a7064; font-size: .58rem; font-weight: 800; }
 .asset-card-body .safety-safe { color: #557a61; }
 .asset-card-body .safety-published { color: #9f5964; }
+.asset-upload-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .55rem; padding: 1.25rem; border: 2px dashed rgba(184,91,105,.45); background: rgba(255,250,244,.85); color: #8d4b57; text-align: center; }
+.asset-upload-card:hover { border-color: #b85b69; background: #fff4ec; }
+.asset-upload-card.is-uploading { opacity: .65; cursor: wait; }
+.asset-upload-card input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.asset-upload-plus { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; border: 1.5px dashed rgba(184,91,105,.55); background: rgba(255,255,255,.92); color: #a64c5c; }
+.asset-upload-card strong { font-size: .82rem; font-weight: 800; color: #5b3d35; }
+.asset-upload-card small { font-size: .64rem; color: #927b70; }
 .asset-grid-loading { padding:.8rem; }
 @media (prefers-reduced-motion: reduce) { .asset-card { transition: none; } }
 </style>

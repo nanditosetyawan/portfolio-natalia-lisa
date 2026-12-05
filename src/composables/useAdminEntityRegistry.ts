@@ -17,7 +17,7 @@ export interface RuntimeAdminEntity {
   id: string
   section: string
   label: string
-  kind: 'content' | 'text' | 'frame' | 'media' | 'navigation' | 'button' | 'container' | 'background'
+  kind: 'content' | 'text' | 'frame' | 'media' | 'navigation' | 'button' | 'container' | 'background' | 'icon'
   objectType?: EditorObjectType
   properties: RuntimeAdminProperty[]
   capabilities?: string[]
@@ -121,15 +121,37 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
 
     const education = current.content.education as unknown as Record<string, unknown>
     entities.push({ id: 'education-section-bg', section: 'Education', label: 'Education Background', kind: 'background', objectType: 'Background', properties: [] })
+    entities.push({ id: 'education-toga-icon', section: 'Education', label: 'Toga icon', kind: 'icon', objectType: 'Icon', properties: [] })
     entities.push({ id: current.content.education.id, section: 'Education', label: 'Education title', kind: 'text', properties: contentProperties(education, [['title', 'Title', 'text']]) })
+    entities.push({ id: 'education-scroll-cue', section: 'Education', label: 'Scroll Down', kind: 'text', objectType: 'Text', properties: [] })
     entities.push({ id: 'college-section-bg', section: 'College', label: 'College Background', kind: 'background', objectType: 'Background', properties: [] })
-    current.content.college.items.forEach((item) => entities.push({ id: item.id, section: 'College', label: item.school, kind: 'content', properties: contentProperties(item as unknown as Record<string, unknown>, [['label', 'Label', 'text'], ['school', 'School', 'text'], ['period', 'Period', 'text'], ['description', 'Description', 'textarea']]) }))
+    entities.push({ id: 'college-deco-badge', section: 'College', label: 'College badge', kind: 'text', objectType: 'Text', properties: [] })
+    current.content.college.items.forEach((item) => {
+      const owner = item as unknown as Record<string, unknown>
+      entities.push({ id: item.id, section: 'College', label: `${item.school} group`, kind: 'container', objectType: 'Container', capabilities: ['position'], properties: [] })
+      entities.push({ id: `${item.id}-label`, section: 'College', label: `${item.school} label`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['label', 'Label', 'text']]) })
+      entities.push({ id: `${item.id}-school`, section: 'College', label: `${item.school} title`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['school', 'School', 'text']]) })
+      entities.push({ id: `${item.id}-period`, section: 'College', label: `${item.school} period`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['period', 'Period', 'text']]) })
+      entities.push({ id: `${item.id}-description`, section: 'College', label: `${item.school} description`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['description', 'Description', 'textarea']]) })
+    })
     entities.push({ id: 'shs-section-bg', section: 'SHS', label: 'SHS Background', kind: 'background', objectType: 'Background', properties: [] })
-    current.content.shs.items.forEach((item) => entities.push({ id: item.id, section: 'SHS', label: item.school, kind: 'content', properties: contentProperties(item as unknown as Record<string, unknown>, [['label', 'Label', 'text'], ['school', 'School', 'text'], ['period', 'Period', 'text'], ['description', 'Description', 'textarea']]) }))
+    entities.push({ id: 'shs-deco-badge', section: 'SHS', label: 'SHS badge', kind: 'text', objectType: 'Text', properties: [] })
+    current.content.shs.items.forEach((item) => {
+      const owner = item as unknown as Record<string, unknown>
+      entities.push({ id: item.id, section: 'SHS', label: `${item.school} group`, kind: 'container', objectType: 'Container', capabilities: ['position'], properties: [] })
+      entities.push({ id: `${item.id}-label`, section: 'SHS', label: `${item.school} label`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['label', 'Label', 'text']]) })
+      entities.push({ id: `${item.id}-school`, section: 'SHS', label: `${item.school} title`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['school', 'School', 'text']]) })
+      entities.push({ id: `${item.id}-period`, section: 'SHS', label: `${item.school} period`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['period', 'Period', 'text']]) })
+      entities.push({ id: `${item.id}-description`, section: 'SHS', label: `${item.school} description`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['description', 'Description', 'textarea']]) })
+    })
     entities.push({ id: 'experience-section-bg', section: 'Experience', label: 'Experience Background', kind: 'background', objectType: 'Background', properties: [] })
     entities.push({ id: current.content.experience.id, section: 'Experience', label: 'Experience section title', kind: 'text', properties: contentProperties(current.content.experience as unknown as Record<string, unknown>, [['title', 'Title', 'text']]) })
     current.content.experience.items.forEach((item) => {
-      entities.push({ id: item.id, section: 'Experience', label: item.title, kind: 'content', properties: contentProperties(item as unknown as Record<string, unknown>, [['title', 'Title', 'text'], ['date', 'Date', 'text'], ['description', 'Description', 'textarea']]) })
+      const owner = item as unknown as Record<string, unknown>
+      entities.push({ id: item.id, section: 'Experience', label: `${item.title} text group`, kind: 'container', objectType: 'Container', capabilities: ['position'], properties: [] })
+      entities.push({ id: `${item.id}-title`, section: 'Experience', label: `${item.title} title`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['title', 'Title', 'text']]) })
+      entities.push({ id: `${item.id}-date`, section: 'Experience', label: `${item.title} date`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['date', 'Date', 'text']]) })
+      entities.push({ id: `${item.id}-description`, section: 'Experience', label: `${item.title} description`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['description', 'Description', 'textarea']]) })
       const frame = current.visual.experience.imageFrames[item.frameId] as unknown as Record<string, unknown>
       entities.push({ id: item.frameId, section: 'Experience', label: `${item.title} frame`, kind: 'frame', properties: [
         property({ key: 'maxWidth', label: 'Width', group: 'Layout', control: 'text' }, frame, 'maxWidth'),
@@ -168,11 +190,12 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
     entities.push({ id: 'navigation-brand', section: 'Navigation', label: 'Lisa name (navigation brand)', kind: 'text', properties: contentProperties(current.content.navigation as unknown as Record<string, unknown>, [['brand', 'Name', 'text']]) })
     current.content.navigation.navItems.forEach((item) => entities.push({ id: item.id, section: 'Navigation', label: item.label, kind: 'navigation', properties: contentProperties(item as unknown as Record<string, unknown>, [['label', 'Label', 'text'], ['targetSectionId', 'Target section ID', 'text']]), ux: { collectionPath: 'content.navigation.navItems' } }))
 
-    certificates.editableCards.forEach((card) => entities.push({ id: card.id, section: 'Certificate', label: card.title, kind: 'content', properties: [
-      certificateContentProperty(certificates, card.id, 'title', 'Title', 'text'),
-      certificateContentProperty(certificates, card.id, 'date', 'Date', 'text'),
-      certificateContentProperty(certificates, card.id, 'description', 'Description', 'textarea')
-    ] }))
+    certificates.editableCards.forEach((card) => {
+      entities.push({ id: card.id, section: 'Certificate', label: `${card.title} card`, kind: 'container', objectType: 'Container', capabilities: ['position'], properties: [] })
+      entities.push({ id: `${card.id}-date`, section: 'Certificate', label: `${card.title} date`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'date', 'Date', 'text')] })
+      entities.push({ id: `${card.id}-title`, section: 'Certificate', label: `${card.title} title`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'title', 'Title', 'text')] })
+      entities.push({ id: `${card.id}-description`, section: 'Certificate', label: `${card.title} description`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'description', 'Description', 'textarea')] })
+    })
 
     entities.push({ id: 'certificate-behavior', section: 'Certificate', label: 'Slideshow behavior', kind: 'content', properties: [
       property({ key: 'autoplay', label: 'Autoplay', group: 'Behavior', control: 'checkbox' }, current.behavior.certificate as unknown as Record<string, unknown>, 'autoplay'),

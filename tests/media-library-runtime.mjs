@@ -247,8 +247,8 @@ try {
     return {assetId:asset.id,routeSelected,tabs,favoriteResult,recentResult,keyboard,pickerOpen:Boolean(document.querySelector('.asset-picker')),pickerCard:Boolean(pickerCard),controls:[...document.querySelectorAll('[data-property-category="media"] .property-field>span')].map(node=>node.textContent.trim())};
   })()`)
   assert(editorEvidence.routeSelected === 'portfolio-profile-media' && editorEvidence.pickerOpen && editorEvidence.pickerCard && editorEvidence.keyboard && editorEvidence.favoriteResult && editorEvidence.recentResult, `usage deep link or picker failed: ${JSON.stringify(editorEvidence)}`)
-  for (const label of ['Upload New Image','Choose from Media','Replace Selected Image','Remove Selected Image','Duplicate Image','Show in Media Library']) assert(editorEvidence.controls.includes(label), `Editor media action missing: ${label}`)
-  assert(!editorEvidence.controls.includes('Reuse this image'), 'redundant media-reference action remained visible')
+  for (const label of ['Choose from Media','Replace Selected Image','Remove Selected Image','Duplicate Image','Show in Media Library']) assert(editorEvidence.controls.includes(label), `Editor media action missing: ${label}`)
+  assert(!editorEvidence.controls.includes('Upload New Image') && !editorEvidence.controls.includes('Reuse this image'), 'redundant media-reference or removed upload action remained visible')
   assert(['All','Favorites','Recent'].every((tab) => editorEvidence.tabs.includes(tab)), 'picker Favorites/Recent tabs are incomplete')
 
   const pickerShot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })

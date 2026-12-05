@@ -274,7 +274,12 @@ try {
   const fixturePath = path.join(projectRoot, 'public', 'social-preview.webp')
   assert(existsSync(fixturePath), 'Missing public/social-preview.webp fixture')
   await selectEntity('about-foreground-portrait')
-  await setFileInput('[data-property-key="media.upload"] input[type="file"]', fixturePath)
+  await evaluate(`document.querySelector('[data-property-key="media.choose"] button').click()`)
+  await waitFor(`Boolean(document.querySelector('.asset-picker [data-asset-upload-card="true"] input[type="file"]'))`)
+  const assetsBeforeBgUpload = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length`)
+  await setFileInput('.asset-picker [data-asset-upload-card="true"] input[type="file"]', fixturePath)
+  await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length === ${assetsBeforeBgUpload + 1}`)
+  await evaluate(`document.querySelector('.asset-picker footer button.primary').click()`)
   await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.length > 0`)
   const extraId = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances[0].instanceId`)
   await waitFor(`(()=>{const img=document.querySelector('[data-snapshot-instance-id='+${JSON.stringify(extraId)}+']');return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0})()`)
@@ -347,6 +352,7 @@ try {
   await enterEditor()
   await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.length === 1`)
   await waitFor(`(()=>{const img=document.querySelector('[data-snapshot-instance-id='+${JSON.stringify(extraId)}+']');return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0})()`)
+  await waitFor(`getComputedStyle(document.querySelector('[data-entity-id="about-cta-learn-more"]')).backgroundColor === 'rgb(17, 102, 68)'`)
   const afterReload = await evaluate(`(()=>{
     return {
       aboutBg: getComputedStyle(document.querySelector('[data-entity-id="about-section-bg"]')).backgroundColor,
@@ -380,6 +386,11 @@ try {
   await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.length === 1`)
   const publishedExtraId = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances[0].instanceId`)
 
+  // Also customize navigation-brand font size so we verify GuestNavbar scroll re-render keeps custom typography
+  await selectEntity('navigation-brand')
+  await evaluate(`(()=>{const f=document.querySelector('[data-property-key="font.size"] input');if(f){f.value='32';f.dispatchEvent(new Event('input',{bubbles:true}));}return true})()`)
+  await settle(90)
+
   // 5. Save Draft -> Publish -> verify Guest Published site including Guest Certificate expand (reactive re-render)
   await evaluate(`document.querySelector('.tbar-save').click()`)
   await waitFor(`document.querySelector('.editor-save-status')?.textContent.trim()==='Saved'`)
@@ -394,9 +405,9 @@ try {
   await waitFor(`(()=>{const img=document.querySelector('[data-snapshot-instance-id='+${JSON.stringify(publishedExtraId)}+']');return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0})()`)
   await settle(150)
 
-  // Trigger CertificateSection reactive re-render on Guest Published site (toggle View Detail / View Less button)
-  await evaluate(`(()=>{const btn=document.querySelector('[data-entity-id="certificate-section-bg"] .card-view-btn, [data-entity-id="certificate-section-bg"] .cert-card');if(btn) btn.click(); return true})()`)
-  await settle(120)
+  // Trigger CertificateSection & GuestNavbar reactive re-renders on Guest Published site
+  await evaluate(`(()=>{window.scrollTo(0,950);window.dispatchEvent(new Event('scroll'));const btn=document.querySelector('[data-entity-id="certificate-section-bg"] .card-view-btn, [data-entity-id="certificate-section-bg"] .cert-card');if(btn) btn.click(); return true})()`)
+  await settle(150)
 
   const guestAudit = await evaluate(`(()=>{
     const broken=[...document.querySelectorAll('img')].filter(img=>img.complete && img.naturalWidth===0).map(img=>img.alt||img.src);
@@ -405,6 +416,7 @@ try {
       aboutBg: getComputedStyle(document.querySelector('[data-entity-id="about-section-bg"]')).backgroundColor,
       certBg: getComputedStyle(document.querySelector('[data-entity-id="certificate-section-bg"]')).backgroundColor,
       ctaBg: getComputedStyle(document.querySelector('[data-entity-id="about-cta-learn-more"]')).backgroundColor,
+      navBrandSize: getComputedStyle(document.querySelector('[data-entity-id="navigation-brand"]')).fontSize,
       aboutText: document.querySelector('[data-entity-id="about"]')?.textContent?.trim(),
       extraLoaded: Boolean(document.querySelector('[data-snapshot-instance-id='+${JSON.stringify(publishedExtraId)}+']')),
       broken
@@ -415,6 +427,7 @@ try {
     && guestAudit.aboutBg === 'rgb(68, 85, 34)'
     && guestAudit.certBg === 'rgb(45, 62, 45)'
     && guestAudit.ctaBg === 'rgb(17, 102, 68)'
+    && guestAudit.navBrandSize === '32px'
     && guestAudit.aboutText === 'JOKOWI'
     && guestAudit.extraLoaded
     && guestAudit.broken.length === 0,

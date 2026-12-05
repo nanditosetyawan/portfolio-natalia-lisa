@@ -167,20 +167,26 @@ try {
   }
 
   async function uploadToSelectedSlot(filePath) {
+    await evaluate(`document.querySelector('[data-property-key="media.slotUpload"] button')?.click()`)
+    await waitFor(`Boolean(document.querySelector('.asset-picker [data-asset-upload-card="true"] input[type="file"]')) && !document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').loading`)
+    const beforeCount = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length`)
     const doc = await send('DOM.getDocument', { depth: -1, pierce: true })
     const query = await send('DOM.querySelector', {
       nodeId: doc.root.nodeId,
-      selector: '[data-property-key="media.slotUpload"] input[type="file"]'
+      selector: '.asset-picker [data-asset-upload-card="true"] input[type="file"]'
     })
-    assert(Boolean(query.nodeId), 'media.slotUpload file input missing in Inspector')
+    assert(Boolean(query.nodeId), 'Picker upload card file input missing')
     await send('DOM.setFileInputFiles', { nodeId: query.nodeId, files: [filePath] })
-    await wait(250)
+    await waitFor(`(()=>{const lib=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library');return lib.assets.length===${beforeCount + 1}&&!lib.mutating&&!document.querySelector('.asset-picker .picker-actions button.primary')?.disabled})()`)
+    await evaluate(`document.querySelector('.asset-picker .picker-actions button.primary')?.click()`)
+    await waitFor(`!document.querySelector('.asset-picker')`)
+    await wait(180)
   }
 
   async function replaceSelectedWithLibraryPrimary() {
     await evaluate(`(async()=>{
       const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-      const btn=document.querySelector('[data-property-key="media.replace"] button');
+      const btn=document.querySelector('[data-property-key="media.slotUpload"] button') ?? document.querySelector('[data-property-key="media.replace"] button');
       btn?.click();
       await tick();
       return true;
@@ -425,7 +431,7 @@ try {
   // Upload, Crop, Fit, Remove+Undo, Drag, and Replace main photo
   await selectEntityInEditor('contact-detail-photo-main')
   const mainPhotoKeys = await evaluate(`[...document.querySelectorAll('[data-property-key]')].map(n=>n.dataset.propertyKey)`)
-  assert(mainPhotoKeys.includes('media.slotUpload') && mainPhotoKeys.includes('media.replace') && mainPhotoKeys.includes('media.positionX') && !mainPhotoKeys.includes('media.width') && !mainPhotoKeys.includes('media.height') && !mainPhotoKeys.includes('media.duplicateReference'), `Unexpected properties on main photo: ${JSON.stringify(mainPhotoKeys)}`)
+  assert(mainPhotoKeys.includes('media.slotUpload') && !mainPhotoKeys.includes('media.replace') && mainPhotoKeys.includes('frame.color') && mainPhotoKeys.includes('frame.hover') && mainPhotoKeys.includes('frame.shadow') && mainPhotoKeys.includes('media.positionX') && !mainPhotoKeys.includes('media.width') && !mainPhotoKeys.includes('media.height') && !mainPhotoKeys.includes('media.duplicateReference'), `Unexpected properties on main photo: ${JSON.stringify(mainPhotoKeys)}`)
   await uploadToSelectedSlot(fixtureImagePath)
   await waitFor(`Boolean(document.querySelector('.contact2-photo-frame img.photo-area-image'))`)
   await setControlValue('media.crop', 'media', '50% 0%')

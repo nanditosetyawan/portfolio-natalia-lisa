@@ -31,12 +31,19 @@ const vConfig = computed(() => site.current.visual.education)
         :style="{
           transform: `translateY(${vConfig.title.transformTranslateY})`
         }">
-        <div class="edu-icon">
-          <svg viewBox="0 0 120 100" :width="vConfig.icon.width" :height="vConfig.icon.height" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <polygon points="60,8 115,35 60,55 5,35" :fill="vConfig.icon.color" />
+        <div
+          class="edu-icon"
+          data-entity-id="education-toga-icon"
+          :style="{
+            color: vConfig.icon.color,
+            fontSize: `${vConfig.icon.width}px`
+          }"
+        >
+          <svg class="edu-icon-svg" viewBox="0 0 120 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="60,8 115,35 60,55 5,35" fill="currentColor" />
             <polygon points="60,8 115,35 60,55 5,35" fill="rgba(0,0,0,0.08)" />
-            <path d="M25 42 L25 68 C25 68 42 82 60 82 C78 82 95 68 95 68 L95 42 L60 60 Z" :fill="vConfig.icon.color" opacity="0.85" />
-            <line x1="105" y1="35" x2="105" y2="78" :stroke="vConfig.icon.color" stroke-width="3" stroke-linecap="round" />
+            <path d="M25 42 L25 68 C25 68 42 82 60 82 C78 82 95 68 95 68 L95 42 L60 60 Z" fill="currentColor" opacity="0.85" />
+            <line x1="105" y1="35" x2="105" y2="78" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
             <circle cx="105" cy="82" r="5" fill="#FF9A86" />
           </svg>
         </div>
@@ -57,7 +64,9 @@ const vConfig = computed(() => site.current.visual.education)
         </h1>
       </div>
 
-      <div class="scroll-indicator"
+      <div
+        class="scroll-indicator"
+        data-entity-id="education-scroll-cue"
         :style="{
            color: vConfig.scrollIndicator.color,
            gap: vConfig.scrollIndicator.gap,
@@ -66,7 +75,7 @@ const vConfig = computed(() => site.current.visual.education)
          }"
       >
         <span class="scroll-text">SCROLL DOWN</span>
-        <ArrowDown :size="20" :stroke-width="1.5" class="scroll-arrow" />
+        <ArrowDown :stroke-width="1.5" class="scroll-arrow" />
       </div>
     </div>
   </section>
@@ -90,7 +99,7 @@ const vConfig = computed(() => site.current.visual.education)
 
 .edu-content {
   position: relative;
-  z-index: 2;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -99,12 +108,25 @@ const vConfig = computed(() => site.current.visual.education)
 }
 
 .edu-icon {
-  display: flex;
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  line-height: 0;
+  transition: color 0.2s ease;
+}
+
+.edu-icon-svg {
+  width: 1em;
+  height: 0.836em;
+  display: block;
 }
 
 .edu-title {
+  position: relative;
+  z-index: 2;
+  width: 100%;
   font-size: clamp(5.5rem, 14vw, 11rem);
   font-weight: 700;
   line-height: 1.02;
@@ -123,17 +145,27 @@ const vConfig = computed(() => site.current.visual.education)
   flex-direction: column;
   align-items: center;
   justify-content: center;
-}
-
-.scroll-text {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 0.78rem;
   font-weight: 600;
+  font-style: normal;
+  transition: color 0.2s ease;
+}
+
+.scroll-text {
+  font-family: inherit;
+  font-size: 1em;
+  font-weight: inherit;
+  font-style: inherit;
+  color: inherit;
   letter-spacing: 0.15em;
   text-transform: uppercase;
 }
 
 .scroll-arrow {
+  width: 1.6em;
+  height: 1.6em;
+  color: currentColor;
   animation: edu-bounce 2s ease-in-out infinite;
 }
 

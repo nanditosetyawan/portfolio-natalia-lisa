@@ -50,22 +50,29 @@ function sectionRoot(root: HTMLElement, sectionId: string): HTMLElement | null {
     .find((element) => element.dataset.editorSectionId === sectionId) ?? null
 }
 
+function sectionBaseZIndex(section: HTMLElement): number {
+  return [...section.querySelectorAll<HTMLElement>('*')].reduce((highest, element) => {
+    if (element.closest('[data-snapshot-instance-layer]')) return highest
+    const value = Number.parseInt(getComputedStyle(element).zIndex, 10)
+    return Number.isFinite(value) ? Math.max(highest, value) : highest
+  }, 0)
+}
+
 function dynamicLayer(section: HTMLElement, sectionId: string): HTMLElement {
   const existing = [...section.children].find((element): element is HTMLElement =>
     element instanceof HTMLElement && element.dataset[dynamicLayerAttribute] === sectionId
   )
-  if (existing) return existing
+  if (existing) {
+    existing.style.zIndex = ''
+    return existing
+  }
 
-  const fixedZIndex = [...section.querySelectorAll<HTMLElement>('*')].reduce((highest, element) => {
-    const value = Number.parseInt(getComputedStyle(element).zIndex, 10)
-    return Number.isFinite(value) ? Math.max(highest, value) : highest
-  }, 0)
+  // Keep z-index auto so dynamic images share the section's stacking context with fixed text/images.
   const layer = document.createElement('div')
   layer.className = 'snapshot-dynamic-instance-layer'
   layer.dataset[dynamicLayerAttribute] = sectionId
   layer.style.position = 'absolute'
   layer.style.inset = '0'
-  layer.style.zIndex = String(fixedZIndex + 1)
   layer.style.pointerEvents = 'none'
   section.append(layer)
   return layer
@@ -162,7 +169,8 @@ export function renderDynamicInstances(
     element.dataset.snapshotInstanceId = instance.instanceId
     element.dataset.snapshotInstanceType = instance.type
     element.dataset.snapshotInstanceSection = instance.sectionId
-    element.style.zIndex = String(snapshot.layout[instance.instanceId]?.zIndex ?? instance.order + 1)
+    const explicitZ = snapshot.layout[instance.instanceId]?.zIndex
+    element.style.zIndex = String(explicitZ ?? sectionBaseZIndex(targetSection) + instance.order + 1)
     renderer.update({ root, element, instance, snapshot, options })
     targetLayer.append(element)
     retained.add(instance.instanceId)

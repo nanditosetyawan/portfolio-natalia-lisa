@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import GuestNavbar from '../../components/GuestNavbar.vue'
 import { ArrowDown, Pill, Sparkles, Plus } from 'lucide-vue-next'
 import { useSiteStore } from '../../stores/site'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
@@ -64,7 +63,6 @@ const wrapperTransform = computed(() => {
       backgroundImage: vConfig.section.backgroundImage
     }"
   >
-    <GuestNavbar />
     <main id="main" tabindex="-1" class="main-content" :data-entity-id="site.current.content.portfolio.id">
       <div class="portfolio-layout">
         <h1
@@ -161,6 +159,7 @@ const wrapperTransform = computed(() => {
   background: transparent;
   position: relative;
   overflow: hidden;
+  isolation: isolate;
 }
 
 .main-content {
@@ -171,7 +170,6 @@ const wrapperTransform = computed(() => {
 
 .portfolio-layout {
   position: relative;
-  z-index: 10;
   padding: 0 4rem;
   display: flex;
   flex-direction: column;
@@ -179,6 +177,11 @@ const wrapperTransform = computed(() => {
   justify-content: flex-start;
   min-height: calc(100vh - 60px);
   padding-top: 28vh;
+}
+
+.portfolio-title {
+  position: relative;
+  z-index: 10;
 }
 
 .profile-image-wrapper {

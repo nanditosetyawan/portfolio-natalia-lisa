@@ -194,6 +194,7 @@ const contentStyle = computed(() => ({
   min-height: 120vh;
   background-color: #7B2329;
   overflow: hidden;
+  isolation: isolate;
   display: flex;
   align-items: stretch;
 }
@@ -203,7 +204,7 @@ const contentStyle = computed(() => ({
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 1;
+  z-index: 0;
 }
 .bg-svg {
   width: 100%;
@@ -214,7 +215,6 @@ const contentStyle = computed(() => ({
 /* ── Main Content Layout ── */
 .contact-content {
   position: relative;
-  z-index: 2;
   width: 100%;
   display: flex;
   flex-direction: row;

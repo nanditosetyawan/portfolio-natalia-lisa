@@ -78,3 +78,11 @@
 .snapshot-runtime-button-hover:hover {
   background-color: var(--snapshot-runtime-hover-bg) !important;
 }
+
+.snapshot-runtime-frame-hover {
+  transition: background-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.snapshot-runtime-frame-hover:hover {
+  background-color: var(--snapshot-runtime-frame-hover-bg) !important;
+}

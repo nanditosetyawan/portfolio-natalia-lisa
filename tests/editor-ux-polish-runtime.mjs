@@ -427,11 +427,22 @@ try {
     const toggle=document.querySelector('[data-property-key="media.outlineEnabled"] input[type="checkbox"]');
     if(!toggle.checked){toggle.click();await tick();}
     const thickness=document.querySelector('[data-property-key="media.outlineWidth"] input[type="number"]');
+    thickness.value='';
+    thickness.dispatchEvent(new Event('input',{bubbles:true}));
+    await tick();
+    const emptyMidTypeDom = thickness.value;
+    const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
+    const midTypeSnapVal = editor.draftSnapshot.media.styles['portfolio-profile-media']?.outlineWidth ?? 1;
+    thickness.dispatchEvent(new Event('blur'));
+    await tick();
+    const restoredOnBlur = thickness.value;
     thickness.value='226.95';
     thickness.dispatchEvent(new Event('input',{bubbles:true}));
     await tick();
-    const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
     return {
+      emptyMidTypeDom,
+      midTypeSnapVal,
+      restoredOnBlur,
       minAttr: thickness.getAttribute('min'),
       maxAttr: thickness.getAttribute('max'),
       domVal: thickness.value,
@@ -439,8 +450,9 @@ try {
     };
   })()`)
   assert(
-    outlineClamp.minAttr === '0' && outlineClamp.maxAttr === '64' && Number(outlineClamp.domVal) === 64 && outlineClamp.snapVal === 64,
-    `media.outlineWidth failed to clamp out-of-range value: ${JSON.stringify(outlineClamp)}`
+    outlineClamp.emptyMidTypeDom === '' && outlineClamp.midTypeSnapVal === 1 && Number(outlineClamp.restoredOnBlur) === 1
+      && outlineClamp.minAttr === '0' && outlineClamp.maxAttr === '64' && Number(outlineClamp.domVal) === 64 && outlineClamp.snapVal === 64,
+    `media.outlineWidth failed empty-edit/blur or max-64 clamping: ${JSON.stringify(outlineClamp)}`
   )
 
   const legacySaveBoundary = await evaluate(`(async()=>{
@@ -459,24 +471,33 @@ try {
   })()`)
   assert(legacySaveBoundary.strictStillRejects, 'Trust boundary validateEditorSnapshot unexpectedly allowed outlineWidth > 64')
 
-  // Clean up Draft persistence test & verify healed Save Draft preserves user frame settings
-  await evaluate(`document.querySelector('.tbar-save').click()`)
-  await waitFor(`document.querySelector('.editor-save-status')?.textContent.trim()==='Saved'`)
-  const postHealState = await evaluate(`(()=>{
+  // 8. Reload browser cleanly so real sessionStorage backup containing legacy 226.95 heals on initializeEditor, shows Unsaved Changes, preserves edits, and saves cleanly
+  await wait(120)
+  await evaluate(`window.__preReload = true`)
+  await send('Page.reload', { ignoreCache: false })
+  await waitFor(`!window.__preReload && Boolean(document.querySelector('#app')?.__vue_app__?.config?.globalProperties?.$pinia)`)
+  await evaluate(`(async()=>{const auth=(await import('/src/stores/auth.ts')).useAuthStore();auth.$patch({isAdmin:true,isInitialized:true,isLoading:false});await (await import('/src/router/index.ts')).default.push('/admin/edit');return true})()`)
+  await waitFor(`Boolean(document.querySelector('.edit-page [data-editor-object-id="about"]'))`)
+  await settle(200)
+  const reloadHealState = await evaluate(`(()=>{
     const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
     return {
+      statusText: document.querySelector('.editor-save-status')?.textContent?.trim() ?? '',
       frameStyle: JSON.parse(JSON.stringify(editor.draftSnapshot.media.styles['about-frame-main'] ?? null)),
       aboutText: editor.draftSnapshot.content.about.title
     };
   })()`)
   assert(
-    postHealState.frameStyle?.objectFit === 'contain'
-      && postHealState.frameStyle?.aspectRatioLocked === true
-      && postHealState.frameStyle?.outlineEnabled === false
-      && postHealState.frameStyle?.outlineWidth === 1
-      && postHealState.aboutText?.includes('UX'),
-    `Save Draft dropped non-outline user edits or failed to heal legacy frame outline: ${JSON.stringify(postHealState)}`
+    reloadHealState.statusText === 'Unsaved Changes'
+      && reloadHealState.aboutText?.includes('UX')
+      && reloadHealState.frameStyle?.objectFit === 'contain'
+      && reloadHealState.frameStyle?.aspectRatioLocked === true
+      && reloadHealState.frameStyle?.outlineEnabled === false
+      && reloadHealState.frameStyle?.outlineWidth === 1,
+    `Reload healing from sessionStorage failed: ${JSON.stringify(reloadHealState)}`
   )
+  await evaluate(`document.querySelector('.tbar-save').click()`)
+  await waitFor(`document.querySelector('.editor-save-status')?.textContent.trim()==='Saved'`)
 
   console.log(JSON.stringify({
     status: 'PASS',

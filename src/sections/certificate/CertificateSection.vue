@@ -66,7 +66,7 @@ function toggleCard(id: string) {
 
 function handleCardHeaderClick(id: string, event: MouseEvent) {
   const target = event.target as HTMLElement | null
-  if (target?.closest('[data-editor-mode="true"]') && target.closest('.card-thumbnail, [data-photo-area-id]')) {
+  if (target?.closest('[data-editor-mode="true"]') && !target.closest('.action-btn')) {
     return
   }
   toggleCard(id)
@@ -363,18 +363,21 @@ onBeforeUnmount(() => {
              </div>
 <!-- Info -->
              <div class="card-info">
-               <div class="info-metadata">
-                 <Calendar class="info-calendar-icon" :size="15" stroke-width="2.2" />
-                 <span class="info-date"
-                   :style="{
-                     fontFamily: vConfig.infoDate.fontFamily,
-                     fontSize: vConfig.infoDate.fontSize,
-                     fontWeight: vConfig.infoDate.fontWeight,
-                     letterSpacing: vConfig.infoDate.letterSpacing
-                   }"
-                 >{{ card.date }}</span>
+               <div
+                 class="info-metadata"
+                 :data-entity-id="`${card.id}-date`"
+                 :style="{
+                   fontFamily: vConfig.infoDate.fontFamily,
+                   fontSize: vConfig.infoDate.fontSize,
+                   fontWeight: vConfig.infoDate.fontWeight,
+                   letterSpacing: vConfig.infoDate.letterSpacing
+                 }"
+               >
+                 <Calendar class="info-calendar-icon" stroke-width="2.2" />
+                 <span class="info-date">{{ card.date }}</span>
                </div>
                <h3 class="info-title"
+                 :data-entity-id="`${card.id}-title`"
                  :style="{
                    fontFamily: vConfig.infoTitle.fontFamily,
                    fontSize: vConfig.infoTitle.fontSize,
@@ -385,6 +388,7 @@ onBeforeUnmount(() => {
                  }"
                >{{ card.title }}</h3>
                <p class="info-description"
+                 :data-entity-id="`${card.id}-description`"
                  :style="{
                    fontFamily: vConfig.infoDescription.fontFamily,
                    fontSize: vConfig.infoDescription.fontSize,
@@ -782,14 +786,26 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 .info-metadata {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   color: #99500F; /* Accessible orange accent on the card surface. */
   margin-bottom: 0.4rem;
 }
 .info-calendar-icon {
+  width: 1.15em;
+  height: 1.15em;
   flex-shrink: 0;
+  color: currentColor;
+}
+.info-date {
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
 }
 /* Typography now driven from vConfig via inline :style */
 /* --- Region 3: Action Arrow Button --- */
@@ -1105,8 +1121,4 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Active selection */
-.is-selected {
-  z-index: 999 !important;
-}
 </style>

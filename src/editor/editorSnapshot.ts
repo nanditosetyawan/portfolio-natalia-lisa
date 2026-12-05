@@ -62,9 +62,18 @@ function entityReferences(snapshot: SiteSnapshot): SnapshotEntityReference[] {
     { entityId: 'about-frame-back-2', section: 'About', kind: 'media', label: 'Back 2' }
   )
   references.push({ entityId: 'education-section-bg', section: 'Education', kind: 'background', label: 'Education Background' })
+  references.push({ entityId: 'education-toga-icon', section: 'Education', kind: 'icon', label: 'Toga icon' })
   add(snapshot.content.education, 'Education', 'content', 'Education')
+  references.push({ entityId: 'education-scroll-cue', section: 'Education', kind: 'text', label: 'Scroll Down' })
   references.push({ entityId: 'college-section-bg', section: 'College', kind: 'background', label: 'College Background' })
-  snapshot.content.college.items.forEach((item) => add(item, 'College', 'content', 'College'))
+  references.push({ entityId: 'college-deco-badge', section: 'College', kind: 'text', label: 'College badge' })
+  snapshot.content.college.items.forEach((item) => {
+    references.push({ entityId: item.id, section: 'College', kind: 'container', label: `${item.school} group` })
+    references.push({ entityId: `${item.id}-label`, section: 'College', kind: 'text', label: `${item.school} label` })
+    references.push({ entityId: `${item.id}-school`, section: 'College', kind: 'text', label: `${item.school} title` })
+    references.push({ entityId: `${item.id}-period`, section: 'College', kind: 'text', label: `${item.school} period` })
+    references.push({ entityId: `${item.id}-description`, section: 'College', kind: 'text', label: `${item.school} description` })
+  })
   references.push({ entityId: 'shs-section-bg', section: 'SHS', kind: 'background', label: 'SHS Background' })
   snapshot.content.shs.items.forEach((item) => add(item, 'SHS', 'content', 'SHS'))
   references.push({ entityId: 'experience-section-bg', section: 'Experience', kind: 'background', label: 'Experience Background' })
@@ -347,6 +356,7 @@ export function validateEditorSnapshot(input: unknown): SnapshotValidationResult
   for (const [key, settings] of Object.entries(normalized.backgrounds ?? {})) {
     if (!isRecord(settings)) { errors.push(`backgrounds.${key} is invalid.`); continue }
     if (settings.color !== undefined && (typeof settings.color !== 'string' || !COLOR_PATTERN.test(settings.color))) errors.push(`backgrounds.${key}.color is invalid.`)
+    if (settings.hoverColor !== undefined && (typeof settings.hoverColor !== 'string' || !COLOR_PATTERN.test(settings.hoverColor))) errors.push(`backgrounds.${key}.hoverColor is invalid.`)
     if (settings.opacity !== undefined && (typeof settings.opacity !== 'number' || !Number.isFinite(settings.opacity) || settings.opacity < 0 || settings.opacity > 1)) errors.push(`backgrounds.${key}.opacity is invalid.`)
     if (settings.gradient !== undefined && !validString(settings.gradient, 512)) errors.push(`backgrounds.${key}.gradient is invalid.`)
     for (const field of ['boxShadow', 'border']) if (settings[field] !== undefined && !validString(settings[field], 256, true)) errors.push(`backgrounds.${key}.${field} is invalid.`)
@@ -439,8 +449,10 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
   // Backfill entities array with any missing ContactDetail and section background entity references
   const contactDetailEntityIds = [
     'portfolio-section-bg', 'about-section-bg', 'about-foreground-portrait', 'about-frame-main', 'about-frame-back-2',
-    'education-section-bg',
-    'college-section-bg', 'shs-section-bg', 'experience-section-bg',
+    'education-section-bg', 'education-toga-icon', 'education-scroll-cue',
+    'college-section-bg', 'college-deco-badge', 'college-frame-back', 'college-frame-front',
+    'shs-section-bg', 'shs-deco-badge', 'shs-frame-back', 'shs-frame-front',
+    'experience-section-bg', 'experience-frame-klinik-1', 'experience-frame-klinik-2', 'experience-frame-klinik-3', 'experience-frame-klinik-4',
     'certificate-section-bg', 'contact-section-bg',
     'contact-detail-section', 'contact-detail-photo-main', 'contact-detail-welcome-group',
     'contact-detail-title', 'contact-detail-subtitle', 'contact-detail-description',
@@ -455,9 +467,21 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'about-frame-main': { section: 'About', kind: 'media', label: 'Main frame' },
     'about-frame-back-2': { section: 'About', kind: 'media', label: 'Back 2' },
     'education-section-bg': { section: 'Education', kind: 'background', label: 'Education Background' },
+    'education-toga-icon': { section: 'Education', kind: 'icon', label: 'Toga icon' },
+    'education-scroll-cue': { section: 'Education', kind: 'text', label: 'Scroll Down' },
     'college-section-bg': { section: 'College', kind: 'background', label: 'College Background' },
+    'college-deco-badge': { section: 'College', kind: 'text', label: 'College badge' },
+    'college-frame-back': { section: 'College', kind: 'media', label: 'Back' },
+    'college-frame-front': { section: 'College', kind: 'media', label: 'Front' },
     'shs-section-bg': { section: 'SHS', kind: 'background', label: 'SHS Background' },
+    'shs-deco-badge': { section: 'SHS', kind: 'text', label: 'SHS badge' },
+    'shs-frame-back': { section: 'SHS', kind: 'media', label: 'Back' },
+    'shs-frame-front': { section: 'SHS', kind: 'media', label: 'Front' },
     'experience-section-bg': { section: 'Experience', kind: 'background', label: 'Experience Background' },
+    'experience-frame-klinik-1': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 1 frame' },
+    'experience-frame-klinik-2': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 2 frame' },
+    'experience-frame-klinik-3': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 3 frame' },
+    'experience-frame-klinik-4': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 4 frame' },
     'certificate-section-bg': { section: 'Certificate', kind: 'background', label: 'Certificate Background' },
     'contact-section-bg': { section: 'Contact', kind: 'background', label: 'Contact Background' },
     'contact-detail-section': { section: 'Contact Detail', kind: 'background', label: 'Contact Detail Section' },
@@ -477,17 +501,64 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'contact-detail-photo-message': { section: 'Text Me', kind: 'media', label: 'Message Photo' }
   }
   if (Array.isArray(normalized.entities)) {
+    const entityList = normalized.entities
     const existingIds = new Set(
-      normalized.entities
+      entityList
         .filter((e): e is Record<string, unknown> => Boolean(e) && typeof e === 'object')
         .map((e) => e.entityId as string)
     )
     for (const id of contactDetailEntityIds) {
-      if (!existingIds.has(id)) {
-        const meta = entityMeta[id]!
-        normalized.entities.push({ entityId: id, section: meta.section, kind: meta.kind, label: meta.label })
+      const meta = entityMeta[id]!
+      const existingEntry = entityList.find((e) => isRecord(e) && e.entityId === id) as Record<string, unknown> | undefined
+      if (!existingEntry) {
+        existingIds.add(id)
+        entityList.push({ entityId: id, section: meta.section, kind: meta.kind, label: meta.label })
+      } else if (meta.kind === 'media' && existingEntry.kind === 'frame') {
+        existingEntry.kind = 'media'
       }
     }
+    const ensureGroupedTextEntities = (
+      items: Record<string, unknown>[],
+      section: string,
+      labelField: string,
+      fallbackLabel: string,
+      children: ReadonlyArray<readonly [string, string]>
+    ) => {
+      for (const item of items) {
+        const id = item.id as string
+        const baseLabel = typeof item[labelField] === 'string' && String(item[labelField]).trim() ? String(item[labelField]).trim() : fallbackLabel
+        const parentEntry = entityList.find((e) => isRecord(e) && e.entityId === id) as Record<string, unknown> | undefined
+        if (!parentEntry) {
+          existingIds.add(id)
+          entityList.push({ entityId: id, section, kind: 'container', label: `${baseLabel} group` })
+        } else if (parentEntry.kind === 'content') {
+          parentEntry.kind = 'container'
+        }
+        for (const [suffix, roleLabel] of children) {
+          const childId = `${id}-${suffix}`
+          if (!existingIds.has(childId)) {
+            existingIds.add(childId)
+            entityList.push({ entityId: childId, section, kind: 'text', label: `${baseLabel} ${roleLabel}` })
+          }
+        }
+      }
+    }
+    const collegeItems = isRecord(normalized.content) && isRecord(normalized.content.college) && Array.isArray(normalized.content.college.items)
+      ? normalized.content.college.items.filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.id === 'string')
+      : []
+    ensureGroupedTextEntities(collegeItems, 'College', 'school', 'College', [['label', 'label'], ['school', 'title'], ['period', 'period'], ['description', 'description']])
+    const shsItems = isRecord(normalized.content) && isRecord(normalized.content.shs) && Array.isArray(normalized.content.shs.items)
+      ? normalized.content.shs.items.filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.id === 'string')
+      : []
+    ensureGroupedTextEntities(shsItems, 'SHS', 'school', 'SHS', [['label', 'label'], ['school', 'title'], ['period', 'period'], ['description', 'description']])
+    const experienceItems = isRecord(normalized.content) && isRecord(normalized.content.experience) && Array.isArray(normalized.content.experience.items)
+      ? normalized.content.experience.items.filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.id === 'string')
+      : []
+    ensureGroupedTextEntities(experienceItems, 'Experience', 'title', 'Experience', [['title', 'title'], ['date', 'date'], ['description', 'description']])
+    const certCards = Array.isArray(normalized.certificateCards)
+      ? normalized.certificateCards.filter((card): card is Record<string, unknown> => isRecord(card) && typeof card.id === 'string')
+      : []
+    ensureGroupedTextEntities(certCards, 'Certificate', 'title', 'Certificate', [['date', 'date'], ['title', 'title'], ['description', 'description']])
   }
 
   // Backfill default typography (non-destructive — only set keys that are missing)

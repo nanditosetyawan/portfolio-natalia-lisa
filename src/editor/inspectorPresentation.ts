@@ -144,6 +144,17 @@ const buttonOverride = (
   order,
   ...extra
 }]
+const iconOverride = (
+  order: number,
+  extra: Partial<Omit<NonNullable<InspectorPresentationDefinition['typeOverrides']>[number], 'objectTypes' | 'category' | 'categoryLabel' | 'categoryOrder' | 'order'>> = {}
+) => [{
+  objectTypes: ['Icon'] as EditorObjectType[],
+  category: 'icon',
+  categoryLabel: 'ICON',
+  categoryOrder: 10,
+  order,
+  ...extra
+}]
 
 registerMany([
   ['font.family', {
@@ -151,22 +162,22 @@ registerMany([
     problem: 'The current text field exposes a raw font-family stack.', friendlyUi: 'A dropdown of fonts already shipped by the project.',
     typeOverrides: buttonOverride(20)
   }],
-  ['font.size', pxAdapter('Size', { minimum: 1, maximum: 500, rowKey: 'font-size-spacing', resolvedStyle: 'font-size', typeOverrides: buttonOverride(25, { label: 'Font size', rowKey: 'font-size-spacing' }) })],
+  ['font.size', pxAdapter('Size', { minimum: 1, maximum: 500, rowKey: 'font-size-spacing', resolvedStyle: 'font-size', typeOverrides: [...buttonOverride(25, { label: 'Font size', rowKey: 'font-size-spacing' }), ...iconOverride(10, { label: 'Size', rowKey: 'icon-size' })] })],
   ['font.spacing', pxAdapter('Letter spacing', { minimum: -100, maximum: 200, rowKey: 'font-size-spacing', resolvedStyle: 'letter-spacing', typeOverrides: buttonOverride(26, { rowKey: 'font-size-spacing' }) })],
-  ['font.color', { adapter: 'color', resolvedStyle: 'color', friendlyUi: 'Color swatch, global colors, recent colors, custom picker, and opacity.', typeOverrides: buttonOverride(12, { label: 'Font color', rowKey: 'button-colors' }) }],
+  ['font.color', { adapter: 'color', resolvedStyle: 'color', friendlyUi: 'Color swatch, global colors, recent colors, custom picker, and opacity.', typeOverrides: [...buttonOverride(12, { label: 'Font color', rowKey: 'button-colors' }), ...iconOverride(20, { label: 'Color', rowKey: 'icon-color' })] }],
   ['font.shadow', {
     label: 'Shadow', control: 'shadow', classification: 'NEEDS FRIENDLY ADAPTER', advancedRaw: true, advancedEditable: true,
     controlOptions: { allowSpread: false, maxBlur: 100 }, problem: 'A raw CSS text-shadow string is exposed.', friendlyUi: 'On/off with X, Y, Blur, Color, and Opacity.',
     hiddenForTypes: ['Button']
   }],
-  ['font.hover', { category: 'interaction', categoryLabel: 'INTERACTION', categoryOrder: 70, label: 'Hover style', order: 105, hideWhenUnavailable: true, typeOverrides: buttonOverride(16, { label: 'Font hover color' }) }],
-  ['font.positionX', { label: 'X', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true, typeOverrides: buttonOverride(60, { rowKey: 'font-position' }) }],
-  ['font.positionY', { label: 'Y', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true, typeOverrides: buttonOverride(61, { rowKey: 'font-position' }) }],
-  ['font.rotate', { label: 'Rotate', unit: '°', typeOverrides: buttonOverride(65) }],
+  ['font.hover', { category: 'interaction', categoryLabel: 'INTERACTION', categoryOrder: 70, label: 'Hover style', order: 105, hideWhenUnavailable: true, typeOverrides: [...buttonOverride(16, { label: 'Font hover color' }), ...iconOverride(25, { label: 'Hover color', rowKey: 'icon-color' })] }],
+  ['font.positionX', { label: 'X', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true, typeOverrides: [...buttonOverride(60, { rowKey: 'font-position' }), ...iconOverride(30, { rowKey: 'font-position' })] }],
+  ['font.positionY', { label: 'Y', unit: 'px', rowKey: 'font-position', hideWhenUnavailable: true, typeOverrides: [...buttonOverride(61, { rowKey: 'font-position' }), ...iconOverride(31, { rowKey: 'font-position' })] }],
+  ['font.rotate', { label: 'Rotate', unit: '°', typeOverrides: [...buttonOverride(65), ...iconOverride(40)] }],
 
   ['media.preview', { order: 5 }],
-  ['media.upload', { label: 'Upload New Image', order: 10, helperText: 'Upload a reusable asset and add another image to this part of the page.' }],
-  ['media.choose', { label: 'Choose from Media', order: 20, helperText: 'Add an existing reusable asset as another image to this part of the page.' }],
+  ['media.upload', { label: 'Upload New Image', order: 10, mode: 'hidden', classification: 'DUPLICATE / REDUNDANT', helperText: 'Upload inside Choose from Media so assets are added to the library first.' }],
+  ['media.choose', { label: 'Choose from Media', order: 20, helperText: 'Open Media Library to pick or upload an image for this part of the page.' }],
   ['media.replace', { label: 'Replace Selected Image', order: 30, helperText: 'Choose an existing Media Library asset. The selected image keeps its size and styling.' }],
   ['media.remove', { label: 'Remove Selected Image', order: 40, helperText: 'Unassign this instance without deleting its Media Library asset.' }],
   ['media.duplicateReference', { label: 'Duplicate Image', order: 41, helperText: 'Create an independently editable copy with the same asset and style.' }],
@@ -205,11 +216,11 @@ registerMany([
     category: 'visibility', categoryLabel: 'VISIBILITY', categoryOrder: 60, label: 'Show on site',
     options: [{ label: 'Shown', value: 'visible' }, { label: 'Hidden', value: 'hidden' }]
   }],
-  ['position.x', { label: 'X', unit: 'px', rowKey: 'position-xy', hiddenForTypes: ['Text', 'Button', 'Image'], classification: 'DUPLICATE / REDUNDANT' }],
-  ['position.y', { label: 'Y', unit: 'px', rowKey: 'position-xy', hiddenForTypes: ['Text', 'Button', 'Image'], classification: 'DUPLICATE / REDUNDANT' }],
-  ['position.width', pxAdapter('Width', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image'], resolvedStyle: 'width', typeOverrides: buttonOverride(40, { label: 'Button width', rowKey: 'position-size' }) })],
-  ['position.height', pxAdapter('Height', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image'], resolvedStyle: 'height', typeOverrides: buttonOverride(41, { label: 'Button height', rowKey: 'position-size' }) })],
-  ['position.rotation', { label: 'Rotate', unit: '°', hiddenForTypes: ['Text', 'Button', 'Image'], classification: 'DUPLICATE / REDUNDANT' }],
+  ['position.x', { label: 'X', unit: 'px', rowKey: 'position-xy', hiddenForTypes: ['Text', 'Button', 'Image', 'Icon'], classification: 'DUPLICATE / REDUNDANT' }],
+  ['position.y', { label: 'Y', unit: 'px', rowKey: 'position-xy', hiddenForTypes: ['Text', 'Button', 'Image', 'Icon'], classification: 'DUPLICATE / REDUNDANT' }],
+  ['position.width', pxAdapter('Width', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image', 'Icon'], resolvedStyle: 'width', typeOverrides: buttonOverride(40, { label: 'Button width', rowKey: 'position-size' }) })],
+  ['position.height', pxAdapter('Height', { minimum: 0, maximum: 10000, rowKey: 'position-size', hiddenForTypes: ['Image', 'Icon'], resolvedStyle: 'height', typeOverrides: buttonOverride(41, { label: 'Button height', rowKey: 'position-size' }) })],
+  ['position.rotation', { label: 'Rotate', unit: '°', hiddenForTypes: ['Text', 'Button', 'Image', 'Icon'], classification: 'DUPLICATE / REDUNDANT' }],
 
   ['effects.opacity', {
     adapter: 'opacity-percent', unit: '%', minimum: 0, maximum: 100, step: 1,
@@ -312,14 +323,45 @@ registerMany([
     typeOverrides: buttonOverride(31, { rowKey: 'font-weight-style' })
   }],
   ['media.slotUpload', {
-    label: 'Upload Image',
+    label: 'Choose from Media',
     category: 'media',
     categoryLabel: 'MEDIA',
     categoryOrder: 20,
     order: 25,
-    helperText: 'Upload an image into this photo slot.',
+    helperText: 'Open Media Library to pick or upload an image for this slot.',
     classification: 'USER-FRIENDLY',
-    friendlyUi: 'Upload a photo into this slot.'
+    friendlyUi: 'Open Media Library to pick or upload a photo for this slot.'
+  }],
+  ['frame.color', {
+    label: 'Frame color',
+    category: 'media',
+    categoryLabel: 'MEDIA',
+    categoryOrder: 20,
+    order: 94,
+    adapter: 'color',
+    resolvedStyle: 'background-color',
+    classification: 'USER-FRIENDLY',
+    friendlyUi: 'Photo frame background fill color.'
+  }],
+  ['frame.hover', {
+    label: 'Frame hover color',
+    category: 'media',
+    categoryLabel: 'MEDIA',
+    categoryOrder: 20,
+    order: 95,
+    classification: 'USER-FRIENDLY',
+    friendlyUi: 'Photo frame background color on pointer hover.'
+  }],
+  ['frame.shadow', {
+    label: 'Frame shadow',
+    category: 'media',
+    categoryLabel: 'MEDIA',
+    categoryOrder: 20,
+    order: 96,
+    control: 'shadow',
+    controlOptions: { allowSpread: true },
+    classification: 'NEEDS FRIENDLY ADAPTER',
+    friendlyUi: 'Photo frame box shadow (On/off with X, Y, Blur, Spread, Color, and Opacity).'
   }],
   ['runtime.lineHeight', advanced('Line height', { advancedEditable: true })],
   ['runtime.textAlign', {
@@ -332,6 +374,26 @@ registerMany([
   }],
   ['runtime.positionMode', advanced('Position behavior')],
   ['runtime.zIndex', advanced('Layer order')],
+  ['layer.bringFront', {
+    label: 'Bring Front', rowKey: 'layer-order', classification: 'USER-FRIENDLY',
+    friendlyUi: 'Move one layer forward.',
+    hiddenForTypes: ['Button', 'Container', 'Background', 'Divider'],
+    typeOverrides: [
+      { objectTypes: ['Text'], category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 95, rowKey: 'layer-order' },
+      { objectTypes: ['Icon'], category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 50, rowKey: 'layer-order' },
+      { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 125, rowKey: 'layer-order' }
+    ]
+  }],
+  ['layer.sendBack', {
+    label: 'Send Back', rowKey: 'layer-order', classification: 'USER-FRIENDLY',
+    friendlyUi: 'Move one layer back.',
+    hiddenForTypes: ['Button', 'Container', 'Background', 'Divider'],
+    typeOverrides: [
+      { objectTypes: ['Text'], category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 96, rowKey: 'layer-order' },
+      { objectTypes: ['Icon'], category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 51, rowKey: 'layer-order' },
+      { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 126, rowKey: 'layer-order' }
+    ]
+  }],
   ['runtime.backgroundColor', advanced('Background color')],
   ['runtime.backgroundGradient', advanced('Background gradient', { advancedEditable: true })],
   ['runtime.backgroundImage', advanced('Background image reference')],
