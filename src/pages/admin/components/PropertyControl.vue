@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { PropertyRegistryEntry } from '../../../types/editor'
 import { getPropertyControlRenderer } from './propertyControlRegistry'
+import PropertyFontControl from './property-controls/PropertyFontControl.vue'
 
 const props = defineProps<{
   property: PropertyRegistryEntry
@@ -16,7 +17,11 @@ const emit = defineEmits<{
   action: []
 }>()
 
-const renderer = computed(() => getPropertyControlRenderer(props.property.control))
+const renderer = computed(() => (
+  props.property.controlOptions?.fontPicker
+    ? PropertyFontControl
+    : getPropertyControlRenderer(props.property.control)
+))
 const options = computed(() => (props.property.options ?? []).map((option) => (
   typeof option === 'string' ? { label: option, value: option } : option
 )))

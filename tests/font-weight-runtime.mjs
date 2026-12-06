@@ -254,7 +254,193 @@ try {
   const reselectedHero = await readEntityInitialWeight('portfolio-hero')
   assert(reselectedHero.dropdown === '400' && reselectedHero.computed === '400', `Explicit 400 override was overwritten on re-select: ${JSON.stringify(reselectedHero)}`)
 
-  console.log(JSON.stringify({ status: 'PASS', scope: 'font-weight-runtime', fontProbe, initialReads, liveSwitch, reselectedHero }, null, 2))
+  // Verify all 4 shipped variable font families render 7 monotonic weights (normal + italic)
+  const allFamilyProbe = await evaluate(`(async()=>{
+    await document.fonts.ready;
+    const families = [
+      "'Inter', system-ui, sans-serif",
+      "Georgia, 'Times New Roman', serif",
+      "'Arial', sans-serif",
+      "'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif"
+    ];
+    for (const f of ["'Inter'", "'Georgia'", "'Arial'", "'Impact'"]) {
+      for (const st of ['normal', 'italic']) await document.fonts.load(st + ' 400 40px ' + f);
+    }
+    const out = {};
+    for (const fam of families) {
+      out[fam] = {};
+      for (const st of ['normal', 'italic']) {
+        out[fam][st] = [300, 400, 500, 600, 700, 800, 900].map((w) => {
+          const c = document.createElement('canvas'); c.width = 420; c.height = 90;
+          const ctx = c.getContext('2d');
+          ctx.font = st + ' ' + w + ' 44px ' + fam;
+          ctx.fillStyle = '#000';
+          ctx.fillText('PORTFOLIO Ag', 4, 60);
+          const d = ctx.getImageData(0, 0, 420, 90).data;
+          let ink = 0;
+          for (let i = 3; i < d.length; i += 4) if (d[i] > 20) ink += d[i];
+          return ink;
+        });
+      }
+    }
+    return out;
+  })()`)
+  for (const [fam, styles] of Object.entries(allFamilyProbe)) {
+    for (const [st, arr] of Object.entries(styles)) {
+      for (let i = 1; i < arr.length; i += 1) {
+        assert(arr[i] > arr[i - 1], `Variable font ${fam} (${st}) stalled at step ${i}: ${JSON.stringify(arr)}`)
+      }
+    }
+  }
+
+  // Verify Copy Style -> Paste Style preserves real computed weight (700) from untouched heading
+  const copyPasteWeight = await evaluate(`(async()=>{
+    const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
+    const selectObj=async(id)=>{
+      const obj=editor.objects.find(o=>o.id===id);
+      const s=document.querySelector('#section-select'); s.value=obj.section; s.dispatchEvent(new Event('change',{bubbles:true})); await tick();
+      const e=document.querySelector('[data-admin-entity-select]'); e.value=id; e.dispatchEvent(new Event('change',{bubbles:true})); await tick();
+    };
+    await selectObj('about');
+    [...document.querySelectorAll('button')].find(b=>b.textContent?.trim()==='Copy Style')?.click();
+    await tick();
+    const copiedWeight = editor.styleClipboard?.entries?.find(e=>e.styleKey==='typography.fontWeight')?.value ?? null;
+    await selectObj('about-paragraph-intro');
+    [...document.querySelectorAll('button')].find(b=>b.textContent?.trim()==='Paste Style')?.click();
+    await tick();
+    const pastedWeight = getComputedStyle(document.querySelector('[data-editor-object-id="about-paragraph-intro"]')).fontWeight;
+    editor.undo(); await tick();
+    return { copiedWeight, pastedWeight };
+  })()`)
+  assert(
+    copyPasteWeight.copiedWeight === 700 && copyPasteWeight.pastedWeight === '700',
+    `Copy/Paste Style failed to preserve computed weight 700: ${JSON.stringify(copyPasteWeight)}`
+  )
+
+  // Verify ContactDetail submit button & Text Me field update weight immediately (no transition:all lag) + placeholder inherits
+  const textMeInstant = await evaluate(`(async()=>{
+    const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
+    const selectObj=async(id)=>{
+      const obj=editor.objects.find(o=>o.id===id);
+      const s=document.querySelector('#section-select'); s.value=obj.section; s.dispatchEvent(new Event('change',{bubbles:true})); await tick();
+      const e=document.querySelector('[data-admin-entity-select]'); e.value=id; e.dispatchEvent(new Event('change',{bubbles:true})); await tick();
+      if (!document.querySelector('[data-property-key="runtime.fontWeight"] select')) {
+        for (const cat of ['font', 'button']) {
+          const t = document.querySelector('[data-property-category="' + cat + '"] .accordion-toggle');
+          if (t && t.getAttribute('aria-expanded') === 'false') { t.click(); await tick(); }
+        }
+      }
+    };
+    await selectObj('contact-detail-submit-btn');
+    const subSel = document.querySelector('[data-property-key="runtime.fontWeight"] select');
+    subSel.value = '300'; subSel.dispatchEvent(new Event('change', { bubbles: true })); await tick();
+    const submitImmediate = getComputedStyle(document.querySelector('[data-editor-object-id="contact-detail-submit-btn"]')).fontWeight;
+
+    await selectObj('contact-detail-field-name');
+    const fldSel = document.querySelector('[data-property-key="runtime.fontWeight"] select');
+    fldSel.value = '900'; fldSel.dispatchEvent(new Event('change', { bubbles: true })); await tick();
+    const grp = document.querySelector('[data-editor-object-id="contact-detail-field-name"]');
+    const fieldImmediate = {
+      label: getComputedStyle(grp.querySelector('label')).fontWeight,
+      input: getComputedStyle(grp.querySelector('input')).fontWeight,
+      placeholder: getComputedStyle(grp.querySelector('input'), '::placeholder').fontWeight
+    };
+
+    // Verify non-visual certificate-behavior no longer exposes dead Weight/Typography control
+    await selectObj('certificate-behavior');
+    const certBehaviorHasWeight = Boolean(document.querySelector('[data-property-key="runtime.fontWeight"]'));
+    return { submitImmediate, fieldImmediate, certBehaviorHasWeight };
+  })()`)
+  assert(
+    textMeInstant.submitImmediate === '300'
+      && textMeInstant.fieldImmediate.label === '900'
+      && textMeInstant.fieldImmediate.input === '900'
+      && textMeInstant.fieldImmediate.placeholder === '900'
+      && textMeInstant.certBehaviorHasWeight === false,
+    `Text Me instant weight or certificate-behavior audit failed: ${JSON.stringify(textMeInstant)}`
+  )
+
+  // Verify dynamic per-font Weight options across ALL 12 fonts (zero dead options, zero helper text, 100% distinct DOM pixels)
+  await readEntityInitialWeight('portfolio-hero')
+  const perFontSpecs = [
+    { label: 'Inter', value: "'Inter', system-ui, sans-serif", expected: ['300', '400', '500', '600', '700', '800', '900'] },
+    { label: 'Georgia', value: "Georgia, 'Times New Roman', serif", expected: ['300', '400', '500', '600', '700', '800', '900'] },
+    { label: 'Impact', value: "'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif", expected: ['300', '400', '500', '600', '700', '800', '900'] },
+    { label: 'Arial', value: "'Arial', sans-serif", expected: ['300', '400', '500', '600', '700', '800', '900'] },
+    { label: 'JetBrains Mono', value: "'JetBrains Mono', monospace", expected: ['300', '400', '500', '600', '700', '800'] },
+    { label: 'Bangers', value: "'Bangers', cursive", expected: ['400', '700'] },
+    { label: 'Great Vibes', value: "'Great Vibes', cursive", expected: ['400', '700'] },
+    { label: 'Marck Script', value: "'Marck Script', cursive", expected: ['400', '700'] },
+    { label: 'Nanum Pen Script', value: "'Nanum Pen Script', cursive", expected: ['400', '700'] },
+    { label: 'Permanent Marker', value: "'Permanent Marker', cursive", expected: ['400', '700'] },
+    { label: 'Press Start 2P', value: "'Press Start 2P', monospace", expected: ['400', '700'] },
+    { label: 'Rancho', value: "'Rancho', cursive", expected: ['400', '700'] }
+  ]
+  const all12Audit = []
+  for (const spec of perFontSpecs) {
+    // Set weight to 900 first on Inter-like state when testing narrow-range fonts to confirm dropdown never turns blank
+    const state = await evaluate(`(async()=>{
+      const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const fontSel=document.querySelector('[data-property-key="font.family"] select');
+      const matchedOpt=[...fontSel.options].find(o=>o.textContent?.trim()===${JSON.stringify(spec.label)});
+      if (!matchedOpt) throw new Error('Font option not found: ' + ${JSON.stringify(spec.label)});
+      fontSel.value=matchedOpt.value;
+      fontSel.dispatchEvent(new Event('change',{bubbles:true}));
+      await tick(); await document.fonts.ready;
+      try { await document.fonts.load('400 48px "${spec.label}"'); } catch {}
+      await tick();
+      const target=document.querySelector('[data-editor-object-id="portfolio-hero"]');
+      target.scrollIntoView({ behavior: 'instant', block: 'center' });
+      await tick();
+      const field=document.querySelector('[data-property-key="runtime.fontWeight"]');
+      const wSel=field.querySelector('select');
+      const opts=[...wSel.options].map(o=>({value:o.value,label:o.textContent?.trim()}));
+      const helperNote=field.querySelector('small')?.textContent?.trim() || '';
+      const r=target.getBoundingClientRect();
+      return {
+        font: ${JSON.stringify(spec.label)},
+        computedFont: getComputedStyle(target).fontFamily,
+        options: opts,
+        selectedValue: wSel.value,
+        hasHelperText: helperNote.length > 0,
+        clip: { x: Math.max(0, Math.round(r.left)), y: Math.max(0, Math.round(r.top)), width: Math.min(520, Math.max(80, Math.round(r.width))), height: Math.min(200, Math.max(50, Math.round(r.height))), scale: 1 }
+      };
+    })()`)
+    const optionValues = state.options.map((o) => o.value)
+    assert(
+      state.computedFont.toLowerCase().includes(spec.label.toLowerCase())
+        && JSON.stringify(optionValues) === JSON.stringify(spec.expected)
+        && optionValues.includes(state.selectedValue)
+        && !state.hasHelperText,
+      `Dynamic weight options failed for ${spec.label}: expected ${JSON.stringify(spec.expected)}, got ${JSON.stringify(state)}`
+    )
+    const frames = new Set()
+    let prevFrame = null
+    for (const w of optionValues) {
+      const stepState = await evaluate(`(async()=>{
+        const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const wSel=document.querySelector('[data-property-key="runtime.fontWeight"] select');
+        wSel.value=${JSON.stringify(w)};
+        wSel.dispatchEvent(new Event('change',{bubbles:true}));
+        await tick(); await tick();
+        const t=document.querySelector('[data-editor-object-id="portfolio-hero"]');
+        const cs=getComputedStyle(t);
+        return { picked: ${JSON.stringify(w)}, selVal: wSel.value, computedW: cs.fontWeight, computedF: cs.fontFamily, rect: t.getBoundingClientRect().toJSON() };
+      })()`)
+      const shot = await send('Page.captureScreenshot', { format: 'png', clip: state.clip })
+      if (prevFrame !== null) {
+        assert(shot.data !== prevFrame, `Displayed weight ${w} produced ZERO visual DOM change on ${spec.label} :: step=${JSON.stringify(stepState)} clip=${JSON.stringify(state.clip)}`)
+      }
+      prevFrame = shot.data
+      frames.add(shot.data)
+    }
+    assert(frames.size === optionValues.length, `Expected ${optionValues.length} unique DOM renders on ${spec.label}, got ${frames.size}`)
+    all12Audit.push({ font: spec.label, optionCount: optionValues.length, labels: state.options.map((o) => o.label), uniqueDomFrames: frames.size })
+  }
+
+  console.log(JSON.stringify({ status: 'PASS', scope: 'font-weight-runtime', fontProbe, initialReads, liveSwitch, reselectedHero, copyPasteWeight, textMeInstant, all12Audit }, null, 2))
 } finally {
   try { socket?.close() } catch { /* best effort */ }
   stopChildren()

@@ -5696,3 +5696,503 @@ PASS
 - **Errors Encountered**: None in production code (fixed `.preview-stage` selector and original inline `z-index: 20` baseline assertion in `tests/layer-zindex-runtime.mjs`).
 - **Current Project Status**: All 3 audit gaps resolved, verified, and logged; ready for next user request.
 - **Next Required Step**: Await user feedback / next request.
+
+---
+
+## Request #211
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Full top-to-bottom audit and fix of `Weight` (`font-weight`) anomalies across the entire project (titles, buttons, paragraphs, badges, fields, navbar) referenced in `list bug.md` (`anomali editor: -weight`), using `ponytail` (`full` mode) and reporting where agent skills live.
+- **Execution Mode**: Full-project live browser + codebase audit, minimal fixes (`ponytail` full mode), and E2E + visual verification.
+- **Scope**:
+  - Audited all 4 bundled variable WOFF2 font families (`Inter`, `Georgia` → Source Serif 4, `Arial` → Public Sans, `Impact` → Roboto Condensed; normal + italic) in `src/styles/main.css` & `dist/assets/`.
+  - Audited all 54 typography-capable entities from top to bottom (Navigation, Portfolio, About, Education, College, SHS, Experience, Certificate, Contact, Contact Detail, Text Me), plus real DOM clipped screenshots (7/7 weights `300..900`), content-edit retention, Undo, Copy/Paste Style, and Guest `#/` + `#/contact-detail` runtime rendering.
+  - Modified: `src/pages/admin/AdminEdit.vue`, `src/pages/guest/ContactDetail.vue`, `src/editor/objectRegistry.ts`, `tests/font-weight-runtime.mjs`.
+- **Findings**:
+  1. All 4 shipped variable WOFF2 families (`Inter`, `Georgia`, `Arial`, `Impact`) render 7 strictly increasing weights (`300..900`) in both Normal & Italic across Dev, Production `dist/`, Admin Preview, and Guest (`#/` & `#/contact-detail`). All 12 sampled titles/paragraphs/buttons/fields/nav links produced 7/7 unique rendered DOM pixel frames, preserved Weight across text content edits and Undo, and matched Guest after Publish. (Adjacent upper steps such as `700`/`800`/`900` on `Georgia`/`Impact` or small text zoomed at 60%–75% are naturally subtler visually than `300` vs `900`, not broken.)
+  2. **Bug #1 (`Copy Style` → `Paste Style`)**: `copySelectedStyle()` in `src/pages/admin/AdminEdit.vue` read `readPanelValue(property)` with default fallback (`400`) when source elements used section defaults (`700`/`800`/`900`) unset in `draftSnapshot.typography[id]`, silently pasting `400` instead of the real computed weight (and similarly missing computed font/color defaults).
+  3. **Bug #2 (`Text Me` button & fields sluggish weight interpolation)**: `.form-input, .form-textarea` and `.btn-submit` (`KIRIM PESAN`) in `src/pages/guest/ContactDetail.vue` used `transition: all 0.2s ease`, causing `font-weight` changes to lag/interpolate (e.g. `700` → fractional `350.5`/`390`/`776.25`), and `::placeholder` lacked explicit `font-weight: inherit`.
+  4. **Bug #3 (`certificate-behavior` phantom Typography panel)**: `certificate-behavior` (`Slideshow behavior`) had `kind: 'content'` → `objectType: 'Text'`, exposing a dead `TYPOGRAPHY` / `Weight` panel despite having no DOM target (`hasDom: false`).
+- **Work Completed**:
+  - Updated `copySelectedStyle()` in `src/pages/admin/AdminEdit.vue` (`L3701-L3723`) to resolve actual computed CSS `font-weight`, `font-family`, and `color` via `formatInspectorValue` + `parseInspectorValue` when `readPanelValue(property, false)` is unset.
+  - Replaced `transition: all 0.2s ease` with explicit property transitions on `.form-input, .form-textarea` and `.btn-submit` in `src/pages/guest/ContactDetail.vue` (`L913`, `L959`) and added `font-weight: inherit` to `.form-input::placeholder, .form-textarea::placeholder` (`L923`).
+  - Added `'certificate-behavior'` policy in `src/editor/objectRegistry.ts` (`L124-L127`) excluding non-applicable visual/typography/layout/animation capabilities while retaining its `Behavior` controls (`Autoplay`, `Interval (ms)`).
+  - Extended `tests/font-weight-runtime.mjs` to lock all 4 variable font families (7 monotonic weights normal & italic), `Copy Style` → `Paste Style` weight `700` preservation, immediate next-frame `Text Me` button & field/placeholder weight updates, and removal of dead `Weight` on `certificate-behavior`.
+- **Files Created**: None
+- **Files Modified**: `src/pages/admin/AdminEdit.vue`, `src/pages/guest/ContactDetail.vue`, `src/editor/objectRegistry.ts`, `tests/font-weight-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `list bug.md`, Supabase schema/migrations (untouched)
+- **Decisions Made**: Kept Text Me field default visual hierarchy (`NAMA`/`EMAIL`/`MESSAGE` labels bold `700` until `Weight` is overridden, inputs/placeholders regular `400` default) to preserve approved default design; zero DB schema changes.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS (all 8 variable `.woff2` fonts verified in `dist/assets/`)
+  - `node tests/font-weight-runtime.mjs` — PASS
+  - `node tests/req208-textme-fields-runtime.mjs` — PASS
+  - `node tests/editor-object-system-runtime.mjs` — PASS
+  - `node tests/contact-detail-editor-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5)
+- **Visual Verification Results**: Inspected rendered 300 vs 900 PNG captures (`about-title`, `about-cta`, `contact-cta`, `field-name`) via `read_file` confirming crisp Light-to-Black glyph progression; 12/12 representative entities produced 7/7 distinct rendered DOM pixel frames across `300..900`. Temporary `artifacts/` cleaned (`ARTIFACTS_COUNT=0`).
+- **Errors Encountered**: None in production code.
+- **Current Project Status**: Clean, built, visually verified, and regression-verified.
+- **Next Required Step**: Await user feedback / next request (user may remove `-weight` from `list bug.md` if satisfied).
+
+
+---
+
+## Request #212
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**:
+  1. Style the Inspector Font dropdown so its colors are crisp and distinct against the Editor background, keeping the 4 classic fonts directly in the dropdown and adding a styled button at the bottom of the dropdown to open a large floating popup window.
+  2. Build the floating `Font Library` popup window so it can be dragged and resized like a desktop window (allowing the user to move/shrink it and see the live canvas behind it), uses a dynamic card grid layout (font preview box on top, font name below), and places equal-width `Cancel` (red `#B4232C`) and `Add` (Deep Pine `#2F5D50`, user-approved) buttons in the bottom-right corner.
+  3. Inspect and bundle all 8 newly downloaded font folders from `C:\Users\VivoBook\Downloads\font` (handling variable vs static and `.woff2` vs `.ttf`), and expose all 8 newly added fonts inside the `Font Library` popup while keeping the 4 classic fonts in the dropdown.
+  4. Apply `D:\DITO\skills` (`antislop` DURING mode + `antislop-ui` + `antislop-human` + `ui-ux-designer`) alongside `ponytail` (`full` mode).
+- **Execution Mode**: Incremental UI + asset integration (`ponytail` full mode + `antislop` DURING mode) with contrast check, build verification, E2E runtime suite, and repeated visual verification loop.
+- **Scope**:
+  - Bundled 9 Latin `.woff2` font files from `C:\Users\VivoBook\Downloads\font` into `src/assets/fonts/` (1 variable family `JetBrains Mono` normal + italic `100 800`, plus 7 static `400 normal` display/script/pixel families: `Bangers`, `Great Vibes`, `Marck Script`, `Nanum Pen Script`, `Permanent Marker`, `Press Start 2P`, `Rancho`).
+  - Registered `@font-face` rules in `src/styles/main.css`.
+  - Added `libraryFontOptions` (`LibraryFontOption`) & `fontPicker: true` option routing in `src/editor/inspectorPresentation.ts` and `src/pages/admin/components/PropertyControl.vue`.
+  - Created `src/pages/admin/components/property-controls/PropertyFontControl.vue` (warm-styled custom dropdown with live `Aa` chip, 4 classic fonts rendered in their own faces, bottom `+ More Fonts` trigger, and deduplicated synchronized `<select aria-hidden="true" tabindex="-1">` for legacy E2E compatibility).
+  - Created `src/pages/admin/components/FontLibraryModal.vue` (non-blocking `pointer-events: none` layer, draggable title bar, 8-edge/corner resize handles + Maximize/Restore, search + honest empty state, dynamic `auto-fill` preview card grid, bottom-right equal-width `Cancel` `#B4232C` and `Add` `#2F5D50` buttons).
+  - Upgraded `.property-field :deep(select)` styling in `src/pages/admin/AdminEdit.vue` so Inspector selects stay crisp against `#f6f4e8`.
+  - Added `tests/font-library-window-runtime.mjs`.
+- **Files Created**:
+  - `src/assets/fonts/bangers-latin-400-normal.woff2`
+  - `src/assets/fonts/great-vibes-latin-400-normal.woff2`
+  - `src/assets/fonts/jetbrains-mono-latin-wght-italic.woff2`
+  - `src/assets/fonts/jetbrains-mono-latin-wght-normal.woff2`
+  - `src/assets/fonts/marck-script-latin-400-normal.woff2`
+  - `src/assets/fonts/nanum-pen-script-latin-400-normal.woff2`
+  - `src/assets/fonts/permanent-marker-latin-400-normal.woff2`
+  - `src/assets/fonts/press-start-2p-latin-400-normal.woff2`
+  - `src/assets/fonts/rancho-latin-400-normal.woff2`
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `src/pages/admin/components/property-controls/PropertyFontControl.vue`
+  - `tests/font-library-window-runtime.mjs`
+- **Files Modified**:
+  - `src/styles/main.css`
+  - `src/editor/inspectorPresentation.ts`
+  - `src/pages/admin/components/PropertyControl.vue`
+  - `src/pages/admin/AdminEdit.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, Supabase schema/migrations (zero DB schema changes; font stacks are standard strings validated by `validateEditorSnapshot`).
+- **Decisions Made**:
+  - User selected **Deep Pine / Botanical Green (`#2F5D50`)** for the `Add` button to pair with crimson **`Cancel` (`#B4232C`)** at identical widths (`118px` each), harmonizing with the warm cream-and-espresso Editor palette.
+  - User confirmed `antislop` **Mode 1 (`DURING`)**.
+  - Selected only Latin `.woff2` subsets (total ~240 KB across all 9 files; skipped legacy `.woff`, `.ttf`, and ~600 KB Korean/Cyrillic/Greek slices) to keep bundle size lean and PWA caching fast.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` (all 7 color pairings PASS: `6.53:1` to `11.86:1`).
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS (all 17 `.woff2` assets bundled in `dist/assets/`)
+  - `node tests/font-library-window-runtime.mjs` — PASS (dropdown order & bottom button, all 8 fonts loaded + `JetBrains Mono` variable `300` vs `800` ink diff, drag, resize & dynamic grid reflow, zero narrow-window clipping, search empty state & reset, `Cancel` no-op, `Add` -> live canvas -> `Save Draft` -> `Publish` -> Guest `#/` rendering)
+  - `node tests/human-friendly-inspector-runtime.mjs` — PASS
+  - `node tests/button-panel-runtime.mjs` — PASS
+  - `node tests/req208-textme-fields-runtime.mjs` — PASS
+  - `node tests/font-weight-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5), `ARTIFACTS_COUNT=0`
+- **Visual Verification Results**:
+  - Round 1: Inspected `font-dropdown-open.png`, `font-library-default.png`, and `font-library-resized.png`; dropdown & `760×560` default popup looked clean, while `460×420` resized popup revealed CSS Grid implicit-column right-edge clipping on Close (`X`), count label, and `Add` button.
+  - Round 2 (after fixing `grid-template-columns: minmax(0, 1fr)`, `box-sizing: border-box`, and `.font-window-heading > div` truncation): Re-inspected freshly captured `font-library-resized.png` (`460×420`) via `read_file` — confirmed crisp alignment, 2-column reflow, visible live canvas behind popup, and zero clipping across header, toolbar, cards, and equal-width `Cancel`/`Add` buttons.
+- **Errors Encountered**:
+  - Caught and fixed duplicate `"Inter"` label in synchronized hidden `<select>` (detected by `tests/human-friendly-inspector-runtime.mjs`).
+  - Caught and fixed narrow-window right-edge clipping at `460px` width (detected during visual verification Round 1, locked with bounding-box assertions in `tests/font-library-window-runtime.mjs`).
+- **Current Project Status**: Clean, built, visually verified, and regression-verified.
+- **Next Required Step**: Await user feedback on the new Font dropdown, floating `Font Library` window, and 8 newly added fonts.
+
+
+---
+
+## Request #213
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Read-only audit & report verifying whether all fonts (old + newly added) support 100% `Weight` control and explicitly identifying every font and weight step that produces no visual change.
+- **Execution Mode**: Read-only codebase + source asset + live Chromium DOM pixel-diff audit (no application source files modified).
+- **Scope**:
+  - Inspected `src/styles/main.css` (`@font-face` declarations) and all 8 source folders under `C:\Users\VivoBook\Downloads\font`.
+  - Executed isolated read-only Chromium DOM screenshot pixel-diff probe (`scratch/audit-all-12-fonts-weight.mjs`) against `vite preview` (`dist/`) across all 12 fonts × 7 Editor weights (`300`, `400`, `500`, `600`, `700`, `800`, `900`) plus `normal` vs `italic`.
+- **Findings**:
+  1. **4 Classic Dropdown Fonts (`Inter`, `Georgia`, `Impact`, `Arial`) — 100% (7/7 distinct weights, 0 dead steps)**: Every adjacent step (`300→400→500→600→700→800→900`) produced strictly increasing ink and distinct rendered DOM pixels (`pxDiff` 2,278–9,518), with true italic faces.
+  2. **`JetBrains Mono` (New Variable Font) — 6/7 distinct weights, 1 dead step (`800→900`)**: Source variable axis is `100–800` (no `900 Black` master in downloaded Fontsource files). Steps `300→400→500→600→700→800` all change smoothly (`pxDiff` 2,539–3,279), whereas `800→900` is pixel-identical (`pxDiff = 0`, `inkDelta = 0`) because Chromium clamps `900` to `800`. True italic face works.
+  3. **7 New Single-Weight Fonts (`Bangers`, `Great Vibes`, `Marck Script`, `Nanum Pen Script`, `Permanent Marker`, `Press Start 2P`, `Rancho`) — 2/7 visual states only, 5 dead steps**: Source folders ship only `*-latin-400-normal.woff2` (single-weight display/script/pixel designs). In Chromium DOM:
+     - `[300, 400, 500]` are pixel-identical (`300→400` and `400→500` have `pxDiff = 0`).
+     - `500→600` triggers one browser synthetic bold jump (`pxDiff` 2,781–4,791).
+     - `[600, 700, 800, 900]` are pixel-identical (`600→700`, `700→800`, `800→900` have `pxDiff = 0`).
+     - Italic produces browser synthetic slant (`oblique`), not true italic outlines.
+- **Files Created**: Scratch audit script only (outside repo).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Deleted**: None.
+- **Files Protected**: All `src/*`, `tests/*`, `design/*`, `md/*`, DB schema/migrations (untouched — read-only audit).
+- **Decisions Made**: None (report-only).
+- **Unresolved Decisions**: Whether user wants to keep these single-weight display/script fonts as-is, add a small hint in Inspector when a single-weight/800-max font is active, or swap any of them for variable-weight alternatives.
+- **Validation Performed**: Live Chromium DOM `Page.captureScreenshot` pixel-diff across all 12 fonts × 7 weights + italic on `dist/`; verified temporary preview ports (`4197`, `9397`) closed cleanly.
+- **Visual Verification Results**: Programmatic rendered DOM pixel diff completed across all 12 fonts (84 weight frames + 12 italic frames).
+- **Errors Encountered**: Scratch probe script held `vite preview` child process open after outputting JSON on Windows; terminated task and confirmed ports closed cleanly.
+- **Current Project Status**: Clean, unmodified since Request #212.
+- **Next Required Step**: Await user decision based on the audit report.
+
+
+---
+
+## Request #214
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Deeply redesign the floating `Font Library` popup style (and align the dropdown accent) using web design research and design skills (`antislop`, `antislop-ui`, `antislop-human`, `taste-design`, `taste-and-craft`, `color-theory`):
+  1. Remove the green color on the `Add` button (must not be green and must not match `Cancel` red).
+  2. Remove the top-right close (`X`) and maximize buttons from the popup header.
+  3. Redesign the popup header and per-font specimen cards to eliminate flat, dead beige-on-beige AI template styling.
+- **Execution Mode**: Targeted UI/visual redesign (`ponytail` full mode + `antislop` DURING mode + studio type-foundry inspiration from Pangram Pangram / Fontshare / Apple Pro floating instruments), contrast verification, E2E verification, and direct visual inspection.
+- **Scope**:
+  - Redesigned `src/pages/admin/components/FontLibraryModal.vue`:
+    - Replaced flat beige header + redundant toolbar + top-right `X`/`Maximize` controls with a sculpted **Dark Espresso-Oxblood Ink** (`#2D1D1B` -> `#221514`) draggable title bar featuring a centered tactile drag pill, crisp title + live font count, and an integrated recessed search input (`0` header buttons). Double-clicking the header re-centers the window; `Escape` and `Cancel` dismiss cleanly.
+    - Replaced box-inside-box cards on muddy beige with crisp alabaster paper (`#FFFFFF`) **2-band type foundry specimen cards** lifted over a recessed warm linen stone (`#E7DFD1`) canvas: top full-bleed white specimen stage with monospace foundry index (`01`..`08`), tonal category tags (`Variable`, `Display`, `Script`, `Handwriting`, `Pixel`), and subtle typographic baseline rule; bottom warm nameplate (`#F9F6F0`) displaying font name + honest weight spec (`Variable 100-800` / `Regular 400`) + selection ring that flips to vivid **Editorial Cobalt (`#1F4CC2`)** with pure white typography when selected.
+    - Updated bottom-right equal-width (`118px` x `118px`) action buttons: **`Cancel`** in crisp crimson (`#C62832`) and **`Add`** in **Editorial Cobalt (`#1F4CC2`)** (disabled neutral stone `#D8D1C7` with `#574F49` text), paired on the left with a dark-ink `Aa` live preview tile (`#241715`).
+  - Aligned `src/pages/admin/components/property-controls/PropertyFontControl.vue` to replace leftover green accents with matching Editorial Cobalt (`#1F4CC2` / `#EDF2FF`) on the active library glyph chip, focus rings, and bottom `+ More Fonts` button.
+  - Updated `tests/font-library-window-runtime.mjs` to assert `headerButtonCount === 0`, `Cancel` (`rgb(198, 40, 50)`) vs enabled `Add` (`rgb(31, 76, 194)`), equal widths (`118px`), and zero clipping on search/count/actions after narrow resize (`480x420`).
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `src/pages/admin/components/property-controls/PropertyFontControl.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (zero DB or font-asset changes).
+- **Decisions Made**: Adopted a high-contrast Swiss/Type Foundry studio palette (Dark Espresso-Oxblood header `#241715`, Warm Linen Stone recessed body `#E7DFD1`, Pure Alabaster cards `#FFFFFF`, Editorial Cobalt primary/selection accent `#1F4CC2`, Crimson cancel `#C62832`) to eliminate muted monochrome beige-on-beige flatness while harmonizing with Lisa Natalia's burgundy-and-cream portfolio canvas.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` across all 15 color pairings (`5.29:1` to `17.92:1` — 15/15 PASS).
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS (`3.05s`)
+  - `node tests/font-library-window-runtime.mjs` — PASS (`headerButtonCount: 0`, `cancelBg: rgb(198, 40, 50)`, `enabledAddBg: rgb(31, 76, 194)`, `118px === 118px`, drag, resize to `480x420` with zero overflow/clipping, search empty state + reset, Cancel no-op, Add -> Save -> Publish -> Guest render)
+  - `node tests/human-friendly-inspector-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5), `ARTIFACTS_COUNT=0`
+- **Visual Verification Results**: Directly inspected all 3 newly captured screenshots (`font-dropdown-open.png`, `font-library-default.png` at `780x560`, `font-library-resized.png` at `480x420`) via `read_file`. Confirmed strong figure-ground depth, clean dark-ink header with zero top-right buttons, crisp 2-band specimen cards with Cobalt selected nameplate, clean equal-width Crimson `Cancel` + Cobalt `Add`, and zero clipping in narrow resized layout.
+- **Errors Encountered**: Initial E2E assertion checked `Add` button color at `80ms` mid-CSS-transition (`150ms`); adjusted wait to `240ms` and re-verified clean PASS.
+- **Current Project Status**: Clean, built, visually verified, and regression-verified.
+- **Next Required Step**: Await user feedback on the redesigned `Font Library` window.
+
+
+---
+
+## Request #215
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Instead of Opsi A/B/C, dynamically filter the Inspector `Weight` dropdown per active font so only weight options that genuinely change rendering are displayed (no dead options, no explanatory helper text below the dropdown), and verify all 12 fonts.
+- **Execution Mode**: Minimal data-driven implementation (`ponytail` full mode) + full 12-font live DOM pixel verification across all visible weight choices.
+- **Scope**:
+  - `src/editor/inspectorPresentation.ts`:
+    - Added verified `weights` arrays on all 12 fonts in `shippedFontOptions` & `libraryFontOptions`:
+      - `Inter`, `Georgia`, `Impact`, `Arial`: 7 weights (`300..900`)
+      - `JetBrains Mono`: 6 weights (`300..800`, hiding dead `900`)
+      - `Bangers`, `Great Vibes`, `Marck Script`, `Nanum Pen Script`, `Permanent Marker`, `Press Start 2P`, `Rancho`: 2 weights (`400 Regular`, `700 Bold`, hiding identical `300`/`500`/`600`/`800`/`900`)
+    - Exported `inspectorFontWeightOptions(fontFamily)` and updated `formatInspectorValue` / `fontWeightOptionValue` to map out-of-range active weights to the nearest supported option (matching Chromium's exact render threshold so the dropdown is never blank when switching from e.g. `900 Black` to a 6-weight or 2-weight font).
+  - `src/pages/admin/AdminEdit.vue`: Wired `inspectorFontWeightOptions(activeFontFamily)` inside `inspectorPanelProperties` for `adapter === 'font-weight'`, reading explicit snapshot `font.family` or live computed `font-family` with zero helper text added.
+  - `tests/font-weight-runtime.mjs`: Added full 12-font live Editor verification asserting exact displayed option counts/labels, zero helper text, non-empty mapped value, and 100% distinct clipped DOM PNG renders across every single displayed weight option (`48/48` unique renders across all 12 fonts).
+- **Files Created**: None
+- **Files Modified**:
+  - `src/editor/inspectorPresentation.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `tests/font-weight-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched; zero DB changes).
+- **Decisions Made**: Kept zero helper text under `Weight` per user instruction; mapped out-of-range active weights only at presentation formatting time so switching back to a 7-weight font without overriding Weight preserves the original snapshot value.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS (`3.42s`)
+  - `node tests/font-weight-runtime.mjs` — PASS (all 12 fonts verified live in Editor DOM: `Inter` 7/7, `Georgia` 7/7, `Impact` 7/7, `Arial` 7/7, `JetBrains Mono` 6/6, 7 static fonts 2/2 each; `hasHelperText: false`; `0` dead options)
+  - `node tests/font-library-window-runtime.mjs` — PASS
+  - `node tests/human-friendly-inspector-runtime.mjs` — PASS
+  - `npm run test:regression` — PASS (5/5), `ARTIFACTS_COUNT=0`
+- **Visual Verification Results**: Programmatic clipped live-DOM PNG frame verification confirmed 100% distinct rendered pixels across every adjacent visible weight option on all 12 fonts (`48/48` frames unique).
+- **Errors Encountered**: Initial test run attempted setting short `'Inter', system-ui, sans-serif` stack directly on the hidden `<select>` while `portfolio-hero` carried `'Inter', 'Arial Black', system-ui, sans-serif`, causing `<select>` to clear to `""`; updated test to select the exact rendered `<option>` by label and assert `computedFont` matches before pixel verification.
+- **Current Project Status**: Clean, built, verified across all 12 fonts, and regression-verified.
+- **Next Required Step**: Await user feedback / next request.
+
+
+---
+
+## Request #216
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Refine `Font Library` floating popup based on direct screenshot feedback:
+  1. Remove the brownish background outside the white font cards.
+  2. Remove decorative category/text badges (`Variable`, `Script`, `Display`, `Handwriting`, `Pixel`, index numbers, and weight sublines).
+  3. Fix font specimen preview clipping (slanted edges and calligraphy swashes).
+  4. Strengthen the selected card highlight so the active font card stands out unmistakably.
+- **Execution Mode**: Targeted visual polish (`ponytail` full mode + `antislop` DURING mode), contrast verification, automated E2E clipping/style assertions, and visual screenshot verification.
+- **Scope**:
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`:
+    - Replaced brown-tan window body (`#E7DFD1`) with crisp studio cool mist (`#EEF1F6`), refined dark header to deep obsidian charcoal (`#21252E` -> `#161920`), and set footer to crisp pure white (`#FFFFFF`) with clean `#DFE4ED` borders.
+    - Removed all decorative tags (`Display`, `Script`, `Variable`, `Handwriting`, `Pixel`), catalog indices (`01..08`), and card/footer weight sublines so each card presents only its live specimen preview + font name + selection indicator.
+    - Removed `overflow: hidden` from `.font-card-preview span`, enlarged preview box to `98px`, added generous inner breathing padding (`0.32rem 0.72rem`, `line-height: 1.38`), and tuned per-font preview sizes so slanted/script glyphs (`Bangers`, `Great Vibes`, `Marck Script`, `Rancho`, `Permanent Marker`, etc.) never clip on any edge.
+    - Upgraded `.font-card.is-selected` to a full-card highlight: `2px solid #1F4CC2` border + `0 0 0 3px rgba(31, 76, 194, 0.24)` Cobalt halo ring + elevated shadow, luminous Ice-Cobalt (`#EAF1FF`) specimen background with deep Cobalt ink (`#102A6B`), and solid Editorial Cobalt (`#1F4CC2`) nameplate with crisp white font name & scaled check badge.
+  - Extended `tests/font-library-window-runtime.mjs` with explicit assertions for `bodyBg: rgb(238, 241, 246)`, `categoryBadgeCount === 0`, `selectedPreviewBg: rgb(234, 241, 255)`, `selectedMetaBg: rgb(31, 76, 194)`, and `anyPreviewClipped === false` across all 8 font cards.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Kept equal-width Crimson `Cancel` (`#C62832`) and Editorial Cobalt `Add` (`#1F4CC2`) buttons and header without `X`/`Maximize`, shifting window neutrals from warm tan to crisp neutral mist `#EEF1F6` + obsidian charcoal `#191C22`.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` (10/10 pairs PASS: `5.31:1` to `17.23:1`).
+  - `npx vue-tsc --noEmit` — PASS
+  - `npm run build` — PASS (`4.16s`)
+  - `node tests/font-library-window-runtime.mjs` — PASS (`bodyBg: rgb(238, 241, 246)`, `categoryBadgeCount: 0`, `anyPreviewClipped: false`, `selectedPreviewBg: rgb(234, 241, 255)`, `selectedMetaBg: rgb(31, 76, 194)`)
+  - `npm run test:regression` — PASS (5/5), `ARTIFACTS_COUNT=0`
+- **Visual Verification Results**: Inspected freshly captured `font-library-default.png` (`780x540`) and `font-library-resized.png` (`480x400`) via `read_file`; verified crisp cool-mist backdrop behind pure white cards, zero decorative badges, 100% unclipped swashes/slants across all 8 fonts, and bold full-card Cobalt highlight on selection.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, visually verified, and regression-verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #217
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Replace the light/white body background and white footer of the `Font Library` floating window with a cohesive non-white color palette using design skills (`color-theory`, `antislop-ui`, `antislop-human`, `taste-design`).
+- **Execution Mode**: Targeted palette update (`ponytail` full mode + `antislop` DURING mode), contrast verification, E2E verification, and direct visual screenshot verification.
+- **Scope**:
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`:
+    - Unified the floating window into a dark studio creative-tool chassis: **Deep Studio Graphite (`#20242E`)** body behind the crisp white specimen cards, and **Deep Obsidian Slate (`#161920`)** footer matching the header, with crisp white `Aa` preview tile (`#FFFFFF` / `#161920`), bright off-white footer text (`#F4F6FA`), and dark-slate disabled `Add` (`#2D3340` / `#9AA3B5`).
+    - Tuned card shadows & selected Cobalt halo (`#3B76FF` border + `rgba(59, 118, 255, 0.36)` ring) for high contrast on `#20242E`.
+  - Updated `tests/font-library-window-runtime.mjs` to assert `bodyBg: rgb(32, 36, 46)` and `footerBg: rgb(22, 25, 32)`.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Adopted a unified dark studio chassis (`#161920` header & footer + `#20242E` graphite desk) framing the white specimen cards so the floating tool window has clear figure-ground separation without white glare or brown cast.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` (8/8 pairs PASS: `4.99:1` to `17.59:1`).
+  - `npm run build` (`vue-tsc && vite build`, `3.41s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS (`bodyBg: rgb(32, 36, 46)`, `footerBg: rgb(22, 25, 32)`, `anyPreviewClipped: false`, `categoryBadgeCount: 0`, full drag/resize/Add/Save/Publish/Guest flow)
+- **Visual Verification Results**: Inspected freshly captured `font-library-default.png` (`780x540`) via `read_file` — confirmed crisp white cards popping cleanly on dark graphite `#20242E`, unified obsidian `#161920` header & footer, bold Cobalt selected card highlight, and equal-width Crimson `Cancel` + Cobalt `Add`.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #218
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Replace the dark black/charcoal header, footer, and background of the `Font Library` popup with a deep burgundy/maroon palette matching the portfolio project's own signature colors, and change the `+ More Fonts` dropdown button so it is no longer blue.
+- **Execution Mode**: Brand-matched palette alignment (`ponytail` full mode + `antislop` DURING mode + `color-theory`), WCAG contrast verification, E2E verification, and direct visual screenshot verification.
+- **Scope**:
+  - Inspected authentic project maroon/gold tokens (`src/data/default/visual/portfolio.ts` `#8D363A` / `#FFF0BE`, `src/data/default/visual/contact.ts` `#7B2329`, `src/pages/guest/ContactDetail.vue` `#7B2329` / `#F6F4E8`).
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`:
+    - Header & footer: **Deep Velvet Maroon** (`#5C181E` -> `#4A1217`) with warm ivory `#FFF7F2` typography and champagne-rose `#E9C8C2` metadata.
+    - Body (behind cards): **Signature Rich Burgundy (`#6E2127`)** framing the pure white (`#FFFFFF`) specimen cards.
+    - Selected card highlight: **Warm Champagne Gold (`#F3C969` border + halo + nameplate, `#FFF8E6` preview wash, `#380D11` deep wine ink)** harmonizing with the `#FFF0BE` Portfolio hero headline.
+    - Bottom-right equal-width (`118px` x `118px`) actions: **Bright Crimson `Cancel` (`#D92D36` / `#FFFFFF`)** + **Warm Champagne Gold `Add` (`#F3C969` / `#380D11`)** (disabled muted wine `#6A2C32` / `#E0B8BC`).
+  - Updated `src/pages/admin/components/property-controls/PropertyFontControl.vue`:
+    - Replaced blue `+ More Fonts` button with solid **Signature Burgundy (`#7B2329` -> hover `#5C181E`)**, warm cream text (`#FFF6EC`), and champagne count pill (`#FFF0BE`).
+    - Updated active library font `Aa` chip to `#FFF2CC` / `#7B2329` and `:focus-visible` to `#7B2329` (zero blue remaining).
+  - Updated color assertions in `tests/font-library-window-runtime.mjs`.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `src/pages/admin/components/property-controls/PropertyFontControl.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Derived the entire floating window & dropdown palette directly from the portfolio's existing maroon (`#7B2329` / `#8D363A`) and butter champagne (`#FFF0BE`) brand colors so there is zero color clash with the live canvas behind it.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` (12/12 pairs PASS: `4.80:1` to `16.35:1`).
+  - `npm run build` (`vue-tsc && vite build`, `2.81s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS (`bodyBg: rgb(110, 33, 39)`, `footerBg: rgb(74, 18, 23)`, `cancelBg: rgb(217, 45, 54)`, `enabledAddBg: rgb(243, 201, 105)`, `selectedPreviewBg: rgb(255, 248, 230)`, `selectedMetaBg: rgb(243, 201, 105)`, `anyPreviewClipped: false`, `categoryBadgeCount: 0`)
+- **Visual Verification Results**: Directly inspected `font-dropdown-open.png` and `font-library-default.png` via `read_file`; confirmed seamless burgundy-and-gold cohesion with the live Portfolio canvas, zero black/blue/brown cast, crisp white cards with unclipped glyphs, and unmistakable gold selected highlight.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #219
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Adjust the `Font Library` popup background to a warm bone ivory (off-white yellowish bone tone) and darken/deepen the maroon color of both the top header and bottom footer.
+- **Execution Mode**: Targeted palette refinement (`ponytail` full mode + `antislop` DURING mode), contrast verification, E2E verification, and direct visual screenshot verification.
+- **Scope**:
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`:
+    - Header & footer deepened to **Deep Aged Oxblood** (`#430F14` -> `#340B0F`, with disabled `Add` darkened proportionally to `#552126` / `#DFB4B8`).
+    - Body background set to **Warm Bone Ivory (`#F6F2E4`)** with clean `#DFD7C4` card borders so the pure white (`#FFFFFF`) font cards sit crisp and airy over warm bone.
+    - Selected card adapted for high contrast on warm bone: bold **Deep Burgundy (`#6B1A22`)** border + halo + solid nameplate (`#FFF7E6` text + `#F3C969` gold check badge) paired with a luminous **Warm Champagne (`#FFF4D4`)** specimen preview wash.
+  - Updated color assertions in `tests/font-library-window-runtime.mjs`.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Kept Deep Burgundy (`#6B1A22`) + Warm Champagne (`#FFF4D4`) for the selected card state so selection remains unmistakably vivid against the light `#F6F2E4` warm bone body.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` (10/10 pairs PASS: `4.80:1` to `16.52:1`).
+  - `npm run build` (`vue-tsc && vite build`, `2.77s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS (`bodyBg: rgb(246, 242, 228)`, `footerBg: rgb(52, 11, 15)`, `selectedPreviewBg: rgb(255, 244, 212)`, `selectedMetaBg: rgb(107, 26, 34)`, `anyPreviewClipped: false`, `categoryBadgeCount: 0`)
+- **Visual Verification Results**: Directly inspected `font-library-default.png` (`780x540`) via `read_file` — confirmed airy warm bone ivory body behind crisp white cards, deep aged oxblood top & footer bars, bold burgundy + champagne selected card highlight, and crisp equal-width Crimson `Cancel` + Gold `Add`.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #220
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Make the `Font Library` popup footer lighter and reduce its opacity.
+- **Execution Mode**: Targeted CSS refinement (`ponytail` full mode + `antislop` DURING mode), contrast verification, E2E verification, and direct screenshot verification.
+- **Scope**:
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`:
+    - Set `.font-window { background: transparent; }` so the footer renders genuine translucency over the live Editor canvas behind it.
+    - Updated `.font-window-footer` to lighter semi-translucent burgundy `rgba(116, 32, 39, 0.78)` with subtle `backdrop-filter: blur(10px)`, bright `#FFFFFF` / `#FFF2EB` footer text, and translucent disabled `Add` (`rgba(52, 11, 15, 0.42)` / `#F6E2DF`).
+  - Updated `footerBg` assertion in `tests/font-library-window-runtime.mjs`.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Kept `backdrop-filter` strictly on the single footer bar (within `antislop-ui` R-10 dose cap) while guaranteeing >= 5.8:1 contrast across light and dark canvas backgrounds behind the floating window.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` (6/6 pairs PASS: `4.80:1` to `11.13:1`).
+  - `npm run build` (`vue-tsc && vite build`, `2.54s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS (`footerBg: rgba(116, 32, 39, 0.78)`, `bodyBg: rgb(246, 242, 228)`, `anyPreviewClipped: false`)
+- **Visual Verification Results**: Directly inspected `font-library-default.png` (`780x540`) via `read_file` — confirmed lighter translucent frosted burgundy footer softly blending over the canvas behind it while preserving sharp readability on text, `Cancel`, and `Add`.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #221
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Brighten the `Font Library` popup top bar color without lowering its opacity.
+- **Execution Mode**: Targeted CSS refinement (`ponytail` full mode + `antislop` DURING mode), contrast verification, E2E verification, and direct screenshot verification.
+- **Scope**:
+  - Updated `.font-window-header` in `src/pages/admin/components/FontLibraryModal.vue` from `#430F14` -> `#340B0F` to brighter 100%-opaque signature burgundy `linear-gradient(180deg, #862B31 0%, #6F2026 100%)`, with crisply tuned search box (`rgba(58, 12, 16, 0.28)`) and metadata (`#F5DDD8`).
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Kept top bar at 100% solid opacity while raising luminance to align directly with the portfolio's `#8D363A` / `#7B2329` burgundy identity.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - WCAG AA/AAA contrast check via `antislop-human/contrast-check.py` (3/3 pairs PASS: `6.75:1`, `8.25:1`, `10.38:1`).
+  - `npm run build` (`vue-tsc && vite build`, `2.64s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS
+- **Visual Verification Results**: Directly inspected `font-library-default.png` (`780x540`) via `read_file` — confirmed brighter opaque burgundy top bar balancing harmoniously with the warm bone body and translucent footer.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #222
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Revise the `Font Library` popup top bar and footer so they shift away from reddish maroon toward warm brown.
+- **Execution Mode**: Targeted CSS palette refinement (`ponytail` full mode + `antislop` DURING mode), build & E2E verification, and direct screenshot verification.
+- **Scope**:
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`:
+    - Top bar: 100%-opaque warm roasted cocoa brown `linear-gradient(180deg, #684A3A 0%, #52392C 100%)` with recessed `#261811` search field and `#EDE0D4` metadata.
+    - Footer: lighter semi-translucent warm cocoa brown `rgba(98, 70, 54, 0.78)` + `backdrop-filter: blur(10px)` (disabled `Add` `rgba(46, 31, 23, 0.44)` / `#F3E8DF`).
+    - Selected card: harmonized to warm espresso brown (`#52392C`) border & nameplate with `#FFF4D4` champagne preview wash and `#F3C969` gold check.
+  - Updated color assertions in `tests/font-library-window-runtime.mjs`.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Aligned top bar, footer, and selected card accent to the Admin Editor's warm cocoa/espresso ink (`#52392C` / `#684A3A`) while preserving Warm Bone Ivory (`#F6F2E4`) body and equal-width Crimson `Cancel` + Gold `Add`.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npm run build` (`vue-tsc && vite build`, `2.56s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS (`bodyBg: rgb(246, 242, 228)`, `footerBg: rgba(98, 70, 54, 0.78)`, `selectedMetaBg: rgb(82, 57, 44)`, `anyPreviewClipped: false`)
+- **Visual Verification Results**: Directly inspected `font-library-default.png` (`780x540`) via `read_file` — confirmed warm cocoa brown top bar (100% solid) and translucent cocoa footer with zero reddish tint.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #223
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Add a very slight warm red undertone to the brown top bar and footer of the `Font Library` popup.
+- **Execution Mode**: Targeted CSS hue micro-calibration (`ponytail` full mode), build & E2E verification, and direct screenshot verification.
+- **Scope**:
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`: shifted top bar (`#70433B` -> `#59332D`), translucent footer (`rgba(108, 65, 57, 0.78)`), and selected card accent (`#59332D`) to warm chestnut-cocoa (brown with a very subtle warm red undertone).
+  - Updated color assertions in `tests/font-library-window-runtime.mjs`.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Kept solid 100% opacity on top bar and `0.78` translucency on footer.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npm run build` (`vue-tsc && vite build`, `3.80s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS
+- **Visual Verification Results**: Directly inspected `font-library-default.png` (`780x540`) via `read_file` — confirmed warm chestnut-cocoa top bar and translucent footer with a subtle warm red undertone.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #224
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Reduce the brown density slightly and add a bit more warm red to the `Font Library` top bar and footer.
+- **Execution Mode**: Targeted CSS hue/lightness micro-calibration (`ponytail` full mode), build & E2E verification, and direct screenshot verification.
+- **Scope**:
+  - Updated `src/pages/admin/components/FontLibraryModal.vue`: shifted top bar (`#844845` -> `#6E3937`), translucent footer (`rgba(124, 67, 64, 0.76)`), and selected card accent (`#6E3937`) to a lighter warm rosewood-brown.
+  - Updated color assertions in `tests/font-library-window-runtime.mjs`.
+- **Files Created**: None
+- **Files Modified**:
+  - `src/pages/admin/components/FontLibraryModal.vue`
+  - `tests/font-library-window-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None
+- **Files Protected**: `design/*`, `md/*`, `src/styles/main.css`, `src/assets/fonts/*`, Supabase schema/migrations (untouched).
+- **Decisions Made**: Kept solid 100% opacity on top bar and `0.76` translucency on footer.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npm run build` (`vue-tsc && vite build`, `2.83s`) — PASS
+  - `node tests/font-library-window-runtime.mjs` — PASS
+- **Visual Verification Results**: Directly inspected `font-library-default.png` (`780x540`) via `read_file` — confirmed lighter warm rosewood-brown top bar and translucent footer harmonizing with the Editor chrome.
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, built, and visually verified.
+- **Next Required Step**: Await user feedback.

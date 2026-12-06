@@ -121,6 +121,10 @@ export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
   },
   'experience-section-bg': sectionBackgroundUxPolicy,
   'certificate-section-bg': sectionBackgroundUxPolicy,
+  'certificate-behavior': {
+    excludedCapabilities: ['typography', 'font-hover', 'media-insert', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    disableDelete: true
+  },
   'contact-section-bg': sectionBackgroundUxPolicy,
   'contact-detail-section': {
     excludedCapabilities: ['position', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],

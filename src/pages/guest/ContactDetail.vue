@@ -910,7 +910,7 @@ const handleSubmit = async () => {
   font-style: inherit;
   color: inherit;
   outline: none;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
   box-sizing: border-box;
 }
 
@@ -920,6 +920,7 @@ const handleSubmit = async () => {
   font-style: var(--contact-ph-style, normal);
   font-size: var(--contact-ph-size, 1em);
   font-family: inherit;
+  font-weight: inherit;
 }
 
 .form-input:focus,
@@ -956,7 +957,7 @@ const handleSubmit = async () => {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 
 .contact-detail-page:not(.contact-detail-page--editor-preview) .btn-submit:hover {

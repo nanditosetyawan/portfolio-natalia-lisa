@@ -82,6 +82,7 @@ import {
 import {
   formatInspectorValue,
   inspectorFontOptions,
+  inspectorFontWeightOptions,
   inspectorValueIsComplex,
   normalizeInspectorCategory,
   parseInspectorValue,
@@ -741,12 +742,25 @@ const inspectorPanelProperties = computed<InspectorPanelProperty[]>(() => {
   const objectType = selectedEntity.value?.type
   if (!objectType) return []
   const ux = selectedEntity.value?.ux
+  const fontProperty = selectedPanelProperties.value.find((property) => property.metadata.propertyKey === 'font.family')
+  const activeFontFamily = (() => {
+    const explicit = fontProperty ? readPanelValue(fontProperty, false) : null
+    if (typeof explicit === 'string' && explicit.trim()) return explicit
+    if (selectedEntity.value && typeof window !== 'undefined') {
+      const element = preferredPreviewElement(selectedEntity.value.id)
+      const computedFamily = element ? window.getComputedStyle(element).getPropertyValue('font-family') : ''
+      if (computedFamily.trim()) return computedFamily
+    }
+    return fontProperty ? readPanelValue(fontProperty) : ''
+  })()
   const result: InspectorPanelProperty[] = []
   for (const property of selectedPanelProperties.value) {
     const resolvedPresentation = presentationForProperty(property.metadata, objectType, ux)
     const presentation = resolvedPresentation.adapter === 'font-family'
       ? { ...resolvedPresentation, options: inspectorFontOptions(readPanelValue(property)) }
-      : resolvedPresentation
+      : resolvedPresentation.adapter === 'font-weight'
+        ? { ...resolvedPresentation, options: inspectorFontWeightOptions(activeFontFamily) }
+        : resolvedPresentation
     if (presentation.mode === 'hidden') continue
     if (presentation.hideWhenUnavailable && !isPanelPropertyApplicable(property)) continue
     const advancedOnly = presentation.mode === 'advanced'
@@ -3702,10 +3716,18 @@ function copySelectedStyle(): void {
   const object = selectedEntity.value
   if (!object) return
   const copied = new Set<string>()
+  const previewEl = typeof window !== 'undefined' ? preferredPreviewElement(object.id) : null
   const entries = registryPanelProperties.value.flatMap((property) => {
     const styleKey = property.metadata.styleKey
     if (!styleKey || !property.metadata.copyable || property.metadata.databaseMapping.kind !== 'snapshot' || copied.has(styleKey)) return []
-    const value = property.metadata.serializer.serialize(readPanelValue(property))
+    const presentation = presentationForProperty(property.metadata, object.type, object.ux)
+    const resolvedStyle = presentation.resolvedStyle && previewEl
+      ? window.getComputedStyle(previewEl).getPropertyValue(presentation.resolvedStyle)
+      : undefined
+    const rawValue = resolvedFallbackAdapters.has(presentation.adapter) && resolvedStyle !== undefined
+      ? parseInspectorValue(presentation, formatInspectorValue(presentation, readPanelValue(property, false), resolvedStyle) ?? '')
+      : readPanelValue(property)
+    const value = property.metadata.serializer.serialize(rawValue)
     if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) return []
     copied.add(styleKey)
     return [{ styleKey, capability: property.metadata.capability, value }]
@@ -5122,7 +5144,10 @@ function cancelLibrarySwitch(): void {
 .panel-hint, .selected-kind { color: #9a806f; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .selected-kind { padding: .3rem .55rem; border: 1px solid #e8ded0; border-radius: 999px; background: #fffaf4; }
 .field-label, .property-field { display: grid; gap: .35rem; margin-top: 1rem; font-size: .76rem; font-weight: 700; }
-.input-field, .property-field :deep(input:not([type='checkbox'])), .property-field :deep(textarea), .property-field :deep(select) { width: 100%; min-height: 40px; border: 1px solid rgba(73,54,47,.22); border-radius: 9px; padding: .58rem .62rem; background: #fffdf4; color: inherit; box-sizing: border-box; }
+.input-field, .property-field :deep(input:not([type='checkbox'])), .property-field :deep(textarea), .property-field :deep(select) { width: 100%; min-height: 40px; border: 1.5px solid #c6b4a3; border-radius: 9px; padding: .58rem .68rem; background: #fffdf8; color: #3f2d27; box-sizing: border-box; box-shadow: 0 1px 2px rgba(73,54,47,.06); transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease; }
+.input-field:hover, .property-field :deep(select:hover:not(:disabled)) { border-color: #a44955; background: #fff9f2; }
+.input-field:focus-visible, .property-field :deep(select:focus-visible) { border-color: #8d363a; outline: none; box-shadow: 0 0 0 3px rgba(141,54,58,.15); }
+.property-field :deep(select) { cursor: pointer; font-weight: 600; }
 .property-field :deep(textarea) { min-height: 72px; resize: vertical; }
 .property-field :deep(input[type='color']) { min-height: 42px; padding: .2rem; }
 .property-field :deep(input[type='checkbox']) { width: 1.1rem; height: 1.1rem; accent-color: #b85b69; }

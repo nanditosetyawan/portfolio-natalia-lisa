@@ -159,7 +159,8 @@ const iconOverride = (
 registerMany([
   ['font.family', {
     control: 'select', adapter: 'font-family', resolvedStyle: 'font-family', classification: 'NEEDS FRIENDLY ADAPTER', advancedRaw: true,
-    problem: 'The current text field exposes a raw font-family stack.', friendlyUi: 'A dropdown of fonts already shipped by the project.',
+    controlOptions: { fontPicker: true },
+    problem: 'The current text field exposes a raw font-family stack.', friendlyUi: 'A dropdown of classic fonts plus a floating Font Library window for added fonts.',
     typeOverrides: buttonOverride(20)
   }],
   ['font.size', pxAdapter('Size', { minimum: 1, maximum: 500, rowKey: 'font-size-spacing', resolvedStyle: 'font-size', typeOverrides: [...buttonOverride(25, { label: 'Font size', rowKey: 'font-size-spacing' }), ...iconOverride(10, { label: 'Size', rowKey: 'icon-size' })] })],
@@ -479,20 +480,76 @@ const dynamicPathDefinitions: Record<string, InspectorPresentationDefinition> = 
   slideshowIntervalMs: advanced('Time between slides', { unit: 'ms' })
 }
 
-const shippedFontOptions = [
-  { label: 'Inter', value: "'Inter', system-ui, sans-serif" },
-  { label: 'Georgia', value: "Georgia, 'Times New Roman', serif" },
-  { label: 'Impact', value: "'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif" },
-  { label: 'Arial', value: "'Arial', sans-serif" }
+export interface ShippedFontOption {
+  label: string
+  value: string
+  weights: readonly number[]
+}
+
+export interface LibraryFontOption {
+  id: string
+  label: string
+  value: string
+  category: 'Display' | 'Script' | 'Handwriting' | 'Monospace' | 'Pixel'
+  variable: boolean
+  sample: string
+  weights: readonly number[]
+}
+
+export const allFontWeightOptions = [
+  { label: 'Light', value: '300' },
+  { label: 'Regular', value: '400' },
+  { label: 'Medium', value: '500' },
+  { label: 'Semi-bold', value: '600' },
+  { label: 'Bold', value: '700' },
+  { label: 'Extra-bold', value: '800' },
+  { label: 'Black', value: '900' }
+] as const
+
+const fullVariableWeights = [300, 400, 500, 600, 700, 800, 900] as const
+const jetBrainsWeights = [300, 400, 500, 600, 700, 800] as const
+const singleFaceWeights = [400, 700] as const
+
+export const shippedFontOptions: ShippedFontOption[] = [
+  { label: 'Inter', value: "'Inter', system-ui, sans-serif", weights: fullVariableWeights },
+  { label: 'Georgia', value: "Georgia, 'Times New Roman', serif", weights: fullVariableWeights },
+  { label: 'Impact', value: "'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif", weights: fullVariableWeights },
+  { label: 'Arial', value: "'Arial', sans-serif", weights: fullVariableWeights }
 ]
+
+export const libraryFontOptions: LibraryFontOption[] = [
+  { id: 'bangers', label: 'Bangers', value: "'Bangers', cursive", category: 'Display', variable: false, sample: 'Aa Bb', weights: singleFaceWeights },
+  { id: 'great-vibes', label: 'Great Vibes', value: "'Great Vibes', cursive", category: 'Script', variable: false, sample: 'Aa Bb', weights: singleFaceWeights },
+  { id: 'jetbrains-mono', label: 'JetBrains Mono', value: "'JetBrains Mono', monospace", category: 'Monospace', variable: true, sample: 'Aa 01', weights: jetBrainsWeights },
+  { id: 'marck-script', label: 'Marck Script', value: "'Marck Script', cursive", category: 'Script', variable: false, sample: 'Aa Bb', weights: singleFaceWeights },
+  { id: 'nanum-pen-script', label: 'Nanum Pen Script', value: "'Nanum Pen Script', cursive", category: 'Handwriting', variable: false, sample: 'Aa Bb', weights: singleFaceWeights },
+  { id: 'permanent-marker', label: 'Permanent Marker', value: "'Permanent Marker', cursive", category: 'Display', variable: false, sample: 'Aa Bb', weights: singleFaceWeights },
+  { id: 'press-start-2p', label: 'Press Start 2P', value: "'Press Start 2P', monospace", category: 'Pixel', variable: false, sample: 'Aa 12', weights: singleFaceWeights },
+  { id: 'rancho', label: 'Rancho', value: "'Rancho', cursive", category: 'Handwriting', variable: false, sample: 'Aa Bb', weights: singleFaceWeights }
+]
+
+const allAvailableFontOptions = [...shippedFontOptions, ...libraryFontOptions]
 
 function firstFontName(value: string): string {
   return value.split(',')[0]?.trim().replace(/^['"]|['"]$/g, '') || 'Current font'
 }
 
+export function inspectorFontWeightOptions(fontFamily: EditorValue): Array<{ label: string; value: string }> {
+  const raw = typeof fontFamily === 'string' ? fontFamily.trim() : ''
+  const primary = raw ? firstFontName(raw).toLocaleLowerCase() : ''
+  const matched = primary
+    ? allAvailableFontOptions.find((option) => option.label.toLocaleLowerCase() === primary)
+    : undefined
+  const allowed = matched?.weights
+  if (!allowed) return allFontWeightOptions.map((option) => ({ ...option }))
+  return allFontWeightOptions
+    .filter((option) => allowed.includes(Number(option.value)))
+    .map((option) => ({ ...option }))
+}
+
 export function inspectorFontOptions(currentValue: EditorValue): Array<{ label: string; value: string }> {
   const current = typeof currentValue === 'string' ? currentValue.trim() : ''
-  const options = shippedFontOptions.map((option) => ({ ...option }))
+  const options = shippedFontOptions.map(({ label, value }) => ({ label, value }))
   if (current && !options.some((option) => option.value === current)) {
     const currentLabel = firstFontName(current)
     const duplicateLabel = options.findIndex((option) => option.label.toLocaleLowerCase() === currentLabel.toLocaleLowerCase())
@@ -595,19 +652,21 @@ function degreeValue(value: EditorValue): number | null {
 
 const fontWeightPresets = [300, 400, 500, 600, 700, 800, 900] as const
 
-function fontWeightOptionValue(value: EditorValue): string | null {
+function fontWeightOptionValue(value: EditorValue, allowedWeights?: number[]): string | null {
+  const candidates = allowedWeights && allowedWeights.length > 0 ? allowedWeights : [...fontWeightPresets]
+  let numeric: number | null = null
   if (typeof value === 'string') {
     const normalized = value.trim().toLocaleLowerCase()
     if (!normalized) return null
-    if (normalized === 'normal') return '400'
-    if (normalized === 'bold' || normalized === 'bolder') return '700'
-    if (normalized === 'lighter') return '300'
+    if (normalized === 'normal') numeric = 400
+    else if (normalized === 'bold' || normalized === 'bolder') numeric = 700
+    else if (normalized === 'lighter') numeric = 300
   }
-  const numeric = finiteNumber(value)
+  if (numeric === null) numeric = finiteNumber(value)
   if (numeric === null) return null
-  const nearest = fontWeightPresets.reduce((best, candidate) => (
+  const nearest = candidates.reduce((best, candidate) => (
     Math.abs(candidate - numeric) < Math.abs(best - numeric) ? candidate : best
-  ), 400)
+  ), candidates[0] ?? 400)
   return String(nearest)
 }
 
@@ -641,7 +700,7 @@ export function formatInspectorValue(
     if (typeof canonicalValue === 'string' && canonicalValue.trim()) return canonicalValue
     const resolvedName = typeof resolvedValue === 'string' ? firstFontName(resolvedValue) : ''
     const matched = resolvedName
-      ? shippedFontOptions.find((option) => option.label.toLocaleLowerCase() === resolvedName.toLocaleLowerCase())
+      ? allAvailableFontOptions.find((option) => option.label.toLocaleLowerCase() === resolvedName.toLocaleLowerCase())
       : undefined
     return matched?.value ?? (typeof resolvedValue === 'string' && resolvedValue.trim() ? resolvedValue : '')
   }
@@ -650,7 +709,8 @@ export function formatInspectorValue(
     return cssColorToHex(resolvedValue) ?? '#49362f'
   }
   if (presentation.adapter === 'font-weight') {
-    return fontWeightOptionValue(canonicalValue) ?? fontWeightOptionValue(resolvedValue) ?? '400'
+    const allowed = presentation.options?.map((option) => Number(option.value)).filter((n) => Number.isFinite(n))
+    return fontWeightOptionValue(canonicalValue, allowed) ?? fontWeightOptionValue(resolvedValue, allowed) ?? '400'
   }
   if (presentation.control === 'select' && typeof canonicalValue === 'number') return String(canonicalValue)
   return typeof canonicalValue === 'string' || typeof canonicalValue === 'number' || typeof canonicalValue === 'boolean' || canonicalValue === null
