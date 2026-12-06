@@ -1,9 +1,9 @@
-export type MediaUploadPurpose = 'library' | 'image'
+export type MediaUploadPurpose = 'library' | 'image' | 'document'
 
 export interface ValidatedMediaUpload {
-  extension: 'webp' | 'gif' | 'pdf'
-  mimeType: 'image/webp' | 'image/gif' | 'application/pdf'
-  kind: 'image' | 'document'
+  extension: 'webp' | 'gif'
+  mimeType: 'image/webp' | 'image/gif'
+  kind: 'image'
   maximumBytes: number
 }
 
@@ -27,25 +27,29 @@ const MEDIA_UPLOAD_RULES: Record<ValidatedMediaUpload['extension'], MediaUploadR
     kind: 'image',
     maximumBytes: 10 * MEBIBYTE,
     acceptedMimeTypes: ['image/gif']
-  },
-  pdf: {
-    extension: 'pdf',
-    mimeType: 'application/pdf',
-    kind: 'document',
-    maximumBytes: 2 * MEBIBYTE,
-    acceptedMimeTypes: ['application/pdf']
   }
 }
 
-export const MEDIA_LIBRARY_FILE_ACCEPT = '.webp,.gif,.pdf,image/webp,image/gif,application/pdf'
+export const MEDIA_LIBRARY_FILE_ACCEPT = '.webp,.gif,image/webp,image/gif'
 export const EDITOR_IMAGE_FILE_ACCEPT = '.webp,.gif,image/webp,image/gif'
+export const CERTIFICATE_DOCUMENT_FILE_ACCEPT = '.webp,image/webp'
+
+/** Returns true when a Media Library asset belongs to the Dokumen (WEBP sertifikat) category. */
+export function isCertificateDocumentAsset(asset: { storagePath?: string | null; mimeType?: string | null }): boolean {
+  const path = asset.storagePath ?? ''
+  const mime = (asset.mimeType ?? '').toLowerCase()
+  return mime === 'image/webp' && (
+    path.startsWith('draft/library/documents/')
+    || path.startsWith('published/certificates/')
+  )
+}
 
 function extensionFromFileName(name: string): string {
   return name.split('.').pop()?.trim().toLocaleLowerCase() ?? ''
 }
 
 function supportedFormats(purpose: MediaUploadPurpose): string {
-  return purpose === 'image' ? 'WEBP dan GIF' : 'WEBP, PDF, dan GIF'
+  return purpose === 'document' ? 'WEBP (khusus dokumen sertifikat)' : 'WEBP dan GIF'
 }
 
 function limitLabel(bytes: number): string {
@@ -63,7 +67,7 @@ export function validateMediaUploadFile(
 ): ValidatedMediaUpload {
   const extension = extensionFromFileName(file.name)
   const rule = MEDIA_UPLOAD_RULES[extension as ValidatedMediaUpload['extension']]
-  if (!rule || (purpose === 'image' && rule.kind !== 'image')) {
+  if (!rule || (purpose === 'document' && rule.extension !== 'webp')) {
     const displayExtension = extension || 'tanpa ekstensi'
     throw new Error(`Format file .${displayExtension} tidak didukung. Hanya ${supportedFormats(purpose)}.`)
   }

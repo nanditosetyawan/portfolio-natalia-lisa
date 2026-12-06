@@ -34,10 +34,7 @@ async function refreshCertificates() {
   await certificatesStore.refreshCertificates()
 }
 const cards = computed(() => certificatesStore.displayedCards)
-const selectedCardId = computed(() => {
-  const id = editorStore.selectedObjectId
-  return cards.value.some((card) => card.id === id) ? id : ''
-})
+const isCardStyleSelected = computed(() => editorStore.selectedObjectId === 'certificate-card')
 const photoSource = (image: CertificateCard['thumbnail']) => image.source
 const certificateOrigin = (id: string) => (
   certificatesStore.databaseCertificates.some((card) => card.id === id) ? 'database' : 'default'
@@ -397,7 +394,8 @@ onBeforeUnmount(() => {
           v-for="card in cards"
           :key="card.id"
           class="certificate-card"
-          :class="{ 'is-selected': selectedCardId === card.id, 'is-expanded': isExpanded(card.id) }"
+          :class="{ 'is-selected': isCardStyleSelected, 'is-expanded': isExpanded(card.id) }"
+          data-entity-id="certificate-card"
           :data-certificate-id="card.id"
           :data-certificate-origin="certificateOrigin(card.id)"
           :style="{ backgroundColor: vConfig.certificateCard.backgroundColor }"
@@ -406,7 +404,7 @@ onBeforeUnmount(() => {
           <div class="card-header" @click="handleCardHeaderClick(card.id, $event)">
 <!-- Thumbnail -->
              <div class="card-thumbnail-wrapper">
-               <div class="card-thumbnail" :data-photo-area-id="card.thumbnail.id">
+               <div class="card-thumbnail">
                  <PhotoArea
                    class="thumbnail-image"
                    style="pointer-events: none;"
@@ -428,7 +426,7 @@ onBeforeUnmount(() => {
              <div class="card-info">
                <div
                  class="info-metadata"
-                 :data-entity-id="`${card.id}-date`"
+                 data-entity-id="certificate-card-date"
                  :style="{
                    fontFamily: vConfig.infoDate.fontFamily,
                    fontSize: vConfig.infoDate.fontSize,
@@ -440,7 +438,7 @@ onBeforeUnmount(() => {
                  <span class="info-date">{{ card.date }}</span>
                </div>
                <h3 class="info-title"
-                 :data-entity-id="`${card.id}-title`"
+                 data-entity-id="certificate-card-title"
                  :style="{
                    fontFamily: vConfig.infoTitle.fontFamily,
                    fontSize: vConfig.infoTitle.fontSize,
@@ -451,7 +449,7 @@ onBeforeUnmount(() => {
                  }"
                >{{ card.title }}</h3>
                <p class="info-description"
-                 :data-entity-id="`${card.id}-description`"
+                 data-entity-id="certificate-card-description"
                  :style="{
                    fontFamily: vConfig.infoDescription.fontFamily,
                    fontSize: vConfig.infoDescription.fontSize,
@@ -496,7 +494,6 @@ onBeforeUnmount(() => {
                      v-for="(image, idx) in card.detailImages"
                      :key="image.id"
                      :data-slide-id="image.id"
-                     :data-photo-area-id="image.id"
                    >
                      <PhotoArea
                        class="cert-photo-area"

@@ -270,6 +270,7 @@ const pageTitle = computed(() => {
     '/admin': 'Dashboard',
     '/admin/edit': 'Edit',
     '/admin/drafts': 'Draft Library',
+    '/admin/certificates': 'Certifikat',
     '/admin/favorites': 'Favorite Drafts',
     '/admin/published': 'Publish History',
     '/admin/media': 'Manage Media',

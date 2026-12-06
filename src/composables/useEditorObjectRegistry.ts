@@ -3,7 +3,6 @@ import { createEditorObject } from '../editor/objectRegistry'
 import type { EditorObject } from '../types/editor'
 import { useAdminEntityRegistry, type RuntimeAdminEntity } from './useAdminEntityRegistry'
 import { usePhotoAreaRegistry } from './usePhotoAreaRegistry'
-import { useCertificatesStore } from '../stores/certificates'
 import { useSiteStore } from '../stores/site'
 import { editorSectionLabel } from '../editor/editorInstances'
 import type { EditorSnapshot } from '../types/editorSnapshot'
@@ -17,7 +16,6 @@ export function useEditorObjectRegistry(snapshot?: ComputedRef<EditorSnapshot>):
   const runtimeEntities = useAdminEntityRegistry()
   const photoRegistry = usePhotoAreaRegistry()
   const site = useSiteStore()
-  const certificates = useCertificatesStore()
 
   function mediaFitPath(areaId: string): string | undefined {
     if (areaId === 'contact-detail-photo-main' || areaId === 'contact-detail-photo-message') {
@@ -27,11 +25,6 @@ export function useEditorObjectRegistry(snapshot?: ComputedRef<EditorSnapshot>):
     if (areaId === 'about-frame-back-2') return 'visual.about.frameBack2Image.objectFit'
     if (site.current.content.experience.items.some((item) => item.frameId === areaId)) {
       return `visual.experience.imageFrames.${areaId}.image.objectFit`
-    }
-    for (const [cardIndex, card] of certificates.editableCards.entries()) {
-      if (card.thumbnail.id === areaId) return `certificateCards.${cardIndex}.thumbnail.image.objectFit`
-      const detailIndex = card.detailImages.findIndex((image) => image.id === areaId)
-      if (detailIndex >= 0) return `certificateCards.${cardIndex}.detailImages.${detailIndex}.image.objectFit`
     }
     return undefined
   }

@@ -1,7 +1,7 @@
 import { inject, onUpdated, provide, type InjectionKey } from 'vue'
 import { propertyRegistry, readSnapshotPath, resolvePropertyPath } from './propertyRegistry'
 import type { EditorSnapshot } from '../types/editorSnapshot'
-import { resolveSnapshotObjectDomTarget } from './objectDomTarget'
+import { resolveSnapshotObjectDomTargets } from './objectDomTarget'
 import { createEditorObject } from './objectRegistry'
 import { findSnapshotObjectReference } from './editorInstances'
 
@@ -105,8 +105,8 @@ export function applyRegisteredObjectProperties(
 ): void {
   const scope = scopeFor(root)
   if (restore) restoreObjectScope(scope, objectId)
-  const element = resolveSnapshotObjectDomTarget(root, snapshot, objectId)
-  if (!element) return
+  const targets = resolveSnapshotObjectDomTargets(root, snapshot, objectId)
+  if (!targets.length) return
   const reference = findSnapshotObjectReference(snapshot, objectId)
   const editorObject = reference
     ? createEditorObject({
@@ -129,22 +129,24 @@ export function applyRegisteredObjectProperties(
     const rawValue = readSnapshotPath(snapshot, path)
     if (rawValue === undefined) continue
     const value = property.serializer.deserialize(rawValue)
-    const baseline = baselineFor(scope, objectId, element)
-    objectScopeFor(scope, objectId).touched.add(element)
-    property.previewUpdater.update({
-      element,
-      entityId: objectId,
-      snapshot,
-      setStyle: (styleName, nextValue) => {
-        if (!baseline.styles.has(styleName)) baseline.styles.set(styleName, element.style.getPropertyValue(styleName))
-        if (nextValue) element.style.setProperty(styleName, nextValue)
-        else element.style.removeProperty(styleName)
-      },
-      toggleClass: (className, enabled) => {
-        if (!baseline.classes.has(className)) baseline.classes.set(className, element.classList.contains(className))
-        element.classList.toggle(className, enabled)
-      }
-    }, value)
+    for (const element of targets) {
+      const baseline = baselineFor(scope, objectId, element)
+      objectScopeFor(scope, objectId).touched.add(element)
+      property.previewUpdater.update({
+        element,
+        entityId: objectId,
+        snapshot,
+        setStyle: (styleName, nextValue) => {
+          if (!baseline.styles.has(styleName)) baseline.styles.set(styleName, element.style.getPropertyValue(styleName))
+          if (nextValue) element.style.setProperty(styleName, nextValue)
+          else element.style.removeProperty(styleName)
+        },
+        toggleClass: (className, enabled) => {
+          if (!baseline.classes.has(className)) baseline.classes.set(className, element.classList.contains(className))
+          element.classList.toggle(className, enabled)
+        }
+      }, value)
+    }
   }
 }
 

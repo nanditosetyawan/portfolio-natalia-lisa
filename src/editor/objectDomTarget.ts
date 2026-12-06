@@ -4,6 +4,13 @@ import { findSnapshotObjectReference } from './editorInstances'
 
 export type ObjectDomTargetKind = EditorObjectType | SnapshotEntityReference['kind'] | string | undefined
 
+export const SHARED_CERTIFICATE_STYLE_IDS = new Set([
+  'certificate-card',
+  'certificate-card-title',
+  'certificate-card-date',
+  'certificate-card-description'
+])
+
 const targetAttributes = [
   'data-editor-object-id',
   'data-editor-entity-id',
@@ -183,4 +190,23 @@ export function resolveSnapshotObjectDomTarget(
 ): HTMLElement | null {
   const entity = findSnapshotObjectReference(snapshot, objectId)
   return resolveObjectDomTarget(root, objectId, entity?.kind)
+}
+
+export function resolveObjectDomTargets(
+  root: HTMLElement,
+  objectId: string,
+  kind?: ObjectDomTargetKind
+): HTMLElement[] {
+  if (SHARED_CERTIFICATE_STYLE_IDS.has(objectId)) return candidatesFor(root, objectId)
+  const target = resolveObjectDomTarget(root, objectId, kind)
+  return target ? [target] : []
+}
+
+export function resolveSnapshotObjectDomTargets(
+  root: HTMLElement,
+  snapshot: EditorSnapshot,
+  objectId: string
+): HTMLElement[] {
+  const entity = findSnapshotObjectReference(snapshot, objectId)
+  return resolveObjectDomTargets(root, objectId, entity?.kind)
 }

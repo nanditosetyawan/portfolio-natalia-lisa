@@ -43,6 +43,27 @@
         <div class="workspace-body">
           <!-- Left Side: Upload Zone -->
           <div class="dropzone-section">
+            <div class="upload-target-switch" role="group" aria-label="Kategori tujuan unggah">
+              <button
+                type="button"
+                class="upload-target-btn"
+                :class="{ active: uploadTarget === 'library' }"
+                :aria-pressed="uploadTarget === 'library'"
+                @click="setUploadTarget('library')"
+              >
+                Gambar / GIF
+              </button>
+              <button
+                type="button"
+                class="upload-target-btn"
+                :class="{ active: uploadTarget === 'document' }"
+                :aria-pressed="uploadTarget === 'document'"
+                data-upload-target-document
+                @click="setUploadTarget('document')"
+              >
+                Dokumen (WEBP Sertifikat)
+              </button>
+            </div>
             <div
               class="dropzone-card"
               :class="{ 'drag-active': isDragActive }"
@@ -60,7 +81,7 @@
                 type="file"
                 ref="fileInput"
                 multiple
-                :accept="MEDIA_LIBRARY_FILE_ACCEPT"
+                :accept="uploadTarget === 'document' ? CERTIFICATE_DOCUMENT_FILE_ACCEPT : MEDIA_LIBRARY_FILE_ACCEPT"
                 class="hidden-file-input"
                 @click.stop
                 @change="onFileSelected"
@@ -71,10 +92,20 @@
                 </div>
                 <p class="dropzone-text">Tarik & lepas file di sini atau klik untuk mencari</p>
                 <p class="dropzone-specs">
-                  Format yang didukung: <strong>WEBP, PDF, GIF</strong>
+                  <template v-if="uploadTarget === 'document'">
+                    Kategori Dokumen Sertifikat: <strong>Khusus WEBP</strong>
+                  </template>
+                  <template v-else>
+                    Format yang didukung: <strong>WEBP, GIF</strong>
+                  </template>
                 </p>
                 <p class="dropzone-limits">
-                  Maks. 2MB untuk Foto/PDF &bull; Maks. 10MB untuk GIF &bull; Maks. 5 File
+                  <template v-if="uploadTarget === 'document'">
+                    Maks. 2MB per WEBP Sertifikat &bull; Maks. 5 File
+                  </template>
+                  <template v-else>
+                    Maks. 2MB untuk WEBP &bull; Maks. 10MB untuk GIF &bull; Maks. 5 File
+                  </template>
                 </p>
               </div>
             </div>
@@ -155,7 +186,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, type Component } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Image,
   FileText,
@@ -170,7 +201,12 @@ import {
 } from 'lucide-vue-next'
 import { useMediaLibraryStore } from '../../stores/mediaLibrary'
 import { productFeedback } from '../../composables/useProductFeedback'
-import { MEDIA_LIBRARY_FILE_ACCEPT, validateMediaUploadFile } from '../../lib/mediaUploadRules'
+import {
+  CERTIFICATE_DOCUMENT_FILE_ACCEPT,
+  isCertificateDocumentAsset,
+  MEDIA_LIBRARY_FILE_ACCEPT,
+  validateMediaUploadFile
+} from '../../lib/mediaUploadRules'
 
 interface MediaCategory {
   id: 'upload' | 'images' | 'videos' | 'documents'
@@ -192,18 +228,20 @@ interface UploadedFileItem {
   file: File
 }
 
+const route = useRoute()
 const router = useRouter()
 const library = useMediaLibraryStore()
 const isUploading = ref(false)
+const uploadTarget = ref<'library' | 'document'>('library')
 const isDragActive = ref(false)
 const isSubmitting = ref(false)
 const errorMessage = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploadedFiles = ref<UploadedFileItem[]>([])
 
-const imageCount = computed(() => library.assets.filter((asset) => asset.mimeType.startsWith('image/')).length)
+const imageCount = computed(() => library.assets.filter((asset) => asset.mimeType.startsWith('image/') && !isCertificateDocumentAsset(asset)).length)
 const videoCount = computed(() => library.assets.filter((asset) => asset.mimeType.startsWith('video/')).length)
-const documentCount = computed(() => library.assets.filter((asset) => asset.mimeType === 'application/pdf').length)
+const documentCount = computed(() => library.assets.filter((asset) => isCertificateDocumentAsset(asset)).length)
 
 const mediaCategories = computed<MediaCategory[]>(() => [
   {
@@ -239,7 +277,7 @@ const mediaCategories = computed<MediaCategory[]>(() => [
   {
     id: 'documents',
     title: 'Dokumen',
-    description: 'Semua file dokumen dari koleksi Anda',
+    description: 'Semua file WEBP sertifikat dari koleksi Anda',
     icon: FileText,
     badge: documentCount.value,
     actionIcon: Eye,
@@ -257,6 +295,10 @@ const removeAfterEach = router.afterEach((to) => {
 })
 
 onMounted(async () => {
+  if (route.query.upload === 'document') {
+    uploadTarget.value = 'document'
+    isUploading.value = true
+  }
   try {
     await library.refresh()
   } catch (error) {
@@ -264,6 +306,13 @@ onMounted(async () => {
     productFeedback.error('Media tidak dapat dimuat', errorMessage.value)
   }
 })
+
+function setUploadTarget(target: 'library' | 'document'): void {
+  if (uploadTarget.value === target) return
+  uploadTarget.value = target
+  uploadedFiles.value = []
+  errorMessage.value = ''
+}
 
 onUnmounted(() => removeAfterEach())
 
@@ -315,7 +364,7 @@ function validateAndAddFiles(files: FileList): void {
   for (const file of Array.from(files)) {
     let extension: string
     try {
-      extension = validateMediaUploadFile(file, 'library').extension
+      extension = validateMediaUploadFile(file, uploadTarget.value === 'document' ? 'document' : 'library').extension
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'File tidak dapat divalidasi.')
       return
@@ -358,9 +407,14 @@ async function submitUploads(): Promise<void> {
   errorMessage.value = ''
   const uploadCount = uploadedFiles.value.length
   try {
-    for (const file of uploadedFiles.value) await library.upload(file.file)
+    for (const file of uploadedFiles.value) await library.upload(file.file, { category: uploadTarget.value })
     uploadedFiles.value = []
-    productFeedback.success('Upload selesai', `${uploadCount} file berhasil ditambahkan ke Media Library.`)
+    productFeedback.success(
+      'Upload selesai',
+      uploadTarget.value === 'document'
+        ? `${uploadCount} WEBP sertifikat berhasil ditambahkan ke Galeri Dokumen.`
+        : `${uploadCount} file berhasil ditambahkan ke Media Library.`
+    )
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Upload media gagal.'
     productFeedback.error('Upload media gagal', errorMessage.value)
@@ -378,6 +432,40 @@ async function submitUploads(): Promise<void> {
   flex-direction: column;
   padding: 0 2rem 2rem;
   font-family: 'Inter', system-ui, sans-serif;
+}
+
+.upload-target-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 5px;
+  border-radius: 14px;
+  background: #EFE9DD;
+  border: 1px solid rgba(90, 62, 53, 0.14);
+}
+
+.upload-target-btn {
+  min-height: 38px;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #6B5348;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.upload-target-btn:hover {
+  color: #49362F;
+}
+
+.upload-target-btn.active {
+  background: #8D363A;
+  color: #FFFDF8;
+  box-shadow: 0 4px 12px rgba(141, 54, 58, 0.22);
 }
 
 .media-grid {

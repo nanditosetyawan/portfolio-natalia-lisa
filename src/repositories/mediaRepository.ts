@@ -109,13 +109,17 @@ export async function resolveMediaAssetPreview(row: MediaAssetRow): Promise<stri
   }, localPreviewUrls.get(row.id))
 }
 
-export async function uploadLibraryMedia(file: File): Promise<LibraryMediaUpload> {
-  const validation = validateMediaUploadFile(file, 'library')
+export async function uploadLibraryMedia(
+  file: File,
+  options: { category?: 'library' | 'document' } = {}
+): Promise<LibraryMediaUpload> {
+  const isDocument = options.category === 'document'
+  const validation = validateMediaUploadFile(file, isDocument ? 'document' : 'library')
   const assetId = crypto.randomUUID()
-  const storagePath = `draft/library/${assetId}.${validation.extension}`
-  const dimensions = validation.kind === 'image'
-    ? await imageDimensions(file)
-    : { width: null, height: null }
+  const storagePath = isDocument
+    ? `draft/library/documents/${assetId}.${validation.extension}`
+    : `draft/library/${assetId}.${validation.extension}`
+  const dimensions = await imageDimensions(file)
   const now = new Date().toISOString()
   const row: MediaAssetRow = {
     id: assetId,

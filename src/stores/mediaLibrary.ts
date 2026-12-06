@@ -169,6 +169,41 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
         accumulator.row = row
         accumulators.set(row.id, accumulator)
       }
+      const markCertificateCardUsages = (
+        snapshot: EditorSnapshot,
+        source: 'draft' | 'published',
+        revision: RevisionRecord | null
+      ) => {
+        if (!Array.isArray(snapshot.certificateCards)) return
+        for (const card of snapshot.certificateCards) {
+          const slots: Array<{ role: string; source: string }> = [
+            { role: 'certificate-thumbnail', source: card.thumbnail?.source ?? '' },
+            ...(card.detailImages ?? []).map((img, idx) => ({ role: `certificate-detail-${idx + 1}`, source: img?.source ?? '' }))
+          ]
+          for (const slot of slots) {
+            if (!slot.source) continue
+            for (const row of metadataRows) {
+              if (!slot.source.includes(row.id) && !(row.storage_path && slot.source.includes(row.storage_path))) continue
+              const accumulator = accumulators.get(row.id)
+              if (!accumulator) continue
+              accumulator.locations.add(source)
+              accumulator.usages.push({
+                id: `${source}:${revision?.id ?? 'cert'}:${card.id}:${slot.role}`,
+                entityId: card.id,
+                label: card.title || 'Sertifikat',
+                section: 'Certificate',
+                role: slot.role,
+                source,
+                revisionId: revision?.id ?? null,
+                revisionNumber: revision?.revision_number ?? null,
+                usedAt: revision?.updated_at ?? null
+              })
+            }
+          }
+        }
+      }
+      for (const draft of drafts) markCertificateCardUsages(draft.revision.snapshot, 'draft', draft.revision)
+      if (published) markCertificateCardUsages(published.snapshot, 'published', published)
       rows.value = Object.fromEntries(metadataRows.map((row) => [row.id, row]))
 
       const nextAssets = await Promise.all([...accumulators.entries()].map(async ([id, accumulator]): Promise<MediaLibraryAsset> => {
@@ -248,11 +283,11 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
     synchronizeFavorites()
   }
 
-  async function upload(file: File): Promise<MediaLibraryAsset> {
+  async function upload(file: File, options: { category?: 'library' | 'document' } = {}): Promise<MediaLibraryAsset> {
     mutating.value = true
     error.value = ''
     try {
-      const result = await uploadLibraryMedia(file)
+      const result = await uploadLibraryMedia(file, options)
       await refresh()
       const asset = assets.value.find((candidate) => candidate.id === result.row.id)
       if (!asset) throw new Error('Uploaded asset was not indexed.')

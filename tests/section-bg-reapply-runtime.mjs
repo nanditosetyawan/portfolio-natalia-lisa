@@ -239,7 +239,7 @@ try {
     { bgId: 'college-section-bg', hex: '#3b2459', rgb: 'rgb(59, 36, 89)', childId: 'college-frame-front' },
     { bgId: 'shs-section-bg', hex: '#264d47', rgb: 'rgb(38, 77, 71)', childId: 'shs-frame-front' },
     { bgId: 'experience-section-bg', hex: '#592e2e', rgb: 'rgb(89, 46, 46)', childId: 'experience-frame-klinik-1' },
-    { bgId: 'certificate-section-bg', hex: '#2d3e2d', rgb: 'rgb(45, 62, 45)', childId: 'cert-a' },
+    { bgId: 'certificate-section-bg', hex: '#2d3e2d', rgb: 'rgb(45, 62, 45)', childId: 'certificate-card' },
     { bgId: 'contact-section-bg', hex: '#1e2b3c', rgb: 'rgb(30, 43, 60)', childId: 'contact' }
   ]
 

@@ -1,117 +1,286 @@
 <template>
-  <div class="admin-certificates">
+  <section class="library-page admin-certificates">
     <header class="library-heading">
       <div>
         <p class="eyebrow">Workspace</p>
         <h1>Manage Certifikat</h1>
-        <p>Kelola sertifikat yang tampil di halaman utama.</p>
+        <p>Kelola data sertifikat dan sinkronkan ke draf halaman utama.</p>
       </div>
     </header>
 
     <div class="certificates-toolbar">
       <div class="toolbar-left">
-        <button class="pill-btn add-btn" @click="openAddModal">
-          + Tambah Sertifikat Baru
+        <button type="button" class="add-btn" @click="openAddModal">
+          <Plus :size="16" stroke-width="2.5" />
+          <span>Tambah Sertifikat</span>
         </button>
         <span class="cert-count">{{ certificates.length }} / 20 Sertifikat</span>
       </div>
+
       <div class="toolbar-right">
-        <div class="draft-selector">
-          <label for="draft-select" class="draft-label">Draf terpilih:</label>
+        <div class="draft-sync-bar">
+          <label for="draft-select" class="draft-label">
+            <Layers :size="14" aria-hidden="true" />
+            <span>Draf</span>
+          </label>
           <div class="draft-dropdown-wrapper">
-            <select id="draft-select" v-model="selectedDraftId" class="draft-dropdown" :disabled="loadingDrafts">
-              <option disabled value="">-- Pilih Draf --</option>
+            <select
+              id="draft-select"
+              v-model="selectedDraftId"
+              class="draft-dropdown"
+              :disabled="loadingDrafts || draftsList.length === 0"
+            >
+              <option disabled value="">
+                {{ loadingDrafts ? 'Memuat draf...' : 'Belum ada draf tersimpan' }}
+              </option>
               <option v-for="draft in draftsList" :key="draft.revision.id" :value="draft.revision.id">
-                Draf {{ draft.revision.revision_number }} ({{ new Date(draft.revision.updated_at).toLocaleString('id-ID') }})
+                {{ formatDraftOptionLabel(draft) }}
               </option>
             </select>
-            <ChevronDown class="draft-dropdown-icon" :size="16" />
+            <span class="draft-dropdown-chevron" aria-hidden="true">
+              <ChevronDown :size="15" stroke-width="2.2" />
+            </span>
           </div>
+          <button
+            type="button"
+            class="update-btn"
+            @click="syncToDraft"
+            :disabled="!selectedDraftId || isSyncing"
+          >
+            <RefreshCw :size="14" :class="{ spin: isSyncing }" />
+            <span>{{ isSyncing ? 'Menyinkronkan...' : 'Update' }}</span>
+          </button>
         </div>
-        <button class="pill-btn update-btn" @click="syncToDraft" :disabled="!selectedDraftId || isSyncing">
-          {{ isSyncing ? 'Menyinkronkan...' : 'Update' }}
-        </button>
       </div>
     </div>
 
     <!-- ADD / EDIT MODAL -->
-    <div v-if="showModal" class="modal-backdrop" @click.self="closeModal">
-      <div class="modal-content">
-        <h2>{{ isEditing ? 'Edit Sertifikat' : 'Tambah Sertifikat' }}</h2>
+    <div v-if="showModal" class="modal-backdrop" @click.self="handleModalBackdropClick">
+      <div class="modal-content cert-form-modal" role="dialog" aria-modal="true" aria-labelledby="cert-form-title">
+        <header class="modal-header">
+          <div>
+            <p class="modal-eyebrow">Data Sertifikat</p>
+            <h2 id="cert-form-title">{{ isEditing ? 'Edit Sertifikat' : 'Tambah Sertifikat' }}</h2>
+            <p class="modal-subtitle">Isi informasi lengkap sertifikat lalu pilih thumbnail dari Galeri Dokumen.</p>
+          </div>
+          <button type="button" class="modal-close-btn" aria-label="Tutup form sertifikat" @click="closeModal" :disabled="isUploading">
+            <X :size="18" />
+          </button>
+        </header>
+
         <form @submit.prevent="submitCertificate" class="cert-form">
+          <div class="cert-form-body">
           <div class="form-group">
-            <label>Title</label>
-            <input v-model="formTitle" type="text" required placeholder="Contoh: Sertifikat A" />
-          </div>
-          <div class="form-group">
-            <label>Date / Year</label>
-            <input v-model="formDate" type="month" required />
-          </div>
-          <div class="form-group">
-            <label>Description (Maksimal 355 karakter)</label>
-            <textarea v-model="formDescription" required rows="3" maxlength="355" placeholder="Deskripsi singkat..."></textarea>
+            <label for="cert-title-input">Judul Sertifikat</label>
+            <input
+              id="cert-title-input"
+              v-model="formTitle"
+              type="text"
+              required
+              placeholder="Contoh: Sertifikat Kompetensi Keperawatan"
+            />
           </div>
 
-          <!-- Thumbnail -->
-          <div class="form-group file-group">
-            <label>Thumbnail (Wajib, Max 100KB, WEBP)</label>
-            <div v-if="isEditing && existingThumb && !formThumbFile" class="existing-preview">
-              <img :src="getMediaUrl(existingThumb.media_asset_id)" alt="thumb" />
-              <span>Ganti file di bawah ini untuk mengubah gambar.</span>
+          <!-- FULL DATE RANGE / NOW -->
+          <div class="form-group date-range-section">
+            <div class="field-label-row">
+              <label for="cert-start-date">Periode Tanggal (Hari, Tanggal, Bulan, Tahun)</label>
+              <label class="now-toggle">
+                <input v-model="formIsNow" type="checkbox" data-test="cert-now-toggle" />
+                <span>Sampai Sekarang (Now)</span>
+              </label>
             </div>
-            <label class="file-drop-area">
-              <ImageIcon :size="24" stroke-width="1.5" />
-              <span>{{ formThumbFile ? formThumbFile.name : 'Pilih File Thumbnail...' }}</span>
-              <input type="file" accept=".webp,image/webp" :required="!isEditing" @change="handleThumbFile" class="hidden-input" />
-            </label>
+            <div class="date-range-grid">
+              <div class="date-input-card">
+                <span class="date-sub-label">Tanggal Mulai</span>
+                <input
+                  id="cert-start-date"
+                  v-model="formStartDate"
+                  type="date"
+                  required
+                  data-test="cert-start-date"
+                />
+              </div>
+              <div class="date-input-card" :class="{ 'is-disabled': formIsNow }">
+                <span class="date-sub-label">Tanggal Selesai {{ formIsNow ? '(Now)' : '(Opsional)' }}</span>
+                <input
+                  id="cert-end-date"
+                  v-model="formEndDate"
+                  type="date"
+                  :disabled="formIsNow"
+                  :min="formStartDate || undefined"
+                  data-test="cert-end-date"
+                />
+              </div>
+            </div>
+            <div v-if="formattedDatePreview" class="date-preview-pill">
+              <Calendar :size="14" aria-hidden="true" />
+              <span>{{ formattedDatePreview }}</span>
+            </div>
           </div>
 
-          <!-- Detail Images -->
-          <div class="form-group file-group">
-            <label>Gambar Sertifikat (Max 3, Max 500KB/foto, WEBP)</label>
-            
-            <div v-if="isEditing && existingDetails.length > 0" class="selected-files-list">
-              <div v-for="(d, index) in existingDetails" :key="d.id" class="selected-file-item">
+          <div class="form-group">
+            <div class="field-label-row">
+              <label for="cert-desc-input">Deskripsi</label>
+              <span class="char-counter" :class="{ 'near-limit': formDescription.length >= 320 }">
+                {{ formDescription.length }} / 355
+              </span>
+            </div>
+            <textarea
+              id="cert-desc-input"
+              v-model="formDescription"
+              required
+              rows="3"
+              maxlength="355"
+              placeholder="Ringkasan singkat penyelenggara atau pencapaian sertifikat..."
+            ></textarea>
+          </div>
+
+          <!-- THUMBNAIL (MEDIA GALLERY DOKUMEN ONLY — NO DIRECT UPLOAD) -->
+          <div class="form-group media-section">
+            <div class="field-label-row">
+              <label>Thumbnail (Galeri Dokumen WEBP)</label>
+              <button type="button" class="text-link-btn" @click="goToDocumentUpload">
+                Kelola Galeri Dokumen
+              </button>
+            </div>
+
+            <div v-if="activeThumbPreviewUrl" class="selected-thumb-card">
+              <img :src="activeThumbPreviewUrl" alt="Preview thumbnail sertifikat" class="thumb-preview-img" />
+              <div class="selected-thumb-meta">
+                <strong>{{ activeThumbName }}</strong>
+                <span>Diambil dari Galeri Dokumen (WEBP Sertifikat)</span>
+              </div>
+              <button
+                type="button"
+                class="secondary-picker-btn"
+                data-test="pick-thumb-btn"
+                @click="openDocumentPicker('thumbnail')"
+              >
+                <FolderOpen :size="15" />
+                <span>Ganti</span>
+              </button>
+            </div>
+
+            <button
+              v-else
+              type="button"
+              class="gallery-picker-trigger"
+              data-test="pick-thumb-btn"
+              @click="openDocumentPicker('thumbnail')"
+            >
+              <span class="trigger-icon-wrap">
+                <ImageIcon :size="20" stroke-width="1.75" />
+              </span>
+              <span class="trigger-copy">
+                <strong>Pilih Thumbnail dari Galeri Dokumen</strong>
+                <small>Gunakan gambar WEBP sertifikat yang sudah diunggah di Media → Dokumen.</small>
+              </span>
+            </button>
+          </div>
+
+          <!-- DETAIL IMAGES (GALLERY DOKUMEN + OPTIONAL WEBP UPLOAD, MAX 3) -->
+          <div class="form-group media-section">
+            <div class="field-label-row">
+              <label>Gambar Detail Sertifikat (Maks. 3)</label>
+              <span class="detail-quota">{{ totalDetailCount }} / 3</span>
+            </div>
+
+            <div v-if="totalDetailCount > 0" class="selected-files-list">
+              <div v-for="(d, index) in existingDetails" :key="`existing-${d.id}`" class="selected-file-item">
                 <img :src="getMediaUrl(d.media_asset_id)" alt="detail preview" class="tiny-preview" />
                 <span class="file-name">Foto Tersimpan {{ index + 1 }}</span>
-                <button type="button" class="remove-file-btn" @click="removeExistingDetail(index)">X</button>
+                <button type="button" class="remove-file-btn" aria-label="Hapus foto tersimpan" @click="removeExistingDetail(index)">
+                  <X :size="14" />
+                </button>
               </div>
-            </div>
 
-            <div v-if="formDetailFiles.length > 0" class="selected-files-list">
-              <div v-for="(file, index) in formDetailFiles" :key="index" class="selected-file-item">
+              <div v-for="(asset, index) in selectedDetailAssets" :key="`gallery-${asset.id}-${index}`" class="selected-file-item">
+                <img v-if="asset.thumbnailUrl || asset.sourceUrl" :src="asset.thumbnailUrl || asset.sourceUrl" alt="detail preview" class="tiny-preview" />
+                <ImageIcon v-else :size="16" class="tiny-icon" />
+                <span class="file-name">{{ asset.name }}</span>
+                <button type="button" class="remove-file-btn" aria-label="Hapus foto galeri" @click="removeSelectedDetailAsset(index)">
+                  <X :size="14" />
+                </button>
+              </div>
+
+              <div v-for="(file, index) in formDetailFiles" :key="`upload-${file.name}-${index}`" class="selected-file-item">
                 <ImageIcon :size="16" class="tiny-icon" />
                 <span class="file-name">{{ file.name }}</span>
-                <button type="button" class="remove-file-btn" @click="removeDetailFile(index)">X</button>
+                <button type="button" class="remove-file-btn" aria-label="Hapus file upload" @click="removeDetailFile(index)">
+                  <X :size="14" />
+                </button>
               </div>
             </div>
 
-            <label class="file-drop-area" v-if="(existingDetails.length + formDetailFiles.length) < 3">
-              <ImageIcon :size="24" stroke-width="1.5" />
-              <span>Tambah File Detail...</span>
-              <input type="file" accept=".webp,image/webp" multiple @change="handleDetailFiles" class="hidden-input" />
-            </label>
-            <small v-if="(existingDetails.length + formDetailFiles.length) >= 3" style="color:var(--admin-primary)">Maksimal 3 foto detail sudah tercapai.</small>
+            <div v-if="totalDetailCount < 3" class="detail-actions-row">
+              <button
+                type="button"
+                class="detail-gallery-btn"
+                data-test="pick-detail-btn"
+                @click="openDocumentPicker('detail')"
+              >
+                <FolderOpen :size="16" />
+                <span>Pilih dari Galeri Dokumen</span>
+              </button>
+              <label class="detail-upload-btn">
+                <Upload :size="15" />
+                <span>Upload WEBP</span>
+                <input type="file" accept=".webp,image/webp" multiple @change="handleDetailFiles" class="hidden-input" />
+              </label>
+            </div>
+            <p v-else class="detail-limit-note">Maksimal 3 gambar detail sudah tercapai.</p>
           </div>
 
-          <p v-if="uploadError" class="error-msg">{{ uploadError }}</p>
-          <p v-if="isUploading" class="uploading-msg">Menyimpan... {{ uploadProgress }}</p>
+          <p v-if="uploadError" class="error-msg" role="alert">{{ uploadError }}</p>
+          <p v-if="isUploading" class="uploading-msg">{{ uploadProgress || 'Menyimpan...' }}</p>
+          </div>
 
           <div class="modal-actions">
-            <button type="button" @click="closeModal" :disabled="isUploading">Batal</button>
-            <button type="submit" class="primary-btn" :disabled="isUploading">Simpan</button>
+            <button type="button" class="cancel-btn" @click="closeModal" :disabled="isUploading">Batal</button>
+            <button type="submit" class="primary-btn" :disabled="isUploading">
+              {{ isUploading ? 'Menyimpan...' : 'Simpan Sertifikat' }}
+            </button>
           </div>
         </form>
       </div>
     </div>
 
+    <!-- ASSET PICKER MODAL (REUSED FROM EDITOR — GALERI DOKUMEN WEBP) -->
+    <AssetPickerModal
+      :open="pickerMode !== null"
+      category="document"
+      :allow-upload="false"
+      centered
+      :mode="pickerMode === 'thumbnail' ? 'replace' : 'insert'"
+      :current-asset-id="pickerMode === 'thumbnail' ? currentThumbAssetId : null"
+      eyebrow="Galeri Dokumen"
+      :custom-title="pickerMode === 'thumbnail' ? 'Pilih Thumbnail Sertifikat' : 'Pilih Gambar Detail Sertifikat'"
+      :custom-description="pickerMode === 'thumbnail'
+        ? 'Pilih satu file WEBP sertifikat dari Media → Dokumen sebagai thumbnail.'
+        : 'Pilih gambar WEBP sertifikat dari Media → Dokumen untuk tampilan detail.'"
+      :custom-action-label="pickerMode === 'thumbnail' ? 'Gunakan Thumbnail' : 'Tambahkan Gambar'"
+      @apply="handleDocumentAssetPicked"
+      @close="pickerMode = null"
+    />
+
     <!-- DELETE CONFIRMATION MODAL -->
     <div v-if="deleteConfirmTarget" class="modal-backdrop" @click.self="cancelDeleteCertificate">
       <div class="modal-content delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="cert-delete-dialog-title">
-        <h2 id="cert-delete-dialog-title">Hapus Sertifikat?</h2>
+        <header class="modal-header modal-header-compact">
+          <div>
+            <p class="modal-eyebrow">Konfirmasi Hapus</p>
+            <h2 id="cert-delete-dialog-title">Hapus Sertifikat?</h2>
+          </div>
+          <button type="button" class="modal-close-btn" aria-label="Tutup konfirmasi hapus" @click="cancelDeleteCertificate" :disabled="Boolean(isDeleting)">
+            <X :size="18" />
+          </button>
+        </header>
+
         <p class="delete-confirm-desc">
-          Sertifikat <strong>{{ deleteConfirmTarget.title }}</strong> beserta fotonya akan dihapus dari daftar Manage Certifikat.
+          Sertifikat <strong>{{ deleteConfirmTarget.title }}</strong> beserta relasi fotonya akan dihapus dari daftar Manage Certifikat.
         </p>
+
         <div v-if="deleteReferencingPublished" class="delete-published-warning" role="alert">
           <p class="delete-published-warning-title">
             Sertifikat ini sedang tayang di situs Published aktif (Revisi #{{ deleteReferencingPublished.revision_number }}):
@@ -120,6 +289,7 @@
             Sertifikat ini akan tetap tampil di situs publik hingga Anda melakukan <strong>Update ke Draf</strong> lalu <strong>Publish ulang</strong>. File gambarnya di Storage tetap dipertahankan agar foto di situs publik tidak putus (404).
           </p>
         </div>
+
         <div v-if="deleteReferencingDrafts.length > 0" class="delete-draft-warning" role="alert">
           <p class="delete-draft-warning-title">
             Sertifikat ini sedang dipakai di {{ deleteReferencingDrafts.length }} Draf:
@@ -127,15 +297,16 @@
           <ul class="delete-draft-list">
             <li v-for="draft in deleteReferencingDrafts" :key="draft.revision.id">
               <strong>Draf #{{ draft.revision.revision_number }}</strong>
-              <span>({{ new Date(draft.revision.updated_at).toLocaleString('id-ID') }})</span>
+              <span>({{ formatShortTimestamp(draft.revision.updated_at) }})</span>
             </li>
           </ul>
           <p class="delete-draft-warning-note">
             Jika tetap dihapus, sertifikat ini juga akan otomatis dihapus dari Draf tersebut.
           </p>
         </div>
+
         <div class="modal-actions">
-          <button type="button" @click="cancelDeleteCertificate" :disabled="Boolean(isDeleting)">Batal</button>
+          <button type="button" class="cancel-btn" @click="cancelDeleteCertificate" :disabled="Boolean(isDeleting)">Batal</button>
           <button type="button" class="danger-confirm-btn" @click="confirmDeleteCertificate" :disabled="Boolean(isDeleting)">
             {{ isDeleting ? 'Menghapus...' : ((deleteReferencingDrafts.length > 0 || deleteReferencingPublished) ? 'Tetap Hapus' : 'Hapus') }}
           </button>
@@ -145,10 +316,11 @@
 
     <!-- CERTIFICATES LIST -->
     <div class="certificates-list" v-if="!loading">
-      <div 
-        v-for="(cert, index) in certificates" 
-        :key="cert.id" 
+      <div
+        v-for="(cert, index) in certificates"
+        :key="cert.id"
         class="cert-item"
+        :class="{ 'is-expanded': isExpanded(cert.id) }"
         :draggable="true"
         @dragstart="onDragStart($event, index)"
         @dragover.prevent="onDragOver($event, index)"
@@ -156,26 +328,48 @@
         @dragend="onDragEnd"
       >
         <div class="cert-header" @click="toggleCard(cert.id)">
-          <div class="cert-drag-handle" @click.stop>☰</div>
+          <div class="cert-drag-handle" title="Geser untuk mengubah urutan" @click.stop>
+            <GripVertical :size="18" />
+          </div>
           <div class="cert-thumb">
-            <img :src="getMediaUrl(cert.thumbnail?.media_asset_id)" alt="thumb" v-if="cert.thumbnail"/>
-            <div class="no-thumb" v-else>No Thumb</div>
+            <img :src="getMediaUrl(cert.thumbnail?.media_asset_id)" alt="thumb" v-if="cert.thumbnail" />
+            <div class="no-thumb" v-else>
+              <ImageIcon :size="20" stroke-width="1.5" />
+            </div>
           </div>
           <div class="cert-info">
             <h3>{{ cert.title }}</h3>
-            <span class="cert-date">{{ cert.date }}</span>
+            <span class="cert-date">
+              <Calendar :size="13" aria-hidden="true" />
+              <span>{{ cert.date }}</span>
+            </span>
             <p class="cert-desc">{{ cert.description }}</p>
-            <div class="cert-images-count">
-              {{ cert.details.length }} Gambar Detail
-            </div>
           </div>
           <div class="cert-actions" @click.stop>
-            <button @click="openEditModal(cert)" class="edit-btn" :disabled="isDeleting === cert.id || checkingDeleteId === cert.id">Edit</button>
-            <button @click="requestDeleteCertificate(cert)" class="delete-btn" :disabled="isDeleting === cert.id || checkingDeleteId === cert.id">
+            <button
+              type="button"
+              @click="openEditModal(cert)"
+              class="edit-btn"
+              :disabled="isDeleting === cert.id || checkingDeleteId === cert.id"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              @click="requestDeleteCertificate(cert)"
+              class="delete-btn"
+              :disabled="isDeleting === cert.id || checkingDeleteId === cert.id"
+            >
               {{ isDeleting === cert.id || checkingDeleteId === cert.id ? '...' : 'Hapus' }}
             </button>
-            <button class="expand-btn" aria-label="Toggle" @click="toggleCard(cert.id)">
-              <ChevronDown :class="{ 'is-rotated': isExpanded(cert.id) }" :size="20" stroke-width="2.5" />
+            <button
+              type="button"
+              class="expand-btn"
+              :aria-expanded="isExpanded(cert.id)"
+              aria-label="Lihat detail sertifikat"
+              @click="toggleCard(cert.id)"
+            >
+              <ChevronDown :class="{ 'is-rotated': isExpanded(cert.id) }" :size="18" stroke-width="2.2" />
             </button>
           </div>
         </div>
@@ -198,8 +392,10 @@
                 <button
                   v-for="(_, i) in cert.details"
                   :key="i"
+                  type="button"
                   class="slide-dot"
                   :class="{ 'is-active': (currentSlides[cert.id] ?? 0) === i }"
+                  :aria-label="`Slide ${i + 1}`"
                   @click.stop="goToSlide(cert.id, i)"
                 />
               </div>
@@ -207,29 +403,57 @@
           </div>
         </Transition>
       </div>
-      
+
       <div v-if="certificates.length === 0" class="empty-state">
-        Belum ada sertifikat. Klik tombol di atas untuk menambah.
+        <p class="empty-title">Belum ada sertifikat</p>
+        <p class="empty-desc">Klik tombol <strong>Tambah Sertifikat</strong> di atas untuk menambahkan data baru.</p>
       </div>
     </div>
     <div v-else class="loading-state">
-      Loading certificates...
+      Memuat daftar sertifikat...
     </div>
-  </div>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, reactive, onBeforeUnmount, watch } from 'vue'
-import { Image as ImageIcon, ChevronDown } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  Calendar,
+  ChevronDown,
+  FolderOpen,
+  GripVertical,
+  Image as ImageIcon,
+  Layers,
+  Plus,
+  RefreshCw,
+  Upload,
+  X
+} from 'lucide-vue-next'
 import { supabaseClient } from '../../lib/supabaseClient'
 import { supabasePublicStorageUrl } from '../../lib/supabaseRest'
+import { isManagedLibraryPath } from '../../repositories/mediaRepository'
 import { useCertificatesStore } from '../../stores/certificates'
-import { editorDraftRepository, editorPublishRepository, type RevisionRecord, type SaveDraftResult } from '../../repositories/editorRevisionRepository'
+import { useEditorStore } from '../../stores/editor'
+import { useMediaLibraryStore } from '../../stores/mediaLibrary'
+import {
+  editorDraftRepository,
+  editorPublishRepository,
+  type RevisionRecord,
+  type SaveDraftResult
+} from '../../repositories/editorRevisionRepository'
 import { productFeedback } from '../../composables/useProductFeedback'
-import { cloneCertificateCard } from '../../data/default/certificates'
+import { cloneCertificateCard, type CertificateCard } from '../../data/default/certificates'
+import type { MediaLibraryAsset } from '../../types/mediaLibrary'
+import AssetPickerModal from './components/AssetPickerModal.vue'
 
 const PORTFOLIO_MEDIA_BUCKET = 'portfolio-media'
+const PERSISTED_WORKSPACE_KEY = 'portfolio:editor-unsaved-workspace:v1'
+
+const router = useRouter()
 const certificatesStore = useCertificatesStore()
+const editorStore = useEditorStore()
+const mediaLibrary = useMediaLibraryStore()
 
 // Draft Sync State
 const draftsList = ref<SaveDraftResult[]>([])
@@ -258,6 +482,7 @@ interface CertMediaMeta {
   storage_bucket: string | null
   storage_path: string | null
   source_url: string | null
+  alt_text?: string | null
 }
 
 const certificates = ref<Certificate[]>([])
@@ -268,12 +493,16 @@ const loading = ref(true)
 const showModal = ref(false)
 const isEditing = ref(false)
 const editingCertId = ref<string | null>(null)
+const pickerMode = ref<'thumbnail' | 'detail' | null>(null)
 
 // Form State
 const formTitle = ref('')
-const formDate = ref('')
+const formStartDate = ref('')
+const formEndDate = ref('')
+const formIsNow = ref(false)
 const formDescription = ref('')
-const formThumbFile = ref<File | null>(null)
+const selectedThumbAsset = ref<MediaLibraryAsset | null>(null)
+const selectedDetailAssets = ref<MediaLibraryAsset[]>([])
 const formDetailFiles = ref<File[]>([])
 const existingThumb = ref<CertImage | null>(null)
 const existingDetails = ref<CertImage[]>([])
@@ -296,9 +525,157 @@ const expandedCards = ref<Set<string>>(new Set())
 const currentSlides = reactive<Record<string, number>>({})
 const slideTimers: Record<string, ReturnType<typeof setInterval>> = {}
 
+const INDONESIAN_MONTHS: Record<string, number> = {
+  januari: 1, jan: 1, january: 1,
+  februari: 2, feb: 2, february: 2,
+  maret: 3, mar: 3, march: 3,
+  april: 4, apr: 4,
+  mei: 5, may: 5,
+  juni: 6, jun: 6, june: 6,
+  juli: 7, jul: 7, july: 7,
+  agustus: 8, agu: 8, agt: 8, aug: 8, august: 8,
+  september: 9, sep: 9, sept: 9,
+  oktober: 10, okt: 10, oct: 10, october: 10,
+  november: 11, nov: 11,
+  desember: 12, des: 12, dec: 12, december: 12
+}
+
+const fullDateFormatter = new Intl.DateTimeFormat('id-ID', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric'
+})
+
+function formatIsoToIndonesianFullDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return ''
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  if (
+    Number.isNaN(date.getTime())
+    || date.getFullYear() !== year
+    || date.getMonth() !== month - 1
+    || date.getDate() !== day
+  ) {
+    return ''
+  }
+  return fullDateFormatter.format(date)
+}
+
+function formatCertificateDateRange(startIso: string, endIso: string, isNow: boolean): string {
+  const formattedStart = formatIsoToIndonesianFullDate(startIso)
+  if (!formattedStart) return ''
+  if (isNow) return `${formattedStart} – Now`
+  const formattedEnd = formatIsoToIndonesianFullDate(endIso)
+  if (formattedEnd) return `${formattedStart} – ${formattedEnd}`
+  return formattedStart
+}
+
+function parseSingleDateToken(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+
+  const isoDay = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+  if (isoDay) return trimmed
+
+  const isoMonth = /^(\d{4})-(\d{2})$/.exec(trimmed)
+  if (isoMonth) return `${isoMonth[1]}-${isoMonth[2]}-01`
+
+  const yearOnly = /^(\d{4})$/.exec(trimmed)
+  if (yearOnly) return `${yearOnly[1]}-01-01`
+
+  const cleaned = trimmed.replace(/^[A-Za-zÀ-ÿ]+,\s*/u, '')
+  const dmy = /^(\d{1,2})\s+([A-Za-zÀ-ÿ]+)\s+(\d{4})$/u.exec(cleaned)
+  if (dmy) {
+    const day = Number(dmy[1])
+    const month = INDONESIAN_MONTHS[dmy[2].toLowerCase()]
+    const year = Number(dmy[3])
+    if (month && day >= 1 && day <= 31) {
+      return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    }
+  }
+
+  const my = /^([A-Za-zÀ-ÿ]+)\s+(\d{4})$/u.exec(cleaned)
+  if (my) {
+    const month = INDONESIAN_MONTHS[my[1].toLowerCase()]
+    const year = Number(my[2])
+    if (month) return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`
+  }
+
+  return ''
+}
+
+function parseStoredCertificateDate(raw: string): { startDate: string; endDate: string; isNow: boolean } {
+  const trimmed = (raw || '').trim()
+  if (!trimmed) return { startDate: '', endDate: '', isNow: false }
+
+  const single = parseSingleDateToken(trimmed)
+  if (single) return { startDate: single, endDate: '', isNow: false }
+
+  const parts = trimmed.split(/\s+[–—-]\s+/)
+  if (parts.length >= 2) {
+    const left = parseSingleDateToken(parts[0])
+    const rightRaw = parts.slice(1).join(' - ').trim()
+    if (/^(now|sekarang)$/i.test(rightRaw)) {
+      return { startDate: left, endDate: '', isNow: true }
+    }
+    return { startDate: left, endDate: parseSingleDateToken(rightRaw), isNow: false }
+  }
+
+  return { startDate: '', endDate: '', isNow: false }
+}
+
+const formattedDatePreview = computed(() =>
+  formatCertificateDateRange(formStartDate.value, formEndDate.value, formIsNow.value)
+)
+
+const totalDetailCount = computed(
+  () => existingDetails.value.length + selectedDetailAssets.value.length + formDetailFiles.value.length
+)
+
+const currentThumbAssetId = computed(
+  () => selectedThumbAsset.value?.id ?? existingThumb.value?.media_asset_id ?? null
+)
+
+const activeThumbPreviewUrl = computed(() => {
+  if (selectedThumbAsset.value) return selectedThumbAsset.value.thumbnailUrl || selectedThumbAsset.value.sourceUrl
+  if (existingThumb.value) return getMediaUrl(existingThumb.value.media_asset_id)
+  return ''
+})
+
+const activeThumbName = computed(() => {
+  if (selectedThumbAsset.value) return selectedThumbAsset.value.name
+  const assetId = existingThumb.value?.media_asset_id
+  if (assetId && mediaAssetsById.value[assetId]?.alt_text) return mediaAssetsById.value[assetId].alt_text!
+  return 'Thumbnail tersimpan'
+})
+
+watch(formIsNow, (isNow) => {
+  if (isNow) formEndDate.value = ''
+})
+
+function formatShortTimestamp(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(parsed)
+}
+
+function formatDraftOptionLabel(draft: SaveDraftResult): string {
+  return `Draf #${draft.revision.revision_number} · ${formatShortTimestamp(draft.revision.updated_at)}`
+}
+
 onMounted(async () => {
   await loadAvailableDrafts()
-  loadCertificates()
+  void loadCertificates()
 })
 
 async function loadAvailableDrafts() {
@@ -317,28 +694,84 @@ async function loadAvailableDrafts() {
   }
 }
 
+function collectCertificatePhotoAreaIds(cards: CertificateCard[]): Set<string> {
+  const ids = new Set<string>()
+  for (const card of cards) {
+    if (card.thumbnail?.id) ids.add(card.thumbnail.id)
+    for (const detail of card.detailImages) {
+      if (detail?.id) ids.add(detail.id)
+    }
+  }
+  return ids
+}
+
+function syncEditorMemoryAndBackupAfterDraftSave(
+  draftRevisionId: string,
+  lockVersion: number,
+  syncedCards: CertificateCard[]
+): void {
+  if (editorStore.draftRevisionId === draftRevisionId) {
+    editorStore.draftSnapshot.certificateCards = syncedCards.map((card) => cloneCertificateCard(card))
+    editorStore.draftLockVersion = lockVersion
+    if (!editorStore.hasUnsavedChanges) editorStore.syncSavedBaseline()
+  }
+
+  if (typeof window === 'undefined') return
+  try {
+    const raw = window.sessionStorage.getItem(PERSISTED_WORKSPACE_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as {
+      draftRevisionId?: string | null
+      draftLockVersion?: number | null
+      snapshot?: { certificateCards?: CertificateCard[] }
+    } | null
+    if (!parsed || parsed.draftRevisionId !== draftRevisionId || !parsed.snapshot) return
+    parsed.snapshot.certificateCards = syncedCards.map((card) => cloneCertificateCard(card))
+    parsed.draftLockVersion = lockVersion
+    window.sessionStorage.setItem(PERSISTED_WORKSPACE_KEY, JSON.stringify(parsed))
+  } catch {
+    // Session backup sync is best-effort.
+  }
+}
+
 async function syncToDraft() {
   if (!selectedDraftId.value) return
   isSyncing.value = true
   try {
-    // Refresh global certificates store to get the latest CertificateCards with images
     await certificatesStore.fetchCertificates(true)
+    if (certificatesStore.errorMessage) {
+      throw new Error(certificatesStore.errorMessage)
+    }
 
     const draft = await editorDraftRepository.loadDraft(selectedDraftId.value)
     if (!draft) throw new Error('Draf tidak ditemukan.')
 
-    // Update the snapshot's certificateCards with the current global database certificates
-    draft.revision.snapshot.certificateCards = certificatesStore.databaseCertificates.map(card => cloneCertificateCard(card))
+    const syncedCards = certificatesStore.databaseCertificates.map((card) => cloneCertificateCard(card))
+    const certPhotoAreaIds = new Set<string>([
+      ...collectCertificatePhotoAreaIds(draft.revision.snapshot.certificateCards ?? []),
+      ...collectCertificatePhotoAreaIds(syncedCards)
+    ])
 
-    await editorDraftRepository.saveDraft({
+    // Remove legacy per-photo media assignments on certificate slots so synced DB images always take effect.
+    if (draft.revision.snapshot.media && Array.isArray(draft.revision.snapshot.media.assignments)) {
+      draft.revision.snapshot.media.assignments = draft.revision.snapshot.media.assignments.filter(
+        (assignment) => !certPhotoAreaIds.has(assignment.entityId)
+      )
+    }
+
+    draft.revision.snapshot.certificateCards = syncedCards
+
+    const saved = await editorDraftRepository.saveDraft({
       snapshot: draft.revision.snapshot,
       mediaReferences: draft.mediaReferences,
       draftRevisionId: draft.revision.id,
       expectedBaseRevision: draft.revision.base_revision_number,
       expectedDraftLockVersion: draft.revision.lock_version
     })
-    
-    productFeedback.success('Sukses', 'Sertifikat berhasil disinkronkan ke draf.')
+
+    syncEditorMemoryAndBackupAfterDraftSave(saved.revision.id, saved.revision.lock_version, syncedCards)
+    await loadAvailableDrafts()
+    productFeedback.success('Sukses', `Sertifikat berhasil disinkronkan ke Draf #${saved.revision.revision_number}.`)
   } catch (error) {
     console.error('Failed to sync certificates to draft:', error)
     productFeedback.error('Gagal Menyinkronkan', error instanceof Error ? error.message : 'Terjadi kesalahan.')
@@ -348,7 +781,7 @@ async function syncToDraft() {
 }
 
 onBeforeUnmount(() => {
-  Object.keys(slideTimers).forEach(id => clearSlideTimer(id))
+  Object.keys(slideTimers).forEach((id) => clearSlideTimer(id))
 })
 
 async function loadCertificates() {
@@ -377,13 +810,14 @@ async function loadCertificates() {
     if (assetIds.length > 0) {
       const { data: assetsData } = await supabaseClient
         .from('media_assets')
-        .select('id, storage_bucket, storage_path, source_url')
+        .select('id, storage_bucket, storage_path, source_url, alt_text')
         .in('id', assetIds)
       for (const asset of (assetsData ?? []) as Array<CertMediaMeta & { id: string }>) {
         nextAssetsById[asset.id] = {
           storage_bucket: asset.storage_bucket ?? null,
           storage_path: asset.storage_path ?? null,
-          source_url: asset.source_url ?? null
+          source_url: asset.source_url ?? null,
+          alt_text: asset.alt_text ?? null
         }
       }
     }
@@ -418,33 +852,38 @@ function getMediaUrl(assetId?: string) {
   return supabasePublicStorageUrl(PORTFOLIO_MEDIA_BUCKET, `published/certificates/${assetId}.webp`)
 }
 
-function handleThumbFile(e: Event) {
-  const target = e.target as HTMLInputElement
-  const file = target.files?.[0]
+function openDocumentPicker(target: 'thumbnail' | 'detail') {
   uploadError.value = ''
-  if (!file) {
-    formThumbFile.value = null
-    return
+  pickerMode.value = target
+  if (!mediaLibrary.loading) void mediaLibrary.refresh()
+}
+
+function handleDocumentAssetPicked(asset: MediaLibraryAsset) {
+  uploadError.value = ''
+  if (pickerMode.value === 'thumbnail') {
+    selectedThumbAsset.value = asset
+  } else if (pickerMode.value === 'detail') {
+    if (totalDetailCount.value >= 3) {
+      uploadError.value = 'Maksimal total 3 foto detail.'
+    } else {
+      selectedDetailAssets.value = [...selectedDetailAssets.value, asset]
+    }
   }
-  if (!file.type.includes('webp')) {
-    uploadError.value = 'Thumbnail wajib berformat WEBP.'
-    target.value = ''
-    return
-  }
-  if (file.size > 100 * 1024) {
-    uploadError.value = 'Ukuran Thumbnail maksimal 100KB.'
-    target.value = ''
-    return
-  }
-  formThumbFile.value = file
+  pickerMode.value = null
+}
+
+function goToDocumentUpload() {
+  pickerMode.value = null
+  showModal.value = false
+  void router.push({ name: 'admin-media', query: { upload: 'document' } })
 }
 
 function handleDetailFiles(e: Event) {
   const target = e.target as HTMLInputElement
   const newFiles = Array.from(target.files || [])
   uploadError.value = ''
-  
-  if (existingDetails.value.length + formDetailFiles.value.length + newFiles.length > 3) {
+
+  if (totalDetailCount.value + newFiles.length > 3) {
     uploadError.value = 'Maksimal total 3 foto detail.'
     target.value = ''
     return
@@ -471,23 +910,31 @@ function removeDetailFile(index: number) {
   formDetailFiles.value.splice(index, 1)
 }
 
+function removeSelectedDetailAsset(index: number) {
+  selectedDetailAssets.value.splice(index, 1)
+}
+
 function removeExistingDetail(index: number) {
   const removed = existingDetails.value.splice(index, 1)
-  deletedDetails.value.push(removed[0])
+  if (removed[0]) deletedDetails.value.push(removed[0])
 }
 
 function openAddModal() {
   isEditing.value = false
   editingCertId.value = null
   formTitle.value = ''
-  formDate.value = ''
+  formStartDate.value = ''
+  formEndDate.value = ''
+  formIsNow.value = false
   formDescription.value = ''
-  formThumbFile.value = null
+  selectedThumbAsset.value = null
+  selectedDetailAssets.value = []
   formDetailFiles.value = []
   existingThumb.value = null
   existingDetails.value = []
   deletedDetails.value = []
   uploadError.value = ''
+  pickerMode.value = null
   showModal.value = true
 }
 
@@ -495,34 +942,48 @@ function openEditModal(cert: Certificate) {
   isEditing.value = true
   editingCertId.value = cert.id
   formTitle.value = cert.title
-  formDate.value = cert.date
+  const parsedDate = parseStoredCertificateDate(cert.date)
+  formStartDate.value = parsedDate.startDate
+  formEndDate.value = parsedDate.endDate
+  formIsNow.value = parsedDate.isNow
   formDescription.value = cert.description
   existingThumb.value = cert.thumbnail || null
   existingDetails.value = [...cert.details]
   deletedDetails.value = []
-  
-  formThumbFile.value = null
+  selectedThumbAsset.value = null
+  selectedDetailAssets.value = []
   formDetailFiles.value = []
   uploadError.value = ''
+  pickerMode.value = null
   showModal.value = true
 }
 
 function closeModal() {
+  if (isUploading.value) return
+  pickerMode.value = null
   showModal.value = false
+}
+
+function handleModalBackdropClick() {
+  if (pickerMode.value !== null) {
+    pickerMode.value = null
+    return
+  }
+  closeModal()
 }
 
 async function uploadFileToSupabase(file: File): Promise<string> {
   const assetId = crypto.randomUUID()
   const storagePath = `published/certificates/${assetId}.webp`
-  
-  const { error: uploadError } = await supabaseClient.storage
+
+  const { error: uploadErr } = await supabaseClient.storage
     .from(PORTFOLIO_MEDIA_BUCKET)
     .upload(storagePath, file, { contentType: 'image/webp', cacheControl: '3600' })
-    
-  if (uploadError) throw uploadError
+
+  if (uploadErr) throw uploadErr
 
   const now = new Date().toISOString()
-  
+
   const { error: dbError } = await supabaseClient
     .from('media_assets')
     .insert({
@@ -612,7 +1073,6 @@ function isCertificateReferencedInSnapshot(snapshot: unknown, cert: Certificate)
 
 async function listProtectedRevisionSnapshots(): Promise<unknown[] | null> {
   try {
-    // RLS on site_revisions exposes all published revisions and this admin's own drafts/archives.
     const [revisionsRes, latestDrafts, activePublished] = await Promise.all([
       supabaseClient.from('site_revisions').select('snapshot').in('status', ['published', 'draft', 'archived']),
       editorDraftRepository.listDrafts(),
@@ -624,7 +1084,6 @@ async function listProtectedRevisionSnapshots(): Promise<unknown[] | null> {
     if (activePublished) snapshots.push(activePublished.snapshot)
     return snapshots
   } catch {
-    // Fail closed if reference lookup errors so Published / Rollback / Draft images never 404.
     return null
   }
 }
@@ -664,7 +1123,12 @@ async function removeUnreferencedAssets(assetIds: string[]): Promise<string[]> {
     const bucket = assetRow?.storage_bucket || PORTFOLIO_MEDIA_BUCKET
     const storagePath = assetRow?.storage_path || `published/certificates/${assetId}.webp`
 
-    if (stillBoundInTables.has(assetId) || snapshots.some((snapshot) => isAssetReferencedInSnapshot(snapshot, assetId, storagePath))) {
+    // Never auto-delete reusable Media Library assets when editing/deleting a certificate.
+    if (
+      isManagedLibraryPath(storagePath)
+      || stillBoundInTables.has(assetId)
+      || snapshots.some((snapshot) => isAssetReferencedInSnapshot(snapshot, assetId, storagePath))
+    ) {
       retainedAssetIds.push(assetId)
       continue
     }
@@ -681,13 +1145,28 @@ async function removeUnreferencedAssets(assetIds: string[]): Promise<string[]> {
 }
 
 async function submitCertificate() {
+  uploadError.value = ''
+
   if (!isEditing.value && certificates.value.length >= 20) {
     uploadError.value = 'Maksimal 20 sertifikat tercapai. Hapus yang lama terlebih dahulu.'
     return
   }
 
+  const formattedDate = formatCertificateDateRange(formStartDate.value, formEndDate.value, formIsNow.value)
+  if (!formattedDate) {
+    uploadError.value = 'Tanggal mulai wajib diisi.'
+    return
+  }
+  if (!formIsNow.value && formEndDate.value && formEndDate.value < formStartDate.value) {
+    uploadError.value = 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.'
+    return
+  }
+  if (!selectedThumbAsset.value && !existingThumb.value) {
+    uploadError.value = 'Thumbnail wajib dipilih dari Galeri Dokumen.'
+    return
+  }
+
   isUploading.value = true
-  uploadError.value = ''
 
   try {
     const now = new Date().toISOString()
@@ -698,18 +1177,18 @@ async function submitCertificate() {
     uploadProgress.value = 'Menyimpan data sertifikat...'
     if (isEditing.value) {
       const { error } = await supabaseClient.from('certificates').update({
-        title: formTitle.value,
-        date: formDate.value,
-        description: formDescription.value,
+        title: formTitle.value.trim(),
+        date: formattedDate,
+        description: formDescription.value.trim(),
         updated_at: now
       }).eq('id', certId).select().single()
       if (error) throw error
     } else {
       const { error } = await supabaseClient.from('certificates').insert({
         id: certId,
-        title: formTitle.value,
-        date: formDate.value,
-        description: formDescription.value,
+        title: formTitle.value.trim(),
+        date: formattedDate,
+        description: formDescription.value.trim(),
         order_index: 0,
         active: true,
         created_at: now,
@@ -718,16 +1197,17 @@ async function submitCertificate() {
       if (error) throw error
     }
 
-    // 2. Manage Thumbnail
-    let thumbAssetId = existingThumb.value?.media_asset_id
-    if (formThumbFile.value) {
-      uploadProgress.value = 'Mengunggah Thumbnail baru...'
-      thumbAssetId = await uploadFileToSupabase(formThumbFile.value)
+    // 2. Manage Thumbnail (picked from Media Gallery Dokumen)
+    if (selectedThumbAsset.value) {
+      uploadProgress.value = 'Menyimpan thumbnail dari Galeri Dokumen...'
+      const nextThumbAssetId = selectedThumbAsset.value.id
 
       if (isEditing.value && existingThumb.value) {
         const { error: thumbDeleteErr } = await supabaseClient.from('certificate_images').delete().eq('id', existingThumb.value.id)
         if (thumbDeleteErr) throw thumbDeleteErr
-        if (existingThumb.value.media_asset_id) assetsPendingCleanup.push(existingThumb.value.media_asset_id)
+        if (existingThumb.value.media_asset_id && existingThumb.value.media_asset_id !== nextThumbAssetId) {
+          assetsPendingCleanup.push(existingThumb.value.media_asset_id)
+        }
       }
 
       const { error: thumbInsertErr } = await supabaseClient.from('certificate_images').insert({
@@ -735,7 +1215,7 @@ async function submitCertificate() {
         certificate_id: certId,
         role: 'thumbnail',
         order_index: 0,
-        media_asset_id: thumbAssetId,
+        media_asset_id: nextThumbAssetId,
         object_position: '50% 50%',
         placeholder_config: {},
         created_at: now,
@@ -747,7 +1227,7 @@ async function submitCertificate() {
     // 3. Manage Details
     if (deletedDetails.value.length > 0) {
       uploadProgress.value = 'Menghapus foto detail yang dibuang...'
-      const detailIds = deletedDetails.value.map(d => d.id)
+      const detailIds = deletedDetails.value.map((d) => d.id)
       const { error: detailDeleteErr } = await supabaseClient.from('certificate_images').delete().in('id', detailIds)
       if (detailDeleteErr) throw detailDeleteErr
       for (const detail of deletedDetails.value) {
@@ -755,19 +1235,38 @@ async function submitCertificate() {
       }
     }
 
+    let nextDetailOrderIndex = existingDetails.value.reduce(
+      (maxIndex, detail) => Math.max(maxIndex, Number.isFinite(detail.order_index) ? detail.order_index : -1),
+      -1
+    ) + 1
+
+    if (selectedDetailAssets.value.length > 0) {
+      uploadProgress.value = 'Menyimpan foto detail dari Galeri Dokumen...'
+      for (const asset of selectedDetailAssets.value) {
+        const { error: detailInsertErr } = await supabaseClient.from('certificate_images').insert({
+          id: crypto.randomUUID(),
+          certificate_id: certId,
+          role: 'detail',
+          order_index: nextDetailOrderIndex++,
+          media_asset_id: asset.id,
+          object_position: '50% 50%',
+          placeholder_config: {},
+          created_at: now,
+          updated_at: now
+        })
+        if (detailInsertErr) throw detailInsertErr
+      }
+    }
+
     if (formDetailFiles.value.length > 0) {
-      const startIndex = existingDetails.value.reduce(
-        (maxIndex, detail) => Math.max(maxIndex, Number.isFinite(detail.order_index) ? detail.order_index : -1),
-        -1
-      ) + 1
       for (let i = 0; i < formDetailFiles.value.length; i++) {
-        uploadProgress.value = `Mengunggah Foto Detail baru ${i+1}/${formDetailFiles.value.length}...`
+        uploadProgress.value = `Mengunggah Foto Detail baru ${i + 1}/${formDetailFiles.value.length}...`
         const dAssetId = await uploadFileToSupabase(formDetailFiles.value[i])
         const { error: detailInsertErr } = await supabaseClient.from('certificate_images').insert({
           id: crypto.randomUUID(),
           certificate_id: certId,
           role: 'detail',
-          order_index: startIndex + i,
+          order_index: nextDetailOrderIndex++,
           media_asset_id: dAssetId,
           object_position: '50% 50%',
           placeholder_config: {},
@@ -781,18 +1280,28 @@ async function submitCertificate() {
     await removeUnreferencedAssets(assetsPendingCleanup)
 
     await loadCertificates()
-    await certificatesStore.fetchCertificates(true) // update guest
+    await certificatesStore.fetchCertificates(true)
 
     if (!isEditing.value) {
-      const currentOrder = certificates.value.filter(c => c.id !== certId)
-      const newCert = certificates.value.find(c => c.id === certId)!
-      const updatedList = [newCert, ...currentOrder]
-      await saveNewOrder(updatedList)
+      const newCert = certificates.value.find((c) => c.id === certId)
+      if (newCert) {
+        const currentOrder = certificates.value.filter((c) => c.id !== certId)
+        await saveNewOrder([newCert, ...currentOrder])
+      }
     }
 
-    closeModal()
+    if (mediaLibrary.lastLoadedAt && !mediaLibrary.loading) {
+      void mediaLibrary.refresh().catch(() => undefined)
+    }
+
+    pickerMode.value = null
+    showModal.value = false
+    productFeedback.success(
+      isEditing.value ? 'Sertifikat diperbarui' : 'Sertifikat ditambahkan',
+      'Data tersimpan di database. Klik Update untuk menyinkronkan ke draf terpilih.'
+    )
   } catch (e: any) {
-    uploadError.value = e.message || 'Gagal menyimpan sertifikat.'
+    uploadError.value = e?.message || 'Gagal menyimpan sertifikat.'
     console.error(e)
   } finally {
     isUploading.value = false
@@ -889,13 +1398,18 @@ async function confirmDeleteCertificate() {
       const targetDraft = freshDraft ?? draft
       if (!targetDraft.revision.snapshot.certificateCards.some((card) => card.id === id)) continue
       const prunedSnapshot = pruneCertificateFromSnapshot(targetDraft.revision.snapshot, cert)
-      await editorDraftRepository.saveDraft({
+      const savedDraft = await editorDraftRepository.saveDraft({
         snapshot: prunedSnapshot,
         mediaReferences: targetDraft.mediaReferences,
         draftRevisionId: targetDraft.revision.id,
         expectedBaseRevision: targetDraft.revision.base_revision_number,
         expectedDraftLockVersion: targetDraft.revision.lock_version
       })
+      syncEditorMemoryAndBackupAfterDraftSave(
+        savedDraft.revision.id,
+        savedDraft.revision.lock_version,
+        prunedSnapshot.certificateCards
+      )
       cleanedDraftNumbers.push(targetDraft.revision.revision_number)
     }
 
@@ -912,14 +1426,14 @@ async function confirmDeleteCertificate() {
       ? ` dan dihilangkan dari ${cleanedDraftNumbers.map((num) => `Draf #${num}`).join(', ')}`
       : ''
     const retentionSummary = retainedAssets.length > 0
-      ? ' Gambar lama tetap dipertahankan di Storage karena masih dirujuk versi Published/revisi lain.'
+      ? ' Aset galeri / gambar yang masih dirujuk tetap dipertahankan di Storage.'
       : ''
 
     productFeedback.success(
       'Sertifikat dihapus',
       cleanedDraftNumbers.length > 0 || retainedAssets.length > 0
         ? `Sertifikat dihapus${draftSummary}.${retentionSummary}`
-        : 'Sertifikat beserta fotonya berhasil dihapus.'
+        : 'Sertifikat berhasil dihapus.'
     )
   } catch (error: any) {
     productFeedback.error('Gagal menghapus sertifikat', error?.message || 'Terjadi kesalahan saat menghapus sertifikat.')
@@ -952,7 +1466,7 @@ async function onDrop(_event: DragEvent, index: number) {
   certificates.value = newList
   draggedIndex.value = null
 
-  if (!await saveNewOrder(newList)) {
+  if (!(await saveNewOrder(newList))) {
     certificates.value = previousList
   }
 }
@@ -963,21 +1477,24 @@ function onDragEnd() {
 
 async function saveNewOrder(list: Certificate[]): Promise<boolean> {
   try {
-    const promises = list.map((cert, idx) => 
+    const promises = list.map((cert, idx) =>
       supabaseClient.from('certificates').update({ order_index: idx }).eq('id', cert.id)
     )
-    
+
     const results = await Promise.all(promises)
     for (const res of results) {
       if (res.error) throw res.error
     }
-    
+
     certificates.value = list.map((c, i) => ({ ...c, order_index: i }))
-    await certificatesStore.fetchCertificates(true) // update guest store order
+    await certificatesStore.fetchCertificates(true)
     return true
   } catch (e) {
     console.error('Failed to save order', e)
-    productFeedback.error('Gagal menyimpan urutan baru', (e as { message?: string } | null)?.message || 'Perubahan urutan sertifikat tidak dapat disimpan.')
+    productFeedback.error(
+      'Gagal menyimpan urutan baru',
+      (e as { message?: string } | null)?.message || 'Perubahan urutan sertifikat tidak dapat disimpan.'
+    )
     return false
   }
 }
@@ -1001,7 +1518,7 @@ function toggleCard(id: string) {
 }
 
 function startAutoSlide(id: string) {
-  const card = certificates.value.find(c => c.id === id)
+  const card = certificates.value.find((c) => c.id === id)
   if (!card || card.details.length <= 1) return
   clearSlideTimer(id)
   slideTimers[id] = setInterval(() => {
@@ -1018,7 +1535,7 @@ function clearSlideTimer(id: string) {
 
 function goToSlide(id: string, index: number) {
   currentSlides[id] = index
-  const card = certificates.value.find(c => c.id === id)
+  const card = certificates.value.find((c) => c.id === id)
   if (card && card.details.length > 1) {
     clearSlideTimer(id)
     startAutoSlide(id)
@@ -1026,89 +1543,161 @@ function goToSlide(id: string, index: number) {
 }
 
 watch(certificates, (nextCards) => {
-  const visibleIds = new Set(nextCards.map(c => c.id))
-  Object.keys(slideTimers).forEach(id => {
+  const visibleIds = new Set(nextCards.map((c) => c.id))
+  Object.keys(slideTimers).forEach((id) => {
     if (!visibleIds.has(id)) clearSlideTimer(id)
   })
 })
 </script>
 
 <style scoped>
-.admin-certificates {
-  padding: 2rem 3rem;
-  max-width: 1200px;
+/* Matches AdminFavorites.vue outer layout, margin, padding & heading typography */
+.library-page {
+  max-width: 1180px;
   margin: 0 auto;
-}
-.library-heading {
-  margin-bottom: 2rem;
-}
-.library-heading h1 {
-  font-size: 1.5rem;
-  margin-bottom: 0.25rem;
-}
-.library-heading .eyebrow {
-  text-transform: uppercase;
-  font-size: 0.75rem;
-  color: #888;
+  color: #49362f;
 }
 
+.library-heading {
+  margin-bottom: 1.5rem;
+}
+
+.eyebrow {
+  margin: 0;
+  color: #b45f69;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.library-heading h1 {
+  margin: 0.25rem 0;
+  font-size: 2rem;
+  color: #5a3e35;
+}
+
+.library-heading p {
+  margin: 0;
+  color: #7b5f3b;
+}
+
+/* Toolbar & Draft Sync Bar */
 .certificates-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 2rem;
   flex-wrap: wrap;
   gap: 1rem;
+  margin-bottom: 1.5rem;
 }
 
-.toolbar-left, .toolbar-right {
+.toolbar-left {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 0.85rem;
+  flex-wrap: wrap;
 }
 
-.draft-selector {
+.add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.65rem;
+  padding: 0.65rem 1.2rem;
+  border-radius: 12px;
+  border: 1px solid #7b2329;
+  background: #8d363a;
+  color: #fffdf8;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.add-btn:hover {
+  background: #7b2329;
+  box-shadow: 0 4px 12px rgba(123, 35, 41, 0.2);
+}
+
+.add-btn:active {
+  transform: translateY(1px);
+}
+
+.cert-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: #efe9dc;
+  border: 1px solid rgba(91, 67, 57, 0.14);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #6d584e;
+}
+
+.toolbar-right {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+}
+
+.draft-sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+  border-radius: 14px;
+  background: #f3efe6;
+  border: 1px solid rgba(91, 67, 57, 0.16);
+  box-shadow: 0 2px 8px rgba(73, 54, 47, 0.05);
 }
 
 .draft-label {
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #4b5563; /* slightly muted */
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #7b5f3b;
+  white-space: nowrap;
 }
 
 .draft-dropdown-wrapper {
   position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
 }
 
 .draft-dropdown {
   appearance: none;
-  padding: 0.625rem 2.5rem 0.625rem 1rem;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-  background-color: #f9fafb;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #111827;
+  min-width: 235px;
+  max-width: 310px;
+  min-height: 2.35rem;
+  padding: 0.45rem 2.35rem 0.45rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(91, 67, 57, 0.22);
+  background: #fffdf8;
+  color: #49362f;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-family: inherit;
   outline: none;
   cursor: pointer;
-  transition: all 0.2s ease;
-  min-width: 200px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
-.draft-dropdown:hover {
-  background-color: #f3f4f6;
-  border-color: #d1d5db;
+.draft-dropdown:hover:not(:disabled) {
+  border-color: rgba(141, 54, 58, 0.45);
+  background: #ffffff;
 }
 
 .draft-dropdown:focus {
-  border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
-  background-color: #ffffff;
+  border-color: #8d363a;
+  box-shadow: 0 0 0 3px rgba(141, 54, 58, 0.15);
+  background: #ffffff;
 }
 
 .draft-dropdown:disabled {
@@ -1116,372 +1705,920 @@ watch(certificates, (nextCards) => {
   cursor: not-allowed;
 }
 
-.draft-dropdown-icon {
+.draft-dropdown-chevron {
   position: absolute;
-  right: 0.75rem;
+  right: 0.55rem;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #f3ece0;
+  color: #6d584e;
   pointer-events: none;
-  color: #6b7280;
 }
 
 .update-btn {
-  background-color: #10b981; /* green */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.35rem;
+  padding: 0.45rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #245540;
+  background: #2d6a4f;
+  color: #fffdf8;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
 }
+
+.update-btn:hover:not(:disabled) {
+  background: #245540;
+}
+
 .update-btn:disabled {
-  background-color: #9ca3af;
+  background: #b5aba0;
+  border-color: #a69c91;
+  color: #f8f5ef;
   cursor: not-allowed;
 }
 
-.pill-btn {
-  background-color: #000;
-  color: #fff;
-  border-radius: 9999px;
-  padding: 0.75rem 1.5rem;
-  font-weight: 600;
-  border: none;
-  cursor: pointer;
-  transition: opacity 0.2s;
-}
-.pill-btn:hover {
-  opacity: 0.8;
-}
-.cert-count {
-  font-size: 0.875rem;
-  color: #666;
+.spin {
+  animation: cert-spin 0.8s linear infinite;
 }
 
-/* Modal */
+@keyframes cert-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Modals (z-index 2200 stays below AssetPickerModal's 2600) */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.5);
+  z-index: 2200;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
-}
-.modal-content {
-  background: #fff;
-  width: 90%;
-  max-width: 600px;
-  padding: 2rem;
-  border-radius: 12px;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-.modal-content h2 {
-  margin-bottom: 1.5rem;
-  font-size: 1.25rem;
-}
-.form-group {
-  margin-bottom: 1.5rem;
-}
-.form-group label {
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 600;
-  margin-bottom: 0.5rem;
-}
-.form-group input,
-.form-group textarea {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  font-family: inherit;
-  box-sizing: border-box;
-}
-.form-group input[type="file"] {
-  padding: 0;
-  border: none;
+  padding: 1.25rem;
+  background: rgba(49, 37, 32, 0.48);
+  backdrop-filter: blur(4px);
 }
 
-/* Custom dashed drop area */
-.file-drop-area {
+.modal-content {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 2.5rem);
+  overflow-y: auto;
+  padding: 1.5rem 1.65rem;
+  border-radius: 20px;
+  border: 1px solid rgba(91, 67, 57, 0.18);
+  background: #faf6ee;
+  color: #49362f;
+  box-shadow: 0 24px 60px rgba(49, 37, 32, 0.24);
+}
+
+.cert-form-modal {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 2rem;
-  border: 2px dashed #d1d5db;
-  border-radius: 8px;
-  background-color: #f9fafb;
+  padding: 0;
+  overflow: hidden;
+}
+
+.cert-form-modal .modal-header {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  padding: 1.25rem 1.55rem 0.95rem;
+}
+
+.cert-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.cert-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.1rem 1.55rem;
+}
+
+.cert-form-modal .modal-actions {
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 0.95rem 1.55rem 1.15rem;
+  background: #faf6ee;
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(91, 67, 57, 0.12);
+}
+
+.modal-header-compact {
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+}
+
+.modal-eyebrow {
+  margin: 0;
+  color: #b05b68;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.modal-header h2 {
+  margin: 0.2rem 0 0.25rem;
+  font: 700 1.4rem/1.15 Georgia, serif;
+  color: #49362f;
+}
+
+.modal-subtitle {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #7b665c;
+}
+
+.modal-close-btn {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(91, 67, 57, 0.16);
+  background: #fffdf8;
+  color: #5a3e35;
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.file-drop-area:hover {
-  background-color: #f3f4f6;
-  border-color: #9ca3af;
+
+.modal-close-btn:hover:not(:disabled) {
+  background: #f2e8dc;
+  border-color: rgba(141, 54, 58, 0.35);
 }
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.form-group > label,
+.field-label-row > label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #5a3e35;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.form-group input[type='text'],
+.form-group input[type='date'],
+.form-group textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.68rem 0.85rem;
+  border-radius: 11px;
+  border: 1px solid rgba(91, 67, 57, 0.2);
+  background: #fffdf8;
+  color: #49362f;
+  font-family: inherit;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.form-group input[type='text']:focus,
+.form-group input[type='date']:focus,
+.form-group textarea:focus {
+  border-color: #8d363a;
+  box-shadow: 0 0 0 3px rgba(141, 54, 58, 0.14);
+}
+
+.form-group textarea {
+  resize: vertical;
+  min-height: 82px;
+  line-height: 1.48;
+}
+
+.char-counter,
+.detail-quota {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #8a7468;
+}
+
+.char-counter.near-limit {
+  color: #99500f;
+}
+
+/* Date Range Panel */
+.date-range-section {
+  padding: 0.95rem 1rem;
+  border-radius: 14px;
+  background: #f3ece0;
+  border: 1px solid rgba(91, 67, 57, 0.13);
+}
+
+.now-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 1px solid rgba(91, 67, 57, 0.18);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #5a3e35;
+  cursor: pointer;
+  user-select: none;
+}
+
+.now-toggle input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  accent-color: #8d363a;
+  cursor: pointer;
+}
+
+.date-range-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.date-input-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.date-input-card.is-disabled {
+  opacity: 0.55;
+}
+
+.date-sub-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #7b5f3b;
+}
+
+.date-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  align-self: flex-start;
+  margin-top: 0.15rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  background: #fffdf8;
+  border: 1px solid rgba(153, 80, 15, 0.22);
+  color: #99500f;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* Thumbnail & Detail Gallery Pickers */
+.media-section {
+  padding: 0.95rem 1rem;
+  border-radius: 14px;
+  background: #f3ece0;
+  border: 1px solid rgba(91, 67, 57, 0.13);
+}
+
+.text-link-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #8d363a;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.text-link-btn:hover {
+  color: #7b2329;
+}
+
+.gallery-picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 0.95rem 1rem;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(141, 54, 58, 0.35);
+  background: #fffdf8;
+  color: #49362f;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.gallery-picker-trigger:hover {
+  border-color: #8d363a;
+  background: #fff8f3;
+}
+
+.trigger-icon-wrap {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: #f4dfe0;
+  color: #8d363a;
+}
+
+.trigger-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.trigger-copy strong {
+  font-size: 0.88rem;
+  color: #49362f;
+}
+
+.trigger-copy small {
+  font-size: 0.76rem;
+  color: #7b665c;
+}
+
+.selected-thumb-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid rgba(91, 67, 57, 0.16);
+  background: #fffdf8;
+}
+
+.thumb-preview-img {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 9px;
+  border: 1px solid rgba(91, 67, 57, 0.14);
+  background: #e8e1d3;
+}
+
+.selected-thumb-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.selected-thumb-meta strong {
+  font-size: 0.86rem;
+  color: #49362f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected-thumb-meta span {
+  font-size: 0.74rem;
+  color: #8a7468;
+}
+
+.secondary-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.48rem 0.8rem;
+  border-radius: 9px;
+  border: 1px solid rgba(141, 54, 58, 0.28);
+  background: #f9ecec;
+  color: #8d363a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.secondary-picker-btn:hover {
+  background: #f4dfe0;
+}
+
+.selected-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.selected-file-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid rgba(91, 67, 57, 0.14);
+  background: #fffdf8;
+}
+
+.tiny-preview {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  object-fit: cover;
+  background: #e8e1d3;
+}
+
+.tiny-icon {
+  color: #8a7468;
+  flex-shrink: 0;
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #49362f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remove-file-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(141, 54, 58, 0.18);
+  background: #f9ecec;
+  color: #8d363a;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.remove-file-btn:hover {
+  background: #f2d7d7;
+}
+
+.detail-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.detail-gallery-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.58rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid rgba(141, 54, 58, 0.3);
+  background: #fffdf8;
+  color: #8d363a;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.detail-gallery-btn:hover {
+  background: #f9ecec;
+}
+
+.detail-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.58rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid rgba(91, 67, 57, 0.2);
+  background: #fffdf8;
+  color: #5a3e35;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.detail-upload-btn:hover {
+  background: #f2e8dc;
+}
+
 .hidden-input {
   display: none !important;
 }
 
-.existing-preview {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 0.5rem;
-  padding: 0.75rem;
-  background: #fdfdfd;
-  border: 1px solid #eee;
-  border-radius: 8px;
-}
-.existing-preview img {
-  width: 60px;
-  height: 60px;
-  object-fit: cover;
-  border-radius: 6px;
-}
-.existing-preview span {
-  font-size: 0.85rem;
-  color: #666;
+.detail-limit-note {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #8a7468;
 }
 
-.details-preview {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-  gap: 0.5rem;
+.error-msg {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(141, 54, 58, 0.28);
+  background: #fdeeed;
+  color: #8d363a;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.uploading-msg {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  background: #eef4ef;
+  color: #2d6a4f;
+  font-size: 0.83rem;
+  font-weight: 600;
 }
 
 .modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 1rem;
-  margin-top: 2rem;
-}
-.modal-actions button {
-  padding: 0.5rem 1rem;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
-  border: none;
-}
-.primary-btn {
-  background: #000;
-  color: #fff;
-}
-.primary-btn:disabled {
-  background: #ccc;
-  cursor: not-allowed;
-}
-.delete-confirm-modal {
-  max-width: 480px;
-}
-.delete-confirm-desc {
-  margin: 0 0 1rem;
-  color: #374151;
-  line-height: 1.5;
-}
-.delete-published-warning {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 8px;
-  padding: 0.875rem 1rem;
-  margin-bottom: 1rem;
-  color: #78350f;
-}
-.delete-published-warning-title {
-  margin: 0 0 0.5rem;
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-.delete-published-warning-note {
-  margin: 0;
-  font-size: 0.825rem;
-  line-height: 1.45;
-  color: #92400e;
-}
-.delete-draft-warning {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  padding: 0.875rem 1rem;
-  margin-bottom: 1rem;
-  color: #7f1d1d;
-}
-.delete-draft-warning-title {
-  margin: 0 0 0.5rem;
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-.delete-draft-list {
-  margin: 0 0 0.5rem;
-  padding-left: 1.25rem;
-  font-size: 0.875rem;
-}
-.delete-draft-list li {
-  margin-bottom: 0.25rem;
-}
-.delete-draft-warning-note {
-  margin: 0;
-  font-size: 0.825rem;
-  color: #991b1b;
-}
-.danger-confirm-btn {
-  background: #dc2626;
-  color: #fff;
-}
-.danger-confirm-btn:hover:not(:disabled) {
-  background: #b91c1c;
-}
-.danger-confirm-btn:disabled {
-  background: #fca5a5;
-  cursor: not-allowed;
-}
-.error-msg {
-  color: #dc2626;
-  font-size: 0.875rem;
-  margin-bottom: 1rem;
-}
-.uploading-msg {
-  color: #2563eb;
-  font-size: 0.875rem;
-  margin-bottom: 1rem;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(91, 67, 57, 0.12);
 }
 
-/* List */
+.cancel-btn {
+  padding: 0.62rem 1.1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(91, 67, 57, 0.2);
+  background: #fffdf8;
+  color: #5a3e35;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cancel-btn:hover:not(:disabled) {
+  background: #f2e8dc;
+}
+
+.primary-btn {
+  padding: 0.62rem 1.25rem;
+  border-radius: 10px;
+  border: 1px solid #7b2329;
+  background: #8d363a;
+  color: #fffdf8;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: #7b2329;
+}
+
+.primary-btn:disabled,
+.cancel-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Delete Confirmation Modal */
+.delete-confirm-modal {
+  max-width: 500px;
+}
+
+.delete-confirm-desc {
+  margin: 0 0 1rem;
+  color: #5a3e35;
+  line-height: 1.5;
+  font-size: 0.9rem;
+}
+
+.delete-published-warning {
+  background: #fff8e6;
+  border: 1px solid #e6c67c;
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.9rem;
+  color: #6b4714;
+}
+
+.delete-published-warning-title {
+  margin: 0 0 0.4rem;
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.delete-published-warning-note {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #7b531b;
+}
+
+.delete-draft-warning {
+  background: #fdf0ef;
+  border: 1px solid #e2b4b2;
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.9rem;
+  color: #7b2329;
+}
+
+.delete-draft-warning-title {
+  margin: 0 0 0.4rem;
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.delete-draft-list {
+  margin: 0 0 0.45rem;
+  padding-left: 1.2rem;
+  font-size: 0.83rem;
+}
+
+.delete-draft-list li {
+  margin-bottom: 0.2rem;
+}
+
+.delete-draft-warning-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #8d363a;
+}
+
+.danger-confirm-btn {
+  padding: 0.62rem 1.2rem;
+  border-radius: 10px;
+  border: 1px solid #8d252a;
+  background: #b53439;
+  color: #fffdf8;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.danger-confirm-btn:hover:not(:disabled) {
+  background: #8d252a;
+}
+
+.danger-confirm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Redesigned Certificate Cards — Clear, Simple, Muted Bone Off-White (#F3EFE6) */
 .certificates-list {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.85rem;
 }
+
 .cert-item {
   display: flex;
   flex-direction: column;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  background: #f3efe6;
+  border: 1px solid rgba(91, 67, 57, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(73, 54, 47, 0.05);
   overflow: hidden;
-  transition: box-shadow 0.2s;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
+
+.cert-item:hover {
+  border-color: rgba(141, 54, 58, 0.3);
+  box-shadow: 0 6px 18px rgba(73, 54, 47, 0.08);
+}
+
 .cert-header {
   display: flex;
   align-items: center;
-  padding: 1rem;
-  gap: 1.5rem;
+  padding: 1rem 1.2rem;
+  gap: 1.1rem;
   cursor: pointer;
 }
+
 .cert-drag-handle {
-  cursor: grab;
-  color: #999;
-  font-size: 1.25rem;
-  user-select: none;
-}
-.cert-thumb {
-  width: 80px;
-  height: 80px;
+  display: grid;
+  place-items: center;
+  width: 24px;
   flex-shrink: 0;
-  background: #f0f0f0;
-  border-radius: 6px;
+  cursor: grab;
+  color: #a39286;
+  user-select: none;
+  transition: color 0.15s ease;
+}
+
+.cert-drag-handle:hover {
+  color: #6d584e;
+}
+
+.cert-thumb {
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  border: 1px solid rgba(91, 67, 57, 0.14);
+  background: #e8e1d3;
   overflow: hidden;
 }
+
 .cert-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
+
 .no-thumb {
   width: 100%;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.75rem;
-  color: #999;
+  color: #9b887d;
 }
+
 .cert-info {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
 }
+
 .cert-info h3 {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #45312a;
 }
+
 .cert-date {
-  font-size: 0.875rem;
-  color: #666;
-  display: block;
-  margin-bottom: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #99500f;
 }
+
 .cert-desc {
+  margin: 0;
   font-size: 0.875rem;
-  color: #444;
-  margin: 0 0 0.5rem;
+  line-height: 1.48;
+  color: #6d584e;
+  word-break: break-word;
 }
-.cert-images-count {
-  font-size: 0.75rem;
-  background: #eee;
-  padding: 0.2rem 0.5rem;
-  border-radius: 99px;
-  display: inline-block;
-}
+
 .cert-actions {
   display: flex;
-  gap: 0.5rem;
   align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
 }
-.cert-actions button {
-  padding: 0.5rem 1rem;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.875rem;
-}
+
+.edit-btn,
 .delete-btn {
-  background: #fee2e2;
-  color: #991b1b;
-}
-.delete-btn:hover {
-  background: #fecaca;
-}
-.edit-btn {
-  background: #e5e7eb;
-  color: #1f2937;
-}
-.edit-btn:hover {
-  background: #d1d5db;
-}
-.expand-btn {
-  background: transparent !important;
-  color: #4b5563;
-  padding: 0.25rem !important;
-  border: none;
+  padding: 0.46rem 0.9rem;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 700;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
+
+.edit-btn {
+  background: #eae2d3;
+  color: #49362f;
+  border: 1px solid rgba(91, 67, 57, 0.18);
+}
+
+.edit-btn:hover:not(:disabled) {
+  background: #e0d5c1;
+}
+
+.delete-btn {
+  background: #f6e2e1;
+  color: #8d363a;
+  border: 1px solid rgba(141, 54, 58, 0.2);
+}
+
+.delete-btn:hover:not(:disabled) {
+  background: #eed0ce;
+}
+
+.edit-btn:disabled,
+.delete-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.expand-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(91, 67, 57, 0.15);
+  background: #fffdf8;
+  color: #6d584e;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.expand-btn:hover {
+  background: #efe6d8;
+  color: #49362f;
+}
+
+.expand-btn svg {
+  transition: transform 0.22s ease;
+}
+
 .expand-btn .is-rotated {
   transform: rotate(180deg);
 }
-.empty-state, .loading-state {
+
+.empty-state,
+.loading-state {
   text-align: center;
-  padding: 3rem;
-  color: #666;
+  padding: 3rem 1.5rem;
+  border-radius: 16px;
+  border: 1px dashed rgba(91, 67, 57, 0.22);
+  background: #f3efe6;
+  color: #7b665c;
+}
+
+.empty-title {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #5a3e35;
+}
+
+.empty-desc {
+  margin: 0;
+  font-size: 0.875rem;
 }
 
 /* Expand & Slide Show */
 .cert-expand-enter-active {
-  transition: max-height 0.4s ease, opacity 0.3s ease;
+  transition: max-height 0.35s ease, opacity 0.25s ease;
   overflow: hidden;
 }
+
 .cert-expand-leave-active {
-  transition: max-height 0.3s ease, opacity 0.2s ease;
+  transition: max-height 0.26s ease, opacity 0.2s ease;
   overflow: hidden;
 }
+
 .cert-expand-enter-from,
 .cert-expand-leave-to {
   max-height: 0 !important;
   opacity: 0;
 }
+
 .cert-expand-enter-to,
 .cert-expand-leave-from {
-  max-height: 600px;
+  max-height: 620px;
   opacity: 1;
 }
 
 .cert-body {
-  border-top: 1px solid #f3f4f6;
-  padding: 1.5rem;
-  background: #fafafa;
+  border-top: 1px solid rgba(91, 67, 57, 0.12);
+  padding: 1.25rem 1.5rem 1.4rem;
+  background: #ece6da;
 }
 
 .cert-slideshow {
@@ -1491,16 +2628,17 @@ watch(certificates, (nextCards) => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
+  gap: 0.9rem;
 }
 
 .slide-container {
   width: 100%;
   aspect-ratio: 297 / 210;
   overflow: hidden;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-  background: #eaeaea;
+  border-radius: 12px;
+  border: 1px solid rgba(91, 67, 57, 0.14);
+  background: #e4ddd0;
+  box-shadow: 0 4px 14px rgba(73, 54, 47, 0.08);
 }
 
 .slide-track {
@@ -1525,26 +2663,68 @@ watch(certificates, (nextCards) => {
 }
 
 .no-slide {
-  color: #888;
-  font-size: 0.9rem;
+  color: #8a7468;
+  font-size: 0.88rem;
+  font-weight: 600;
 }
 
 .slide-dots {
   display: flex;
   gap: 0.5rem;
 }
+
 .slide-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: #c9bdb1;
   border: none;
   cursor: pointer;
   padding: 0;
-  transition: background 0.2s;
+  transition: background-color 0.2s ease, transform 0.2s ease;
 }
+
 .slide-dot.is-active {
-  background: #3b82f6;
-  transform: scale(1.2);
+  background: #8d363a;
+  transform: scale(1.25);
+}
+
+@media (max-width: 720px) {
+  .date-range-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cert-header {
+    flex-wrap: wrap;
+    gap: 0.85rem;
+  }
+
+  .cert-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(91, 67, 57, 0.1);
+  }
+
+  .draft-sync-bar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .draft-dropdown {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .draft-dropdown-wrapper {
+    flex: 1;
+    min-width: 160px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
 }
 </style>

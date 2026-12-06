@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ClipboardCopy, ClipboardPaste, Eye, EyeOff, Layers, Lock, Palette, RotateCw, Unlock } from 'lucide-vue-next'
+import { Award, ClipboardCopy, ClipboardPaste, ExternalLink, Eye, EyeOff, Layers, Lock, Palette, RotateCw, Unlock } from 'lucide-vue-next'
 import HomePage from '../guest/HomePage.vue'
 import ContactDetail from '../guest/ContactDetail.vue'
 import type { RuntimeAdminProperty } from '../../composables/useAdminEntityRegistry'
@@ -62,7 +62,13 @@ import {
   provideSnapshotDomReapply,
   restoreRegisteredSnapshotProperties
 } from '../../editor/propertyRuntime'
-import { buildSemanticTargetIndex, pickObjectDomTarget, resolveObjectDomTarget } from '../../editor/objectDomTarget'
+import {
+  buildSemanticTargetIndex,
+  pickObjectDomTarget,
+  resolveObjectDomTarget,
+  resolveObjectDomTargets,
+  SHARED_CERTIFICATE_STYLE_IDS
+} from '../../editor/objectDomTarget'
 import {
   deleteEditorInstanceChanges,
   deleteEditorInstancesChanges,
@@ -285,7 +291,7 @@ interface MediaInsertionContext {
 
 type AssetPickerMode = 'insert' | 'replace'
 
-type LibraryRouteName = 'admin-drafts' | 'admin-favorites'
+type LibraryRouteName = 'admin-drafts' | 'admin-favorites' | 'admin-certificates'
 
 const site = useSiteStore()
 const route = useRoute()
@@ -507,6 +513,18 @@ const selectedEntityId = computed({
   set: (entityId: string) => { selectEntity(entityId) }
 })
 const selectedEntity = computed(() => editorEntities.value.find((entity) => entity.id === editor.selectedObjectId))
+const isCertificateStyleSelected = computed(() => Boolean(
+  selectedEntity.value && SHARED_CERTIFICATE_STYLE_IDS.has(selectedEntity.value.id)
+))
+const certificateStyleTargets = computed(() => {
+  if (!isCertificateStyleSelected.value) return []
+  return [
+    { id: 'certificate-card', label: 'Kartu' },
+    { id: 'certificate-card-title', label: 'Judul' },
+    { id: 'certificate-card-date', label: 'Tanggal' },
+    { id: 'certificate-card-description', label: 'Deskripsi' }
+  ].filter((item) => editorEntities.value.some((entity) => entity.id === item.id))
+})
 const isFontSelected = computed(() => {
   const entity = selectedEntity.value
   if (!entity) return false
@@ -1697,7 +1715,7 @@ function defaultAccordion(entity: EditorRuntimeObject): string {
   return groups[0] ?? (availableGroups(entity).includes('advanced') ? 'advanced' : '')
 }
 
-function setSelection(entity: EditorRuntimeObject, preferredAccordion?: string, markSession = true, mode: SelectionMode = 'replace'): void {
+function setSelection(entity: EditorRuntimeObject, preferredAccordion?: string, markSession = true, mode: SelectionMode = 'replace', scrollInspector = true): void {
   const descriptor = descriptorFor(entity)
   if (mode === 'additive') editor.selectObjectAdditive(descriptor, markSession)
   else if (mode === 'range') editor.selectObjectRange(descriptor, editor.objects.map((object) => object.id), markSession)
@@ -1720,15 +1738,15 @@ function setSelection(entity: EditorRuntimeObject, preferredAccordion?: string, 
       : preferredPreviewElement(editor.selectedObjectId)
     if (selected && !selected.dataset.editorObjectId) decoratePreviewEntities()
     else updateSelectedOutline()
-    scrollInspectorToActive(undefined, false)
+    if (scrollInspector) scrollInspectorToActive(undefined, false)
   })
 }
 
-function selectEntity(entityId: string, previewElement?: HTMLElement, mode: SelectionMode = 'replace'): void {
+function selectEntity(entityId: string, previewElement?: HTMLElement, mode: SelectionMode = 'replace', scrollInspector = true): void {
   const entity = editorEntities.value.find((candidate) => candidate.id === entityId)
   if (!entity) return
   selectedPreviewElement = previewElement ?? null
-  setSelection(entity, undefined, true, mode)
+  setSelection(entity, undefined, true, mode, scrollInspector)
 }
 
 function findObjectPath(root: Record<string, unknown>, target: Record<string, unknown>): string | null {
@@ -3620,6 +3638,10 @@ function decoratePreviewEntitiesDom(root: HTMLElement): void {
   const semanticIndex = buildSemanticTargetIndex(root)
   const ownership = new Map<HTMLElement, EditorRuntimeObject>()
   for (const object of editorEntities.value) {
+    if (SHARED_CERTIFICATE_STYLE_IDS.has(object.id)) {
+      for (const element of semanticIndex.get(object.id) ?? []) ownership.set(element, object)
+      continue
+    }
     const element = pickObjectDomTarget(semanticIndex.get(object.id), object.id, object.type)
     if (element) ownership.set(element, object)
   }
@@ -3657,9 +3679,17 @@ function preferredPreviewElement(entityId: string): HTMLElement | null {
 }
 
 function updateSelectedOutline(): void {
-  previewStage.value?.querySelectorAll<HTMLElement>('.editor-preview-selected').forEach((element) => element.classList.remove('editor-preview-selected'))
-  previewStage.value?.querySelectorAll<HTMLElement>('.editor-preview-selected--primary').forEach((element) => element.classList.remove('editor-preview-selected--primary'))
-  for (const objectId of editor.selectedObjectIds) preferredPreviewElement(objectId)?.classList.add('editor-preview-selected')
+  const root = previewStage.value
+  root?.querySelectorAll<HTMLElement>('.editor-preview-selected').forEach((element) => element.classList.remove('editor-preview-selected'))
+  root?.querySelectorAll<HTMLElement>('.editor-preview-selected--primary').forEach((element) => element.classList.remove('editor-preview-selected--primary'))
+  for (const objectId of editor.selectedObjectIds) {
+    if (root && SHARED_CERTIFICATE_STYLE_IDS.has(objectId)) {
+      const object = editorEntities.value.find((candidate) => candidate.id === objectId)
+      for (const element of resolveObjectDomTargets(root, objectId, object?.type)) element.classList.add('editor-preview-selected')
+    } else {
+      preferredPreviewElement(objectId)?.classList.add('editor-preview-selected')
+    }
+  }
   const selected = selectedPreviewElement?.isConnected && selectedPreviewElement.dataset.editorObjectId === editor.selectedObjectId
     ? selectedPreviewElement
     : preferredPreviewElement(editor.selectedObjectId)
@@ -4825,6 +4855,40 @@ function cancelLibrarySwitch(): void {
       <p v-if="selectedObjectLocked" class="object-state-notice">This element is locked. Unlock it to change its design.</p>
       <p v-if="selectedObjectHidden" class="object-state-notice">Hidden only in the editor preview. Your live site is unchanged.</p>
 
+      <div v-if="isCertificateStyleSelected" class="cert-editor-guide" data-cert-editor-guide="true">
+        <div class="cert-guide-head">
+          <Award :size="15" aria-hidden="true" />
+          <strong>Kelola Data Sertifikat</strong>
+        </div>
+        <p>
+          Atur di halaman khusus <strong>Manage Certifikat</strong> untuk menambah data, mengedit teks/tanggal, atau mengubah thumbnail &amp; gambar sertifikat, lalu klik <strong>Update</strong> ke draf.
+        </p>
+        <button
+          type="button"
+          class="cert-guide-btn"
+          data-open-cert-manager="true"
+          @click="requestOpenLibrary('admin-certificates')"
+        >
+          <span>Buka Halaman Sertifikat</span>
+          <ExternalLink :size="13" aria-hidden="true" />
+        </button>
+        <div v-if="certificateStyleTargets.length" class="cert-style-switcher">
+          <span class="cert-style-label">Style Edit semua sertifikat (font, ukuran, warna):</span>
+          <div class="cert-style-pills" role="group" aria-label="Bagian style kartu sertifikat">
+            <button
+              v-for="target in certificateStyleTargets"
+              :key="target.id"
+              type="button"
+              class="cert-style-pill"
+              :class="{ active: selectedEntity?.id === target.id }"
+              :aria-pressed="selectedEntity?.id === target.id"
+              :data-cert-style-target="target.id"
+              @click="selectEntity(target.id, undefined, 'replace', false)"
+            >{{ target.label }}</button>
+          </div>
+        </div>
+      </div>
+
       <section v-if="selectedEntity" class="property-editor">
         <div
           v-for="group in selectedPanelGroups"
@@ -5161,7 +5225,7 @@ function cancelLibrarySwitch(): void {
 .navigator-column { width: 100%; min-width: 0; min-height: 0; overflow: hidden; opacity: 1; visibility: visible; transition: opacity .14s ease, visibility 0s linear; }
 .navigator-column :deep(.object-navigator) { width: var(--navigator-expanded-width); height: 100%; box-sizing: border-box; }
 .navigator-collapsed .navigator-column { pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s ease, visibility 0s linear .2s; }
-.control-panel { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; padding: 1.5rem 1.25rem 6rem; border-right: 1px solid rgba(73,54,47,.16); scrollbar-gutter: stable; }
+.control-panel { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; touch-action: pan-y; padding: 1.5rem 1.25rem 6rem; border-right: 1px solid rgba(73,54,47,.16); scrollbar-gutter: stable; }
 .navigator-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; width: 11.5rem; height: 42px; margin: 0 0 1rem; border: 1px solid rgba(184,91,105,.24); border-radius: 999px; background: #fff1e8; color: #944853; font: 800 .72rem/1 system-ui; cursor: pointer; transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease, transform .2s ease; }
 .navigator-toggle:hover { border-color: rgba(184,91,105,.48); background: #fff5eb; box-shadow: 0 .3rem .75rem rgba(73,54,47,.08); transform: translateY(-1px); }
 .navigator-toggle:active { transform: translateY(0); }
@@ -5211,6 +5275,19 @@ function cancelLibrarySwitch(): void {
 .accordion-header-wrap:hover .category-disabled-tooltip, .property-group--disabled:hover .category-disabled-tooltip { opacity: 1; visibility: visible; }
 .object-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; margin-top: .65rem; }.object-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 0; padding: .5rem .35rem; border: 1px solid #e4d4ca; border-radius: 9px; background: #fffaf4; color: #684e45; font-size: .65rem; font-weight: 800; cursor: pointer; }.object-actions button:hover:not(:disabled) { border-color: #c98a8f; color: #8d363a; }.object-actions button:disabled { cursor: not-allowed; opacity: .42; }
 .object-state-notice { margin: .55rem 0 0; padding: .55rem .65rem; border-left: 3px solid #c98a8f; border-radius: 0 8px 8px 0; background: rgba(255,245,235,.72); color: #80675d; font-size: .66rem; line-height: 1.45; }
+.cert-editor-guide { display: grid; gap: .55rem; margin-top: .85rem; padding: .8rem .85rem; border: 1px solid rgba(141,54,58,.24); border-radius: 12px; background: #fff9f4; color: #4e3932; box-shadow: 0 2px 8px rgba(73,54,47,.04); }
+.cert-guide-head { display: flex; align-items: center; gap: .4rem; color: #7b2329; font-size: .74rem; }
+.cert-editor-guide p { margin: 0; color: #6c554c; font-size: .66rem; line-height: 1.45; }
+.cert-guide-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; width: 100%; min-height: 36px; padding: .48rem .75rem; border: 1px solid #7b2329; border-radius: 9px; background: #8d363a; color: #fffaf5; font: 700 .7rem/1 system-ui; cursor: pointer; transition: background-color .16s ease, box-shadow .16s ease; }
+.cert-guide-btn:hover { background: #74272b; box-shadow: 0 3px 10px rgba(123,35,41,.22); }
+.cert-guide-btn:focus-visible { outline: 3px solid rgba(141,54,58,.32); outline-offset: 2px; }
+.cert-style-switcher { display: grid; gap: .4rem; padding-top: .5rem; border-top: 1px solid rgba(141,54,58,.14); }
+.cert-style-label { color: #765f55; font-size: .64rem; font-weight: 800; }
+.cert-style-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
+.cert-style-pill { min-height: 30px; padding: .35rem .25rem; border: 1px solid #dfc9be; border-radius: 8px; background: #fffdf8; color: #5a3e35; font: 700 .64rem/1 system-ui; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.cert-style-pill:hover { border-color: #a44955; color: #8d363a; background: #fff3ee; }
+.cert-style-pill.active { border-color: #8d363a; background: #8d363a; color: #fffaf5; }
+.cert-style-pill:focus-visible { outline: 2px solid rgba(141,54,58,.35); outline-offset: 1px; }
 .property-group { margin-top: 1.1rem; border: 1px solid rgba(73,54,47,.13); border-radius: 13px; overflow: visible; background: rgba(255,255,255,.35); box-shadow: 0 4px 14px rgba(73,54,47,.025); }
 .property-group--inline { border: 0; border-radius: 0; overflow: visible; background: transparent; }
 .property-group--inline .accordion-content { padding: 0; }

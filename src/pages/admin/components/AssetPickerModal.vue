@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { Search, X } from 'lucide-vue-next'
-import { EDITOR_IMAGE_FILE_ACCEPT, validateMediaUploadFile } from '../../../lib/mediaUploadRules'
+import { EDITOR_IMAGE_FILE_ACCEPT, isCertificateDocumentAsset, validateMediaUploadFile } from '../../../lib/mediaUploadRules'
 import { useMediaLibraryStore } from '../../../stores/mediaLibrary'
 import type { MediaLibraryAsset, MediaLibraryFilter } from '../../../types/mediaLibrary'
 import AssetVirtualGrid from './AssetVirtualGrid.vue'
@@ -11,7 +11,14 @@ const props = withDefaults(defineProps<{
   targetLabel?: string
   currentAssetId?: string | null
   mode?: 'insert' | 'replace' | 'browse'
-}>(), { mode: 'insert' })
+  category?: 'image' | 'document'
+  allowUpload?: boolean
+  centered?: boolean
+  eyebrow?: string
+  customTitle?: string
+  customDescription?: string
+  customActionLabel?: string
+}>(), { mode: 'insert', category: 'image', allowUpload: true, centered: false })
 
 const emit = defineEmits<{
   close: []
@@ -26,31 +33,49 @@ const selectedId = ref<string | null>(null)
 const uploadError = ref('')
 const uploading = ref(false)
 
-const tabs: Array<{ value: MediaLibraryFilter; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'favorites', label: 'Favorites' },
-  { value: 'recent', label: 'Recent' }
-]
+const tabs = computed<Array<{ value: MediaLibraryFilter; label: string }>>(() => (
+  props.category === 'document'
+    ? [
+        { value: 'all', label: 'Semua' },
+        { value: 'favorites', label: 'Favorit' },
+        { value: 'recent', label: 'Terbaru' }
+      ]
+    : [
+        { value: 'all', label: 'All' },
+        { value: 'favorites', label: 'Favorites' },
+        { value: 'recent', label: 'Recent' }
+      ]
+))
+const searchPlaceholder = computed(() => (
+  props.category === 'document'
+    ? 'Cari nama atau file sertifikat...'
+    : 'Search name, type, usage or folder'
+))
+const cancelLabel = computed(() => (props.category === 'document' ? 'Batal' : 'Cancel'))
 
 const assets = computed(() => library
   .queryAssets({ search: search.value, filter: filter.value, sort: 'newest' })
-  .filter((asset) => props.mode === 'browse' || asset.mimeType.startsWith('image/')))
-const selectedAsset = computed(() => library.assets.find((asset) => asset.id === selectedId.value) ?? null)
-const title = computed(() => props.mode === 'browse'
+  .filter((asset) => {
+    if (props.category === 'document') return isCertificateDocumentAsset(asset)
+    return props.mode === 'browse' || (asset.mimeType.startsWith('image/') && !isCertificateDocumentAsset(asset))
+  }))
+const selectedAsset = computed(() => assets.value.find((asset) => asset.id === selectedId.value) ?? library.assets.find((asset) => asset.id === selectedId.value) ?? null)
+const eyebrowText = computed(() => props.eyebrow || (props.category === 'document' ? 'Galeri Dokumen' : 'Asset Library'))
+const title = computed(() => props.customTitle || (props.mode === 'browse'
   ? 'Browse Media'
   : props.mode === 'replace' && props.currentAssetId
     ? 'Replace Selected Image'
-    : 'Choose from Media')
-const description = computed(() => props.mode === 'browse'
+    : 'Choose from Media'))
+const description = computed(() => props.customDescription || (props.mode === 'browse'
   ? 'Browse reusable assets in the existing Media Library.'
   : props.mode === 'replace'
     ? `Choose or upload an asset for ${props.targetLabel || 'the selected image'}. Its layout and styling will be preserved.`
-    : `Add an existing asset as another image in ${props.targetLabel ? `${props.targetLabel}'s section` : 'the selected section'}.`)
-const actionLabel = computed(() => props.mode === 'browse'
+    : `Add an existing asset as another image in ${props.targetLabel ? `${props.targetLabel}'s section` : 'the selected section'}.`))
+const actionLabel = computed(() => props.customActionLabel || (props.mode === 'browse'
   ? 'Show in Media Library'
   : props.mode === 'replace'
     ? (props.currentAssetId ? 'Replace Image' : 'Use Image')
-    : 'Add Image')
+    : 'Add Image'))
 
 function selectAsset(asset: MediaLibraryAsset): void {
   selectedId.value = asset.id
@@ -89,25 +114,39 @@ function handleDialogKeydown(event: KeyboardEvent): void {
   }
 }
 
+function syncInitialSelection(): void {
+  const preferred = props.currentAssetId && assets.value.some((asset) => asset.id === props.currentAssetId)
+    ? props.currentAssetId
+    : assets.value[0]?.id ?? null
+  selectedId.value = preferred
+}
+
 watch(() => props.open, async (open) => {
   if (!open) return
   uploadError.value = ''
-  selectedId.value = props.currentAssetId ?? assets.value[0]?.id ?? null
+  syncInitialSelection()
   if (!library.lastLoadedAt && !library.loading) {
     try { await library.refresh() } catch { /* Error is rendered in the picker. */ }
   }
-  if (!selectedId.value) selectedId.value = props.currentAssetId ?? assets.value[0]?.id ?? null
+  if (!selectedId.value) syncInitialSelection()
   await nextTick()
   panel.value?.focus()
+})
+
+watch(assets, (nextAssets) => {
+  if (!props.open || nextAssets.length === 0) return
+  if (!selectedId.value || !nextAssets.some((asset) => asset.id === selectedId.value)) {
+    syncInitialSelection()
+  }
 })
 </script>
 
 <template>
-  <div v-if="open" class="asset-picker-layer" @keydown="handleDialogKeydown">
-    <section ref="panel" class="asset-picker" data-lenis-prevent role="dialog" aria-modal="false" aria-labelledby="asset-picker-title" tabindex="-1">
+  <div v-if="open" class="asset-picker-layer" :class="{ 'is-centered': centered }" @keydown="handleDialogKeydown" @click.self="centered && emit('close')">
+    <section ref="panel" class="asset-picker" data-lenis-prevent role="dialog" :aria-modal="centered ? 'true' : 'false'" aria-labelledby="asset-picker-title" tabindex="-1">
       <header>
         <div>
-          <span class="eyebrow">Asset Library</span>
+          <span class="eyebrow">{{ eyebrowText }}</span>
           <h2 id="asset-picker-title">{{ title }}</h2>
           <p>{{ description }}</p>
         </div>
@@ -117,7 +156,7 @@ watch(() => props.open, async (open) => {
       <label class="picker-search">
         <Search :size="16" aria-hidden="true" />
         <span class="sr-only">Search media</span>
-        <input v-model="search" type="search" placeholder="Search name, type, usage or folder" autofocus />
+        <input v-model="search" type="search" :placeholder="searchPlaceholder" autofocus />
       </label>
 
       <nav class="picker-tabs" aria-label="Asset picker filters">
@@ -133,7 +172,7 @@ watch(() => props.open, async (open) => {
           :selected-ids="selectedId ? [selectedId] : []"
           :primary-id="selectedId"
           :busy="library.loading"
-          :show-upload-card="mode !== 'browse'"
+          :show-upload-card="allowUpload && mode !== 'browse'"
           :uploading="uploading"
           :upload-accept="EDITOR_IMAGE_FILE_ACCEPT"
           @select="selectAsset($event)"
@@ -149,9 +188,11 @@ watch(() => props.open, async (open) => {
           <img v-if="selectedAsset.thumbnailUrl" :src="selectedAsset.thumbnailUrl" alt="" />
           <span><strong>{{ selectedAsset.name }}</strong><small>{{ selectedAsset.location }} · {{ selectedAsset.usageCount }} usages</small></span>
         </div>
-        <span v-else class="picker-selection-empty">Select an asset or click + to upload</span>
+        <span v-else class="picker-selection-empty">
+          {{ allowUpload ? 'Select an asset or click + to upload' : 'Pilih gambar WEBP dari Galeri Dokumen' }}
+        </span>
         <div class="picker-actions">
-          <button type="button" @click="emit('close')">Cancel</button>
+          <button type="button" @click="emit('close')">{{ cancelLabel }}</button>
           <button type="button" class="primary" :disabled="!selectedAsset" @click="applyAsset()">{{ actionLabel }}</button>
         </div>
       </footer>
@@ -160,7 +201,9 @@ watch(() => props.open, async (open) => {
 </template>
 
 <style scoped>
-.asset-picker-layer { position: fixed; z-index: 2400; inset: 0; display: flex; justify-content: flex-end; padding: 1rem; pointer-events: none; background: linear-gradient(90deg,transparent 25%,rgba(49,37,32,.08)); }
+.asset-picker-layer { position: fixed; z-index: 2600; inset: 0; display: flex; justify-content: flex-end; padding: 1rem; pointer-events: none; background: linear-gradient(90deg,transparent 25%,rgba(49,37,32,.08)); }
+.asset-picker-layer.is-centered { justify-content: center; align-items: center; pointer-events: auto; background: rgba(49,37,32,.46); backdrop-filter: blur(3px); }
+.asset-picker-layer.is-centered .asset-picker { height: min(700px,calc(100vh - 2.5rem)); }
 .asset-picker { display: grid; grid-template-rows: auto auto auto minmax(260px,1fr) auto; gap: .8rem; width: min(720px,calc(100vw - 2rem)); min-height: 0; padding: 1.1rem; border: 1px solid rgba(91,67,57,.16); border-radius: 22px; background: #f8f4eb; color: #4e3932; box-shadow: 0 1.5rem 4rem rgba(49,37,32,.24); pointer-events: auto; outline: none; }
 .asset-picker > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .asset-picker h2 { margin: .12rem 0 .18rem; font: 700 1.45rem/1.1 Georgia,serif; }

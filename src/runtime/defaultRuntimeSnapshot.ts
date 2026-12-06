@@ -55,13 +55,6 @@ function buildCanonicalDefaultSnapshot(): EditorSnapshot {
         : area.label
     addEntity(entities, area.id, area.section, 'media', label)
   }
-  for (const card of snapshot.certificateCards) {
-    addEntity(entities, card.id, 'Certificate', 'content', card.title)
-    addEntity(entities, card.thumbnail.id, 'Certificate', 'media', card.thumbnail.placeholder.label)
-    for (const image of card.detailImages) {
-      addEntity(entities, image.id, 'Certificate', 'media', image.placeholder.label)
-    }
-  }
   addEntity(entities, 'certificate-behavior', 'Certificate', 'content', 'Slideshow behavior')
   snapshot.entities = [...entities.values()]
 

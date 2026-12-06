@@ -1,5 +1,4 @@
 import { computed, reactive, type ComputedRef } from 'vue'
-import { useCertificatesStore } from '../stores/certificates'
 import { useSiteStore } from '../stores/site'
 import type { AdminPropertyDefinition } from '../types/site'
 import { defaultContact } from '../data/default/contact'
@@ -45,24 +44,8 @@ function contentProperties(owner: Record<string, unknown>, keys: Array<[string, 
   return keys.map(([key, label, control]) => property({ key, label, group: 'Content', control }, owner, key))
 }
 
-function certificateContentProperty(
-  certificates: ReturnType<typeof useCertificatesStore>,
-  cardId: string,
-  key: 'title' | 'date' | 'description',
-  label: string,
-  control: 'text' | 'textarea'
-): RuntimeAdminProperty {
-  return {
-    key, label, group: 'Content', control, path: key,
-    metadata: ensurePropertyMetadata({ propertyKey: key, category: 'Content', label, control, propertyPath: key }),
-    read: () => certificates.editableCards.find((card) => card.id === cardId)?.[key] ?? '',
-    write: (value) => certificates.updateLocalCertificateContent(cardId, { [key]: String(value) })
-  }
-}
-
 export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
   const site = useSiteStore()
-  const certificates = useCertificatesStore()
 
   return computed(() => {
     const current = site.current
@@ -193,12 +176,10 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
     entities.push({ id: 'navigation-brand', section: 'Navigation', label: 'Lisa name (navigation brand)', kind: 'text', properties: contentProperties(current.content.navigation as unknown as Record<string, unknown>, [['brand', 'Name', 'text']]) })
     current.content.navigation.navItems.forEach((item) => entities.push({ id: item.id, section: 'Navigation', label: item.label, kind: 'navigation', properties: contentProperties(item as unknown as Record<string, unknown>, [['label', 'Label', 'text'], ['targetSectionId', 'Target section ID', 'text']]), ux: { collectionPath: 'content.navigation.navItems' } }))
 
-    certificates.editableCards.forEach((card) => {
-      entities.push({ id: card.id, section: 'Certificate', label: `${card.title} card`, kind: 'container', objectType: 'Container', properties: [] })
-      entities.push({ id: `${card.id}-date`, section: 'Certificate', label: `${card.title} date`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'date', 'Date', 'text')] })
-      entities.push({ id: `${card.id}-title`, section: 'Certificate', label: `${card.title} title`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'title', 'Title', 'text')] })
-      entities.push({ id: `${card.id}-description`, section: 'Certificate', label: `${card.title} description`, kind: 'text', objectType: 'Text', properties: [certificateContentProperty(certificates, card.id, 'description', 'Description', 'textarea')] })
-    })
+    entities.push({ id: 'certificate-card', section: 'Certificate', label: 'Certificate Card', kind: 'container', objectType: 'Container', properties: [] })
+    entities.push({ id: 'certificate-card-title', section: 'Certificate', label: 'Certificate Title', kind: 'text', objectType: 'Text', properties: [] })
+    entities.push({ id: 'certificate-card-date', section: 'Certificate', label: 'Certificate Date', kind: 'text', objectType: 'Text', properties: [] })
+    entities.push({ id: 'certificate-card-description', section: 'Certificate', label: 'Certificate Description', kind: 'text', objectType: 'Text', properties: [] })
 
     entities.push({ id: 'certificate-behavior', section: 'Certificate', label: 'Slideshow behavior', kind: 'content', properties: [
       property({ key: 'autoplay', label: 'Autoplay', group: 'Behavior', control: 'checkbox' }, current.behavior.certificate as unknown as Record<string, unknown>, 'autoplay'),

@@ -6406,3 +6406,196 @@ PASS
 - **Errors Encountered**: None in application code.
 - **Current Project Status**: `AssetPickerModal` and all Editor modals now scroll natively with mouse wheel and trackpad; Guest Lenis behavior preserved; all checks passing.
 - **Next Required Step**: Deliver concise fix summary to user.
+
+
+---
+
+## Request #230
+
+- **Date/Time**: 2026-12-07
+- **User Instruction**: Question about the workflow for adding certificate thumbnails and certificate detail images — whether via the Editor or the Certificates tab in the sidebar.
+- **Execution Mode**: Read-only codebase inspection (zero application files modified).
+- **Scope**: Inspected `src/pages/admin/AdminCertificates.vue`, `src/composables/usePhotoAreaRegistry.ts`, `src/composables/useEditorObjectRegistry.ts`, `src/stores/certificates.ts`, `src/pages/admin/AdminEdit.vue`, and `src/sections/certificate/CertificateSection.vue`.
+- **Findings**:
+  - Primary workflow is through the **Certificates (`Manage Certifikat`)** sidebar tab (`/admin/certificates`): create/edit certificate entries, upload Thumbnail (`.webp`, max 100KB) and up to 3 detail images (`.webp`, max 500KB/photo), reorder cards, then pick the target draft and click **Update** (`syncToDraft`) to sync into `snapshot.certificateCards`, and **Publish** from Editor.
+  - Secondary slot-level image replacement is also wired in **Editor** (`/admin/edit`) via `usePhotoAreaRegistry` + `draftSnapshot.media.assignments`, but Editor cannot create/delete certificate cards or add detail slots and does not write back to the `certificates`/`certificate_images` database tables.
+- **Files Created**: None.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Deleted**: None.
+- **Files Protected**: All `src/*`, `tests/*`, `design/*`, `md/*`, DB schema/migrations (untouched).
+- **Validation Performed**: Direct source inspection only (no code changes).
+- **Visual Verification Results**: Not applicable (informational query).
+- **Errors Encountered**: None.
+- **Current Project Status**: Unchanged since Request #229.
+- **Next Required Step**: Await next user instruction.
+
+
+---
+
+## Request #231
+
+- **Date/Time**: 2026-12-07
+- **User Instruction**: Add a useful Inspector panel when clicking a certificate card in the Editor (`/admin/edit`): display a clear guide + button directing users to the dedicated Certificates page (`Manage Certifikat`) to add/edit certificate data/thumbnail/images, plus Style Edit controls directly below (font, size, color, card background color).
+- **Execution Mode**: Implementation + typecheck/build + live Chromium functional & visual verification + E2E regression testing (`ponytail` mode).
+- **Work Actually Performed**:
+  1. `src/editor/objectRegistry.ts`:
+     - Replaced `groupedTextContainerUxPolicy` with `certificateCardUxPolicy` for Certificate card containers (`cert-*`), enabling `runtime.backgroundColor` (`COLOUR -> Background color` saved per card under `backgrounds.{cardId}.color`) while keeping `position`, `rotate`, `layout`, `effects`, `animation`, `media-insert`, `container`, and `position.width/height` strictly excluded (preserving position-locked / 0-handle certificate cards and card independence).
+  2. `src/pages/admin/AdminEdit.vue`:
+     - Extended `LibraryRouteName` with `'admin-certificates'` so `requestOpenLibrary('admin-certificates')` reuses the existing unsaved-changes guard (`showUnsavedModal`) before routing to `/admin/certificates`.
+     - Added `activeCertificateCard` and `certificateStyleTargets` computeds scoped strictly to certificate cards and their internal parts (`Kartu`, `Judul`, `Tanggal`, `Deskripsi`).
+     - Added the `.cert-editor-guide` panel inside the Inspector showing:
+       - **Kelola Data Sertifikat** notice explaining that adding/editing certificate data, thumbnails, and detail photos is managed on the dedicated **Manage Certifikat** page followed by **Update** to draft.
+       - **`Buka Halaman Sertifikat`** CTA button navigating to `/admin/certificates`.
+       - **Style Edit** quick-switch pill bar (`Kartu` | `Judul` | `Tanggal` | `Deskripsi`) directly above the live style controls (`COLOUR -> Background color` for `Kartu`, and independent `TYPOGRAPHY -> Font, Size, Letter spacing, Color, Shadow, Alignment, Weight, Style` for `Judul`, `Tanggal`, and `Deskripsi`).
+- **Files Created**: Scratch verification script (`scratch/verify-cert-inspector-panel.mjs`, outside repo).
+- **Files Modified**:
+  - `src/editor/objectRegistry.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None.
+- **Files Protected**: `design/*`, `md/*`, `tests/*`, Supabase DB schema/migrations (untouched).
+- **Decisions Made**: Kept certificate card elements strictly independent (no shared typography coupling across card parts or across different certificates) while eliminating the previously blank Inspector state on `SERTIF * card`.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS (`15.3s`).
+  - `npm run build` — PASS (`2.94s`).
+  - Live Chromium functional & visual check (`scratch/verify-cert-inspector-panel.mjs`):
+    - Non-certificate elements do not show the guide (`nonCertHasGuide: false`).
+    - Clicking `cert-b` displays guide, `Buka Halaman Sertifikat` button, all 4 style pills (`Kartu [active]`, `Judul`, `Tanggal`, `Deskripsi`), and `COLOUR -> Background color` (`#f4e3d7` applied only to `cert-b`, `cert-a` unchanged).
+    - Clicking `Judul` switches cleanly to `cert-b-title` with `Font`, `Size`, `Color`, `Weight`, `Style` visible right underneath; `Tanggal` & `Deskripsi` switch cleanly to `cert-b-date` & `cert-b-description`.
+    - Clicking `Buka Halaman Sertifikat` routes cleanly to `#/admin/certificates`.
+  - `tests/cert-lock-zindex-runtime.mjs` — PASS (`hasPositionCap: false`, `hasPositionControl: false`, `resizeHandles: 0`, `rotateHandles: 0`, z-index layering intact).
+  - `tests/frames-shs-exp-cert-rotate-runtime.mjs` — PASS (independent certificate typography & guest parity intact).
+  - `tests/human-friendly-inspector-runtime.mjs` — PASS.
+  - `ARTIFACTS_COUNT=0`.
+- **Visual Verification Results**: Inspected live rendered Chromium screenshots (`cert-card-panel.png` and `cert-title-panel.png`): warm ivory/burgundy palette matches Inspector hierarchy cleanly, zero clipping or overflow, clear contrast on CTA & active pills, immediate visibility of `Background color` on `Kartu` and `TYPOGRAPHY` on `Judul`.
+- **Errors Encountered**: Initial unused-const `TS6133` on `groupedTextContainerUxPolicy` resolved by replacing it cleanly with `certificateCardUxPolicy`.
+- **Current Project Status**: Certificate Inspector panel implemented, visually inspected, and verified end-to-end with zero regressions.
+- **Next Required Step**: Present concise summary to user.
+
+
+---
+
+## Request #232
+
+- **Date/Time**: 2026-12-07
+- **User Instruction**: Prevent the Inspector panel from auto-scrolling/jumping when clicking the Certificate `Kartu` / `Judul` / `Tanggal` / `Deskripsi` style buttons; controls must simply appear directly below the clicked button without moving the scroll position.
+- **Execution Mode**: Surgical UX fix + typecheck/build + live Chromium zero-jump verification (`ponytail` mode).
+- **Root Cause**:
+  - Clicking a `.cert-style-pill` called `selectEntity(target.id)` -> `setSelection()`, which unconditionally called `scrollInspectorToActive(undefined, false)`. Because the `TYPOGRAPHY` accordion extends below the panel fold, `scrollIntoView({ block: 'nearest' })` jumped `.control-panel.scrollTop` downward and scrolled the pill buttons away from the user's cursor.
+- **Work Actually Performed**:
+  - `src/pages/admin/AdminEdit.vue`:
+    - Added optional `scrollInspector = true` parameter to `setSelection()` and `selectEntity()` so callers can suppress Inspector auto-scroll.
+    - Updated `.cert-style-pill` `@click` to `selectEntity(target.id, undefined, 'replace', false)`.
+    - Added `overflow-anchor: none` to `.control-panel` so browser scroll anchoring cannot nudge the panel when the property controls below `.cert-editor-guide` change height.
+- **Files Created**: None in repo (updated scratch test `scratch/verify-cert-inspector-panel.mjs`).
+- **Files Modified**:
+  - `src/pages/admin/AdminEdit.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None.
+- **Files Protected**: `design/*`, `md/*`, `tests/*`, Supabase DB schema/migrations (untouched).
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS (`15.7s`).
+  - `npm run build` — PASS (`2.48s`).
+  - Live Chromium zero-jump verification (`scratch/verify-cert-inspector-panel.mjs`) — PASS:
+    - Switching `Kartu` -> `Judul` -> `Tanggal` -> `Deskripsi` -> `Kartu` at `scrollTop = 360`: `panelScrollDelta: 0`, `canvasScrollDelta: 0`, `pillsTopDelta: 0`, `controlsDirectlyBelowGuide: true` on all 4 transitions (`hasTypography: true` for `Judul`/`Tanggal`/`Deskripsi`, `hasBgColor: true` for `Kartu`).
+- **Visual Verification Results**: Verified exact pixel stability (`pillsTopDelta: 0`, `panelScrollDelta: 0`, controls rendered immediately below `.cert-style-pills`).
+- **Errors Encountered**: None.
+- **Current Project Status**: Certificate style pill switching now keeps panel scroll and buttons 100% stationary while swapping controls cleanly underneath.
+- **Next Required Step**: Present concise summary to user.
+
+
+---
+
+## Request #233
+
+- **Date/Time**: 2026-12-07
+- **User Instruction**: Block direct text editing and thumbnail/detail media upload when clicking certificate text or thumbnail boxes inside the Editor (all text and image data must come strictly from the dedicated Certificates page), and unify Certificate style controls across all certificate cards (all titles share one style, all dates share one style, all descriptions share one style, all cards share one background) while keeping card background, title, date, and description strictly independent from each other and persisted in DB snapshots (`ponytail` mode).
+- **Execution Mode**: Implementation + build + regression verification.
+- **Work Actually Performed**:
+  - Blocked direct text editing and photo-picker/media upload on certificate text and thumbnail/detail areas in the Editor (`src/composables/useAdminEntityRegistry.ts`, `src/composables/usePhotoAreaRegistry.ts`, `src/pages/admin/AdminEdit.vue`, `src/sections/certificate/CertificateSection.vue`).
+  - Unified Certificate style targets across all cards into 4 independent DB-persisted snapshot keys (`backgrounds['certificate-card']`, `typography['certificate-card-title']`, `typography['certificate-card-date']`, `typography['certificate-card-description']`) with non-destructive legacy migration (`src/editor/editorSnapshot.ts`, `src/editor/objectDomTarget.ts`, `src/editor/objectRegistry.ts`, `src/editor/propertyRuntime.ts`, `src/composables/useEditorObjectRegistry.ts`, `src/runtime/defaultRuntimeSnapshot.ts`).
+  - Updated `tests/section-bg-reapply-runtime.mjs` to assert `certificate-card` background key instead of legacy per-card `cert-a`.
+- **Files Modified**:
+  - `src/composables/useAdminEntityRegistry.ts`
+  - `src/composables/useEditorObjectRegistry.ts`
+  - `src/composables/usePhotoAreaRegistry.ts`
+  - `src/editor/editorSnapshot.ts`
+  - `src/editor/objectDomTarget.ts`
+  - `src/editor/objectRegistry.ts`
+  - `src/editor/propertyRuntime.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/runtime/defaultRuntimeSnapshot.ts`
+  - `src/sections/certificate/CertificateSection.vue`
+  - `tests/section-bg-reapply-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None.
+- **Files Protected**: `design/*`, `md/*`, `supabase/migrations/*` (untouched; zero SQL migration required since `site_revisions.snapshot` JSONB already persists the 4 keys).
+- **Validation Performed**: Verified `vue-tsc`, `npm run build`, and `tests/section-bg-reapply-runtime.mjs` PASS.
+- **Current Project Status**: Completed and verified.
+
+
+---
+
+## Request #234
+
+- **Date/Time**: 2026-12-07
+- **User Instruction**:
+  1. Replace the Certificate form's Date/Year input with full Start Date (`hari, tanggal, bulan, tahun`) and End Date (`hari, tanggal, bulan, tahun` or `Now`).
+  2. Pick Certificate Thumbnail strictly from Media Gallery category `Dokumen` (no direct upload), repurpose Media Gallery `Dokumen` from PDF to WEBP sertifikat, and style the picker popup identically to the Editor's photo picker.
+  3. Redesign the Certificate form modal UI.
+  4. Redesign the Draft selector & dropdown UI on `/admin/certificates`.
+  5. Remove the `"1 Gambar Detail"` badge on uploaded certificate cards and redesign the cards to be clear, simple, muted off-white ("putih agak butek") harmonized with the project theme.
+  6. Match outer page margin, padding, and outside-topbar heading styling to `AdminFavorites.vue`.
+  7. Change the Admin topbar title on `/admin/certificates` from `"Admin"` to `"Certifikat"`.
+  8. Ensure the end-to-end data flow saves to DB and appears in the selected Draft after clicking `Update`.
+- **Execution Mode**: End-to-end implementation + visual verification loop (`AGENTS.md §7`) + full regression test verification (`ponytail` mode).
+- **Specifications & Sources Consulted**: `AGENTS.md`, `AdminFavorites.vue`, `AssetPickerModal.vue`, `AdminCertificates.vue`, `AdminLayout.vue`, `AdminMedia.vue`, `MediaCategoryGallery.vue`, `mediaUploadRules.ts`, `mediaRepository.ts`, `mediaLibrary.ts`, `certificateRepository.ts`, `editorRevisionRepository.ts`, `AdminEdit.vue`, `antislop-ui/SKILL.md`.
+- **Work Actually Performed**:
+  - **Topbar Title**: Mapped `'/admin/certificates': 'Certifikat'` in `src/pages/admin/components/AdminLayout.vue`.
+  - **Media Gallery `Dokumen` Repurposed (PDF → WEBP Sertifikat)**:
+    - `src/lib/mediaUploadRules.ts`: Removed PDF rule; updated `MEDIA_LIBRARY_FILE_ACCEPT` to `.webp,.gif`, added `CERTIFICATE_DOCUMENT_FILE_ACCEPT` (`.webp`), `purpose: 'document'`, and shared `isCertificateDocumentAsset()`.
+    - `src/repositories/mediaRepository.ts`: Extended `uploadLibraryMedia(file, { category: 'document' })` to store certificate WebPs at `draft/library/documents/${assetId}.webp` (zero SQL schema migration needed).
+    - `src/stores/mediaLibrary.ts`: Forwarded `category` in `upload()` and tracked `certificateCards` usages across Draft/Published snapshots to prevent accidental deletion.
+    - `src/pages/admin/AdminMedia.vue` & `src/pages/admin/components/MediaCategoryGallery.vue`: Added `Gambar / GIF` vs `Dokumen (WEBP Sertifikat)` upload target switcher (`?upload=document` supported), switched filtering/counts to `isCertificateDocumentAsset()`, and rendered real `<img>` thumbnails & lightbox previews for Document WebPs.
+  - **Shared Editor-Style Document Picker (`AssetPickerModal.vue`)**:
+    - Added `category?: 'image' | 'document'`, `allowUpload?: boolean`, `centered?: boolean`, custom copy props, Indonesian chrome for `document` mode, auto-selection watch when `library.refresh()` settles, and `z-index: 2600` (above form modal's `2200`).
+  - **Redesigned `src/pages/admin/AdminCertificates.vue`**:
+    - Matched `AdminFavorites.vue` outer `.library-page` layout (`max-width: 1180px`, `margin: 0 auto`, no redundant outer padding) and `.library-heading` typography (`2rem` `#5a3e35`, subtitle `#7b5f3b`).
+    - Upgraded toolbar & Draft sync bar (`.draft-sync-bar`, custom high-contrast dropdown `Draf #N · formatted date`, harmonized burgundy `+ Tambah Sertifikat` and forest-sage `Update`).
+    - Removed `.cert-images-count` (`"1 Gambar Detail"`) completely; redesigned `.cert-item` cards with muted off-white `#F3EFE6`, warm cocoa title `#45312A`, amber/ochre calendar date `#99500F`, refined `Edit`/`Hapus`/chevron actions, and burgundy `#8D363A` active slideshow dot.
+    - Built full Indonesian Start Date + End Date / `Sampai Sekarang (Now)` toggle with live preview (`Senin, 7 Desember 2026 – Now` / `Senin, 7 Desember 2026 – Rabu, 16 Desember 2026`) and backward-compatible parser for legacy `YYYY-MM` and formatted ranges on Edit.
+    - Removed thumbnail `<input type="file">`; wired Thumbnail strictly to `<AssetPickerModal category="document" :allow-upload="false" centered />` and Detail images to both Document Gallery picker + optional WEBP upload (max 3).
+    - Redesigned Form & Delete modals in warm ivory `#FAF6EE` with pinned header, scrollable `.cert-form-body`, and sticky footer `.modal-actions`.
+    - Hardened DB & Draft Sync flow: guarded `removeUnreferencedAssets()` with `isManagedLibraryPath()` so reusable Media Library Document assets are never deleted on cert edit/delete; guarded `syncToDraft()` against `certificatesStore.errorMessage`, pruned stale certificate `media.assignments`, synced in-memory `editorStore` + `sessionStorage` unsaved backup when matching `draftRevisionId`, and refreshed `draftsList` after sync.
+  - **Updated Affected Tests**:
+    - `tests/admin-certificates-retention-runtime.mjs`: Updated Scenario 1 to pick thumbnail from Document gallery via `AssetPickerModal` (asserting only 1 `<input type="file">` exists) and verified managed `draft/library/documents/*.webp` assets are never deleted on cert removal.
+    - `tests/media-library-runtime.mjs`: Updated Document CRUD check to test `Dokumen (WEBP Sertifikat)` upload, `.pdf` rejection, `draft/library/documents/` path, rename, real `<img>` lightbox preview, and delete.
+- **Files Created**: Scratch verification script (`scratch/verify-cert-page-redesign.mjs`, outside repo).
+- **Files Modified**:
+  - `src/pages/admin/components/AdminLayout.vue`
+  - `src/lib/mediaUploadRules.ts`
+  - `src/repositories/mediaRepository.ts`
+  - `src/stores/mediaLibrary.ts`
+  - `src/pages/admin/AdminMedia.vue`
+  - `src/pages/admin/components/MediaCategoryGallery.vue`
+  - `src/pages/admin/components/AssetPickerModal.vue`
+  - `src/pages/admin/AdminCertificates.vue`
+  - `tests/admin-certificates-retention-runtime.mjs`
+  - `tests/media-library-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None.
+- **Files Protected**: `design/*`, `md/*`, `supabase/migrations/*` (untouched).
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS (`13.4s`).
+  - `npm run build` — PASS (`2.45s`).
+  - `scratch/verify-cert-page-redesign.mjs` (live Chromium E2E) — PASS: verified topbar `"Certifikat"`, exact 1:1 margin/padding/heading metrics vs `AdminFavorites`, zero `"Gambar Detail"` pill, `#F3EFE6` cards, full Start+End & `Now` Indonesian date formatting, zero thumbnail file upload, centered `AssetPickerModal` filtering only `Dokumen` WebPs with `allowUpload=false`, sticky footer visibility, DB `certificates` + `certificate_images` persistence, `Update` sync incrementing draft `lock_version` & updating `certificateCards`, and Editor rendering the newly synced certificate on `/admin/edit?draft=rev-draft-1`.
+  - `tests/media-library-runtime.mjs` — PASS.
+  - `npm run test:regression` (all 5 suites: `auth-session-sync`, `admin-certificates-retention`, `rollback-revision-numbering`, `storage-cleanup`, `production-pwa`) — PASS (5/5).
+  - `ARTIFACTS_COUNT=0`.
+- **Visual Verification Results**:
+  - Round 1 audit (`cert-redesign-page.png`, `cert-redesign-form.png`, `cert-redesign-picker.png`): Page PASSED immediately; caught 2 layout flaws (form footer buttons pushed below fold; right-docked picker slicing centered form modal + initial auto-select race).
+  - Round 2 polish + re-audit (`cert-redesign-form.png`, `cert-redesign-picker.png`): **ALL PASS** — sticky form footer always visible, centered picker with full translucent scrim + localized Indonesian controls + first card auto-selected.
+- **Errors Encountered**: Caught and fixed legacy `<iframe>` block in `MediaCategoryGallery.vue` and initial auto-selection race in `AssetPickerModal.vue`; all resolved and re-verified.
+- **Current Project Status**: All 8 user requirements implemented, visually verified across 2 inspection rounds, and verified with 6/6 runtime regression suites + E2E DB & Draft sync checks.
+- **Next Required Step**: Present concise summary to user.

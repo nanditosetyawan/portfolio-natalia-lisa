@@ -29,9 +29,15 @@ const sectionBackgroundUxPolicy: EditorObjectUxMetadata = {
   disableDelete: true
 }
 
-const groupedTextContainerUxPolicy: EditorObjectUxMetadata = {
-  excludedCapabilities: ['container', 'background', 'position', 'media-insert', 'layout', 'effects', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+const certificateCardUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: ['container', 'position', 'media-insert', 'layout', 'effects', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
   excludedProperties: ['position.width', 'position.height'],
+  visibleProperties: ['runtime.backgroundColor'],
+  disableDelete: true
+}
+
+const certificateCardTextUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: ['content', 'position', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
   disableDelete: true
 }
 
@@ -84,10 +90,12 @@ function resolveFixedUxPolicy(id: string, section?: string, objectType?: EditorO
     if (expChildMatch) return groupedTextChildUxPolicy(expChildMatch[1]!, true)
     if (objectType === 'Container') return rotatableGroupedTextContainerUxPolicy
   }
+  if (id === 'certificate-card') return certificateCardUxPolicy
+  if (id === 'certificate-card-title' || id === 'certificate-card-date' || id === 'certificate-card-description') return certificateCardTextUxPolicy
   if (section === 'Certificate' && id !== 'certificate-section' && id !== 'certificate-behavior') {
     const certChildMatch = id.match(/^(.+)-(?:date|title|description)$/)
-    if (certChildMatch) return groupedTextChildUxPolicy(certChildMatch[1]!, false)
-    if (objectType === 'Container') return groupedTextContainerUxPolicy
+    if (certChildMatch) return certificateCardTextUxPolicy
+    if (objectType === 'Container') return certificateCardUxPolicy
   }
   return undefined
 }

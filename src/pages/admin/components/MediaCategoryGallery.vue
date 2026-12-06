@@ -37,7 +37,9 @@
       :eyebrow="config.eyebrow"
       :icon="config.icon"
     >
-      <button type="button" @click="$router.push({ name: 'admin-media' })">Unggah media</button>
+      <button type="button" @click="$router.push(props.mediaType === 'document' ? { name: 'admin-media', query: { upload: 'document' } } : { name: 'admin-media' })">
+        {{ props.mediaType === 'document' ? 'Unggah WEBP Sertifikat' : 'Unggah media' }}
+      </button>
       <button type="button" @click="refreshLibrary">Muat ulang</button>
     </ProductEmptyState>
 
@@ -46,10 +48,10 @@
       <div v-for="item in items" :key="item.id" class="media-card">
         <!-- Preview -->
         <div class="card-preview" :style="{ background: item.color }">
-          <template v-if="props.mediaType === 'image'">
+          <template v-if="props.mediaType === 'image' || props.mediaType === 'document'">
             <img
-              v-if="item.asset.thumbnailUrl"
-              :src="item.asset.thumbnailUrl"
+              v-if="item.asset.thumbnailUrl || item.asset.sourceUrl"
+              :src="item.asset.thumbnailUrl || item.asset.sourceUrl"
               :alt="item.name"
               loading="lazy"
               decoding="async"
@@ -190,8 +192,8 @@
           <X class="close-icon" />
         </button>
 
-        <!-- Image Lightbox Content -->
-        <template v-if="props.mediaType === 'image'">
+        <!-- Image & Certificate Document Lightbox Content -->
+        <template v-if="props.mediaType === 'image' || props.mediaType === 'document'">
           <div class="modal-view-preview" :style="{ background: viewTarget.color }">
             <img
               v-if="viewTarget.asset.sourceUrl"
@@ -242,14 +244,13 @@
             </div>
           </div>
           <div class="modal-doc-viewer">
-            <iframe
+            <img
               v-if="viewTarget.asset.sourceUrl"
               :src="viewTarget.asset.sourceUrl"
-              :title="viewTarget.name"
+              :alt="viewTarget.name"
               loading="lazy"
-              sandbox=""
-              referrerpolicy="no-referrer"
-              style="width:100%;min-height:60vh;border:0;background:#fff"
+              decoding="async"
+              style="max-width:100%;max-height:62vh;object-fit:contain;border-radius:10px;display:block;margin:0 auto"
             />
             <div v-else class="doc-page">
               <div class="doc-title-block"></div>
@@ -281,6 +282,7 @@ import {
   ArrowLeft
 } from 'lucide-vue-next'
 import { useMediaLibraryStore } from '../../../stores/mediaLibrary'
+import { isCertificateDocumentAsset } from '../../../lib/mediaUploadRules'
 import type { MediaLibraryAsset } from '../../../types/mediaLibrary'
 import ProductEmptyState from '../../../components/ProductEmptyState.vue'
 import ProductSkeleton from '../../../components/ProductSkeleton.vue'
@@ -309,7 +311,7 @@ const configs = {
     errorTitle: 'Galeri gambar belum dapat dimuat',
     skeletonLabel: 'Memuat galeri gambar',
     icon: ImageIcon,
-    filter: (asset: MediaLibraryAsset) => asset.mimeType.startsWith('image/'),
+    filter: (asset: MediaLibraryAsset) => asset.mimeType.startsWith('image/') && !isCertificateDocumentAsset(asset),
     gradients: [
       'linear-gradient(135deg, #a8c5a0 0%, #7aab70 100%)',
       'linear-gradient(135deg, #f4a9a0 0%, #e07a70 100%)',
@@ -338,20 +340,17 @@ const configs = {
   },
   document: {
     title: 'Galeri Dokumen',
-    itemLabel: 'Dokumen',
-    emptyTitle: 'Belum ada dokumen',
-    emptyDesc: 'Unggah dokumen dari halaman Manage Media agar koleksi Anda tampil di sini.',
-    eyebrow: 'Galeri dokumen',
+    itemLabel: 'Dokumen Sertifikat',
+    emptyTitle: 'Belum ada WEBP sertifikat',
+    emptyDesc: 'Unggah file WEBP sertifikat di kategori Dokumen agar dapat dipilih pada halaman Certifikat.',
+    eyebrow: 'Galeri dokumen sertifikat',
     errorTitle: 'Galeri dokumen belum dapat dimuat',
     skeletonLabel: 'Memuat galeri dokumen',
     icon: FileText,
-    filter: (asset: MediaLibraryAsset) =>
-      asset.mimeType === 'application/pdf' || asset.mimeType.startsWith('application/'),
+    filter: (asset: MediaLibraryAsset) => isCertificateDocumentAsset(asset),
     gradients: [
-      'linear-gradient(135deg, #2d1f1f 0%, #1a1212 100%)',
-      'linear-gradient(135deg, #1f252d 0%, #12161a 100%)',
-      'linear-gradient(135deg, #1f2d25 0%, #121a15 100%)',
-      'linear-gradient(135deg, #2a1f2d 0%, #18121a 100%)'
+      'linear-gradient(135deg, #efe7da 0%, #dfd2bf 100%)',
+      'linear-gradient(135deg, #ece3d5 0%, #d8c8b4 100%)'
     ]
   }
 } as const

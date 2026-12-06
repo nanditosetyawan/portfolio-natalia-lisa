@@ -151,6 +151,7 @@ try {
     const assetC_Thumb = 'cccccccc-0000-4000-8000-000000000001';
     const assetC_D0 = 'cccccccc-0000-4000-8000-000000000002';
     const assetC_D1 = 'cccccccc-0000-4000-8000-000000000003';
+    const docLibThumb = 'dddddddd-0000-4000-8000-000000000001';
 
     const publishedSnapshot = structuredClone(baseSnap);
     publishedSnapshot.certificateCards = [makeCard('cert-a', 'Published Cert A', assetA_Thumb, [assetA_D0, assetA_D1])];
@@ -173,7 +174,8 @@ try {
         'published/certificates/' + assetB_D0 + '.webp',
         'published/certificates/' + assetC_Thumb + '.webp',
         'published/certificates/' + assetC_D0 + '.webp',
-        'published/certificates/' + assetC_D1 + '.webp'
+        'published/certificates/' + assetC_D1 + '.webp',
+        'draft/library/documents/' + docLibThumb + '.webp'
       ]),
       certificates: [
         { id: 'cert-a', title: 'Published Cert A', date: '2026-01', description: 'Desc A', order_index: 0, active: true },
@@ -191,10 +193,13 @@ try {
         { id: 'img-c-d1', certificate_id: 'cert-c', role: 'detail', order_index: 1, media_asset_id: assetC_D1, object_position: '50% 50%', placeholder_config: {} }
       ],
       media_assets: [
-        assetA_Thumb, assetA_D0, assetA_D1,
-        assetB_Thumb, assetB_D0,
-        assetC_Thumb, assetC_D0, assetC_D1
-      ].map((id) => ({ id, storage_bucket: 'portfolio-media', storage_path: 'published/certificates/' + id + '.webp', mime_type: 'image/webp', file_size: 1200, alt_text: id })),
+        ...[
+          assetA_Thumb, assetA_D0, assetA_D1,
+          assetB_Thumb, assetB_D0,
+          assetC_Thumb, assetC_D0, assetC_D1
+        ].map((id) => ({ id, storage_bucket: 'portfolio-media', storage_path: 'published/certificates/' + id + '.webp', mime_type: 'image/webp', file_size: 1200, alt_text: id })),
+        { id: docLibThumb, storage_bucket: 'portfolio-media', storage_path: 'draft/library/documents/' + docLibThumb + '.webp', mime_type: 'image/webp', file_size: 1400, alt_text: 'doc-lib-thumb' }
+      ],
       site_revisions: [
         {
           id: 'rev-pub-4', revision_number: 4, lock_version: 1, status: 'published',
@@ -409,14 +414,28 @@ try {
     await new Promise((r) => setTimeout(r, 40));
 
     const fileInputs = Array.from(document.querySelectorAll('.modal-content input[type="file"]'));
+    if (fileInputs.length !== 1) throw new Error('Expected exactly 1 file input (detail only; thumbnail must pick from Dokumen gallery), got ' + fileInputs.length);
     const setFiles = (input, files) => {
       const dt = new DataTransfer();
       for (const f of files) dt.items.add(f);
       input.files = dt.files;
       input.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    setFiles(fileInputs[0], [new File([new Uint8Array([82, 73, 70, 70])], 'new-thumb-a.webp', { type: 'image/webp' })]);
-    setFiles(fileInputs[1], [new File([new Uint8Array([82, 73, 70, 70])], 'new-detail-a.webp', { type: 'image/webp' })]);
+
+    // Pick new thumbnail from Media Gallery -> Dokumen (WEBP Sertifikat)
+    document.querySelector('[data-test="pick-thumb-btn"]').click();
+    for (let i = 0; i < 60; i++) {
+      if (document.querySelector('.asset-picker [data-asset-card-id="dddddddd-0000-4000-8000-000000000001"]')) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const docCard = document.querySelector('.asset-picker [data-asset-card-id="dddddddd-0000-4000-8000-000000000001"]');
+    if (!docCard) throw new Error('Document gallery thumbnail asset not visible in AssetPickerModal');
+    docCard.click();
+    await new Promise((r) => setTimeout(r, 40));
+    document.querySelector('.asset-picker footer .primary').click();
+    await new Promise((r) => setTimeout(r, 60));
+
+    setFiles(fileInputs[0], [new File([new Uint8Array([82, 73, 70, 70])], 'new-detail-a.webp', { type: 'image/webp' })]);
     document.querySelector('.modal-content button[type="submit"]').click();
 
     for (let i = 0; i < 80; i++) {
@@ -429,9 +448,10 @@ try {
 
     const certADetails = db.certificate_images.filter((img) => img.certificate_id === 'cert-a' && img.role === 'detail');
     const certAThumb = db.certificate_images.find((img) => img.certificate_id === 'cert-a' && img.role === 'thumbnail');
-    db.certANewAssetIds = [certAThumb?.media_asset_id, ...certADetails.filter((d) => d.order_index === 2).map((d) => d.media_asset_id)].filter(Boolean);
+    db.certANewAssetIds = certADetails.filter((d) => d.order_index === 2).map((d) => d.media_asset_id).filter(Boolean);
     const scenario1 = {
       orderIndices: certADetails.map((d) => d.order_index),
+      thumbPickedFromDocGallery: certAThumb?.media_asset_id === 'dddddddd-0000-4000-8000-000000000001',
       publishedThumbRetained: db.storageObjects.has('published/certificates/aaaaaaaa-0000-4000-8000-000000000001.webp'),
       publishedDetail0Retained: db.storageObjects.has('published/certificates/aaaaaaaa-0000-4000-8000-000000000002.webp'),
       deletedMediaCountAfterA: db.deletedMediaAssetIds.length
@@ -444,7 +464,7 @@ try {
     document.querySelectorAll('.selected-file-item .remove-file-btn')[0].click();
     await new Promise((r) => setTimeout(r, 40));
     const cInputs = Array.from(document.querySelectorAll('.modal-content input[type="file"]'));
-    setFiles(cInputs[1], [new File([new Uint8Array([82, 73, 70, 70])], 'new-detail-c.webp', { type: 'image/webp' })]);
+    setFiles(cInputs[0], [new File([new Uint8Array([82, 73, 70, 70])], 'new-detail-c.webp', { type: 'image/webp' })]);
     document.querySelector('.modal-content button[type="submit"]').click();
 
     for (let i = 0; i < 80; i++) {
@@ -496,6 +516,8 @@ try {
       draftStillHasCertB: draftRev.snapshot.certificateCards.some((c) => c.id === 'cert-b'),
       publishedDetail1Retained: db.storageObjects.has('published/certificates/aaaaaaaa-0000-4000-8000-000000000003.webp'),
       publishedThumbRetained: db.storageObjects.has('published/certificates/aaaaaaaa-0000-4000-8000-000000000001.webp'),
+      docLibThumbRetained: db.storageObjects.has('draft/library/documents/dddddddd-0000-4000-8000-000000000001.webp')
+        && !db.deletedMediaAssetIds.includes('dddddddd-0000-4000-8000-000000000001'),
       newUnpublishedEditAssetsDeleted: db.certANewAssetIds.every((id) =>
         db.deletedMediaAssetIds.includes(id) && !db.storageObjects.has('published/certificates/' + id + '.webp')
       )
@@ -558,6 +580,7 @@ try {
   console.log(JSON.stringify({ editCertScenario, deleteAScenario, deleteBScenario, failClosedScenario }, null, 2))
 
   assert(JSON.stringify(editCertScenario.scenario1.orderIndices) === '[1,2]', 'Cert A detail order_index collision not resolved')
+  assert(editCertScenario.scenario1.thumbPickedFromDocGallery, 'Cert A thumbnail was not updated from Document gallery picker')
   assert(editCertScenario.scenario1.publishedThumbRetained && editCertScenario.scenario1.publishedDetail0Retained, 'Published Cert A assets were mistakenly deleted on edit')
   assert(editCertScenario.scenario1.deletedMediaCountAfterA === 0, 'Expected zero media deletions for Published Cert A assets')
 
@@ -568,6 +591,7 @@ try {
   assert(deleteAScenario.draftWarningHasDraft5 && deleteAScenario.confirmLabel === 'Tetap Hapus', 'Draft warning / confirm label mismatch')
   assert(deleteAScenario.draftPrunedCertA && deleteAScenario.draftStillHasCertB, 'Draft pruning failed for Cert A')
   assert(deleteAScenario.publishedThumbRetained && deleteAScenario.publishedDetail1Retained, 'Published Cert A Storage assets should stay intact after delete')
+  assert(deleteAScenario.docLibThumbRetained, 'Managed Media Library Document thumbnail must NEVER be deleted when deleting a certificate')
   assert(deleteAScenario.newUnpublishedEditAssetsDeleted, 'Newly uploaded unreferenced assets on Cert A should be cleaned up on delete')
 
   assert(!deleteBScenario.hasPubWarning && deleteBScenario.draftWarningHasDraft5, 'Draft-only Cert B modal flags incorrect')

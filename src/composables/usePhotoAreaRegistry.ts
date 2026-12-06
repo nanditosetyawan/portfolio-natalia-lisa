@@ -1,11 +1,9 @@
 import { computed } from 'vue'
-import { useCertificatesStore } from '../stores/certificates'
 import { useSiteStore } from '../stores/site'
 import type { PhotoAreaEntity } from '../types/site'
 
 export function usePhotoAreaRegistry() {
   const site = useSiteStore()
-  const certificates = useCertificatesStore()
 
   const semanticMediaAreas = computed<PhotoAreaEntity[]>(() => site.current.mediaUsages.map((usage) => ({
     id: usage.id,
@@ -18,20 +16,6 @@ export function usePhotoAreaRegistry() {
     objectPosition: usage.objectPosition,
     persistence: 'runtime'
   })))
-
-  const certificateAreas = computed<PhotoAreaEntity[]>(() => certificates.editableCards.flatMap((card) => (
-    [card.thumbnail, ...card.detailImages].map((image, index) => ({
-      id: image.id,
-      ownerType: 'certificate' as const,
-      ownerId: card.id,
-      role: image.id === card.thumbnail.id ? 'thumbnail' : 'detail',
-      section: 'Certificate',
-      label: `${card.title} ${image.id === card.thumbnail.id ? 'thumbnail' : `detail ${index}`}`,
-      source: image.source,
-      objectPosition: image.image.objectPosition,
-      persistence: 'certificate-repository' as const
-    }))
-  )))
 
   const contactDetailAreas = computed<PhotoAreaEntity[]>(() => {
     const detail = site.current.content.contact.detail
@@ -57,7 +41,7 @@ export function usePhotoAreaRegistry() {
     })
   })
 
-  const areas = computed(() => [...semanticMediaAreas.value, ...site.current.photoAreas, ...contactDetailAreas.value, ...certificateAreas.value])
+  const areas = computed(() => [...semanticMediaAreas.value, ...site.current.photoAreas, ...contactDetailAreas.value])
 
   function find(photoAreaId: string) {
     return areas.value.find((area) => area.id === photoAreaId)
@@ -74,7 +58,6 @@ export function usePhotoAreaRegistry() {
       site.setMediaUsageSource(photoAreaId, source)
       return true
     }
-    if (target.ownerType === 'certificate') { certificates.updateLocalPhotoArea(photoAreaId, { source }); return true }
     site.setPhotoAreaSource(photoAreaId, source)
     return true
   }
@@ -90,7 +73,6 @@ export function usePhotoAreaRegistry() {
       site.setMediaUsageObjectPosition(photoAreaId, objectPosition)
       return true
     }
-    if (target.ownerType === 'certificate') { certificates.updateLocalPhotoArea(photoAreaId, { objectPosition }); return true }
     site.setPhotoAreaObjectPosition(photoAreaId, objectPosition)
     return true
   }

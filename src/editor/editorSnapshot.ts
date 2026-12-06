@@ -456,7 +456,7 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'college-section-bg', 'college-deco-badge', 'college-frame-back', 'college-frame-front',
     'shs-section-bg', 'shs-deco-badge', 'shs-frame-back', 'shs-frame-front',
     'experience-section-bg', 'experience-frame-klinik-1', 'experience-frame-klinik-2', 'experience-frame-klinik-3', 'experience-frame-klinik-4',
-    'certificate-section-bg', 'contact-section-bg',
+    'certificate-section-bg', 'certificate-card', 'certificate-card-title', 'certificate-card-date', 'certificate-card-description', 'contact-section-bg',
     'contact-detail-section', 'contact-detail-photo-main', 'contact-detail-welcome-group',
     'contact-detail-title', 'contact-detail-subtitle', 'contact-detail-description',
     'contact-detail-wa', 'contact-detail-linkedin', 'contact-detail-cv',
@@ -486,6 +486,10 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'experience-frame-klinik-3': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 3 frame' },
     'experience-frame-klinik-4': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 4 frame' },
     'certificate-section-bg': { section: 'Certificate', kind: 'background', label: 'Certificate Background' },
+    'certificate-card': { section: 'Certificate', kind: 'container', label: 'Certificate Card' },
+    'certificate-card-title': { section: 'Certificate', kind: 'text', label: 'Certificate Title' },
+    'certificate-card-date': { section: 'Certificate', kind: 'text', label: 'Certificate Date' },
+    'certificate-card-description': { section: 'Certificate', kind: 'text', label: 'Certificate Description' },
     'contact-section-bg': { section: 'Contact', kind: 'background', label: 'Contact Background' },
     'contact-detail-section': { section: 'Contact Detail', kind: 'background', label: 'Contact Detail Section' },
     'contact-detail-photo-main': { section: 'Contact Detail', kind: 'media', label: 'Main Photo' },
@@ -561,11 +565,13 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
       ? normalized.content.experience.items.filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.id === 'string')
       : []
     ensureGroupedTextEntities(experienceItems, 'Experience', 'title', 'Experience', [['title', 'title'], ['date', 'date'], ['description', 'description']])
-    const certCards = Array.isArray(normalized.certificateCards)
-      ? normalized.certificateCards.filter((card): card is Record<string, unknown> => isRecord(card) && typeof card.id === 'string')
-      : []
-    ensureGroupedTextEntities(certCards, 'Certificate', 'title', 'Certificate', [['date', 'date'], ['title', 'title'], ['description', 'description']])
   }
+
+  const certCardIds = Array.isArray(normalized.certificateCards)
+    ? normalized.certificateCards
+      .filter((card): card is Record<string, unknown> => isRecord(card) && typeof card.id === 'string')
+      .map((card) => card.id as string)
+    : []
 
   // Backfill default typography (non-destructive — only set keys that are missing)
   if (isRecord(normalized.typography)) {
@@ -575,6 +581,16 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
       const target = typo[id] as Record<string, unknown>
       for (const [k, v] of Object.entries(defaults)) if (target[k] === undefined) target[k] = v
     }
+    const migrateLegacyCertTypo = (sharedId: string, suffix: 'title' | 'date' | 'description', defaults: Record<string, unknown>) => {
+      if (!isRecord(typo[sharedId])) {
+        const legacyKey = certCardIds.map((id) => `${id}-${suffix}`).find((key) => isRecord(typo[key]) && Object.keys(typo[key] as Record<string, unknown>).length > 0)
+        typo[sharedId] = legacyKey ? clone(typo[legacyKey] as Record<string, unknown>) : {}
+      }
+      setTypoDefault(sharedId, defaults)
+    }
+    migrateLegacyCertTypo('certificate-card-title', 'title', { fontFamily: "'Inter', system-ui, sans-serif", color: '#362D25', fontWeight: 800, fontStyle: 'normal' })
+    migrateLegacyCertTypo('certificate-card-date', 'date', { fontFamily: "'Inter', system-ui, sans-serif", color: '#99500F', fontWeight: 700, fontStyle: 'normal' })
+    migrateLegacyCertTypo('certificate-card-description', 'description', { fontFamily: "'Inter', system-ui, sans-serif", color: '#362D25', fontWeight: 400, fontStyle: 'normal' })
     setTypoDefault('contact-detail-title', { fontFamily: "'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif", color: '#ffffff', fontWeight: 400, fontStyle: 'normal' })
     setTypoDefault('contact-detail-subtitle', { fontFamily: "'Inter', system-ui, sans-serif", color: '#E8DED0', fontWeight: 500, fontStyle: 'normal' })
     setTypoDefault('contact-detail-description', { fontFamily: "'Inter', system-ui, sans-serif", color: '#F5EAE6', fontWeight: 400, fontStyle: 'normal' })
@@ -591,6 +607,11 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
       if (target.color === undefined) target.color = color
       if (target.boxShadow === undefined) target.boxShadow = 'none'
     }
+    if (!isRecord(bg['certificate-card'])) {
+      const legacyCardBgKey = certCardIds.find((id) => isRecord(bg[id]) && typeof (bg[id] as Record<string, unknown>).color === 'string')
+      bg['certificate-card'] = legacyCardBgKey ? clone(bg[legacyCardBgKey] as Record<string, unknown>) : {}
+    }
+    setBgDefault('certificate-card', '#F5EAE0')
     setBgDefault('portfolio-section-bg', '#8D363A')
     setBgDefault('about-section-bg', '#FFF0BE')
     setBgDefault('education-section-bg', '#FFF0BE')
