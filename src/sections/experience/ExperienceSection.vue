@@ -174,7 +174,7 @@
           <div class="exp-image-wrapper">
             <div
               class="exp-image-frame"
-              :class="{ 'is-selected': editorStore.selectedObjectId === item.frameId }"
+              :class="{ 'is-selected': selectedFrameId === item.frameId }"
               :data-photo-area-id="item.frameId"
               :style="frameStyle(item.frameId)"
             >
@@ -225,6 +225,10 @@ useSnapshotDomReapply()
 const items = computed(() => site.experienceEntries)
 const sectionTitle = computed(() => site.current.content.experience.title)
 const vConfig = computed(() => site.current.visual.experience)
+const selectedFrameId = computed(() => {
+  const id = editorStore.selectedObjectId
+  return items.value.some((item) => item.frameId === id) ? id : ''
+})
 const frameImages = usePhotoAreaImagesStore()
 
 const frameConfig = (frameId: ExperienceFrameId) => vConfig.value.imageFrames[frameId]

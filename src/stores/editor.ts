@@ -376,10 +376,11 @@ export const useEditorStore = defineStore('editor', {
     },
     setViewport(session: Partial<EditorSnapshot['session']>, markSession = true): boolean {
       const current = this.draftSnapshot.session
-      const changed = (Object.keys(session) as Array<keyof EditorSnapshot['session']>)
-        .some((key) => JSON.stringify(current[key]) !== JSON.stringify(session[key]))
-      if (!changed) return false
-      this.draftSnapshot.session = { ...current, ...session }
+      const changedKeys = (Object.keys(session) as Array<keyof EditorSnapshot['session']>)
+        .filter((key) => JSON.stringify(current[key]) !== JSON.stringify(session[key]))
+      if (!changedKeys.length) return false
+      const target = current as Record<string, unknown>
+      for (const key of changedKeys) target[key] = session[key]
       if (markSession) this.sessionDirty = true
       return true
     },

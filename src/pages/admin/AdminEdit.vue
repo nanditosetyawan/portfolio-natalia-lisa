@@ -62,7 +62,7 @@ import {
   provideSnapshotDomReapply,
   restoreRegisteredSnapshotProperties
 } from '../../editor/propertyRuntime'
-import { resolveObjectDomTarget } from '../../editor/objectDomTarget'
+import { buildSemanticTargetIndex, pickObjectDomTarget, resolveObjectDomTarget } from '../../editor/objectDomTarget'
 import {
   deleteEditorInstanceChanges,
   deleteEditorInstancesChanges,
@@ -1384,6 +1384,7 @@ function applyEditorPreviewSnapshot(root: HTMLElement, options: { autoplayEntran
 }
 
 let reapplyingPreviewDom = false
+let previewDomReapplyQueued = false
 
 function reapplyPreviewSnapshotDom(): void {
   if (reapplyingPreviewDom || previewDrag?.moved || cornerResize?.moved || !editorReady.value || !previewStage.value) return
@@ -1397,7 +1398,16 @@ function reapplyPreviewSnapshotDom(): void {
   }
 }
 
-provideSnapshotDomReapply(reapplyPreviewSnapshotDom)
+function schedulePreviewDomReapply(): void {
+  if (reapplyingPreviewDom || previewDomReapplyQueued || previewDrag?.moved || cornerResize?.moved || !editorReady.value || !previewStage.value) return
+  previewDomReapplyQueued = true
+  queueMicrotask(() => {
+    previewDomReapplyQueued = false
+    reapplyPreviewSnapshotDom()
+  })
+}
+
+provideSnapshotDomReapply(schedulePreviewDomReapply)
 
 async function initializeEditor(): Promise<void> {
   initializationError.value = ''
@@ -1705,9 +1715,12 @@ function setSelection(entity: EditorRuntimeObject, preferredAccordion?: string, 
   }
   if (markSession) markSessionChanged()
   void nextTick(() => {
-    decoratePreviewEntities()
-    updateSelectedOutline()
-    scrollInspectorToActive()
+    const selected = selectedPreviewElement?.isConnected && selectedPreviewElement.dataset.editorObjectId === editor.selectedObjectId
+      ? selectedPreviewElement
+      : preferredPreviewElement(editor.selectedObjectId)
+    if (selected && !selected.dataset.editorObjectId) decoratePreviewEntities()
+    else updateSelectedOutline()
+    scrollInspectorToActive(undefined, false)
   })
 }
 
@@ -3544,7 +3557,6 @@ function endCanvasPan(): void {
 }
 
 function persistPreviewScroll(event: Event): void {
-  if (resizeOverlayBox.value) updateResizeOverlay()
   if (!editorReady.value || editor.isSavingDraft) return
   const element = event.currentTarget as HTMLElement
   const session = editor.draftSnapshot.session
@@ -3582,7 +3594,11 @@ function selectPreviewEntity(event: MouseEvent): void {
   if (inlineTextEdit.value && (mode !== 'replace' || inlineTextEdit.value.entity.id !== entityId)) {
     void commitInlineTextEdit()
   }
-  selectEntity(entityId, target, mode)
+  const alreadySelected = mode === 'replace'
+    && editor.selectedObjectId === entityId
+    && editor.selectedObjectIds.length === 1
+  if (!alreadySelected) selectEntity(entityId, target, mode)
+  else selectedPreviewElement = target
   if (mode === 'replace') {
     const entity = editorEntities.value.find((candidate) => candidate.id === entityId)
     if (entity?.type === 'Text' && !editor.objectState(entityId).locked) {
@@ -3601,24 +3617,27 @@ function handleCanvasScrollClick(event: MouseEvent): void {
 }
 
 function decoratePreviewEntitiesDom(root: HTMLElement): void {
+  const semanticIndex = buildSemanticTargetIndex(root)
+  const ownership = new Map<HTMLElement, EditorRuntimeObject>()
+  for (const object of editorEntities.value) {
+    const element = pickObjectDomTarget(semanticIndex.get(object.id), object.id, object.type)
+    if (element) ownership.set(element, object)
+  }
   root.querySelectorAll<HTMLElement>('[data-editor-object-id], [data-editor-entity-id]').forEach((element) => {
+    if (ownership.has(element)) return
     delete element.dataset.editorEntityId
     delete element.dataset.editorObjectId
     delete element.dataset.editorObjectType
     delete element.dataset.editorCapabilities
     element.classList.remove('editor-preview-locked', 'editor-preview-hidden')
   })
-  const ownership = new Map<HTMLElement, EditorRuntimeObject>()
-  for (const object of editorEntities.value) {
-    const element = resolveObjectDomTarget(root, object.id, object.type)
-    if (element) ownership.set(element, object)
-  }
   for (const [element, object] of ownership) {
     const state = editor.objectState(object.id)
-    element.dataset.editorEntityId = object.id
-    element.dataset.editorObjectId = object.id
-    element.dataset.editorObjectType = object.type
-    element.dataset.editorCapabilities = object.capabilities.join(' ')
+    const capabilities = object.capabilities.join(' ')
+    if (element.dataset.editorEntityId !== object.id) element.dataset.editorEntityId = object.id
+    if (element.dataset.editorObjectId !== object.id) element.dataset.editorObjectId = object.id
+    if (element.dataset.editorObjectType !== object.type) element.dataset.editorObjectType = object.type
+    if (element.dataset.editorCapabilities !== capabilities) element.dataset.editorCapabilities = capabilities
     element.classList.toggle('editor-preview-locked', state.locked)
     element.classList.toggle('editor-preview-hidden', state.hidden)
   }
@@ -4551,11 +4570,18 @@ function searchInspector(value: string): void {
   void nextTick(() => scrollInspectorToActive(match.inspectorKey))
 }
 
-function scrollInspectorToActive(propertyKey?: string): void {
+function scrollInspectorToActive(propertyKey?: string, smooth = true): void {
+  const panel = controlPanel.value
+  if (!panel) return
   const selector = propertyKey
     ? `[data-inspector-key="${CSS.escape(propertyKey)}"]`
     : `[data-property-category="${CSS.escape(editor.activeAccordion)}"]`
-  controlPanel.value?.querySelector<HTMLElement>(selector)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  const target = panel.querySelector<HTMLElement>(selector)
+  if (!target) return
+  const panelRect = panel.getBoundingClientRect()
+  const targetRect = target.getBoundingClientRect()
+  if (targetRect.top >= panelRect.top && targetRect.bottom <= panelRect.bottom) return
+  target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' })
 }
 
 watch(propertySearch, (value) => searchInspector(value))

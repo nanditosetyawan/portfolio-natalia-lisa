@@ -25,6 +25,8 @@ import { useSnapshotDomReapply } from '../editor/propertyRuntime'
 // ──────────────────────────────────────────
 // SECTION DEFINITIONS — from DEFAULT content
 // ──────────────────────────────────────────
+const props = defineProps<{ editorPreview?: boolean }>()
+
 const site = useSiteStore()
 useSnapshotDomReapply()
 const sections = computed(() => site.current.content.navigation.sections)
@@ -377,6 +379,11 @@ function handleResize() {
 }
 
 onMounted(() => {
+  if (props.editorPreview) {
+    window.addEventListener('resize', handleResize, { passive: true })
+    updatePill(activeKey.value)
+    return
+  }
   lastScrollY = window.scrollY
   initLenis()
   window.addEventListener('portfolio:sync-scroll-delta', handleSyncScrollDelta)

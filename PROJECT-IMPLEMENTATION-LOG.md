@@ -6196,3 +6196,213 @@ PASS
 - **Errors Encountered**: None.
 - **Current Project Status**: Clean, built, and visually verified.
 - **Next Required Step**: Await user feedback.
+
+
+---
+
+## Request #225
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Read-only performance diagnosis (`ponytail` mode, no edits): explain why clicking/switching selected elements feels slow/delayed and why scrolling immediately after clicking causes a heavy freeze.
+- **Execution Mode**: Read-only codebase inspection + live Chromium instrumentation profiling (`scratch/profile-editor-perf.mjs`) on `/admin/edit` (zero application files modified).
+- **Scope**:
+  - Audited `src/pages/admin/AdminEdit.vue`, `src/editor/objectDomTarget.ts`, `src/editor/propertyRuntime.ts`, and `src/stores/editor.ts`.
+  - Measured live click-to-select latency, DOM mutation counts, `querySelectorAll` counts, `getComputedStyle`/`getBoundingClientRect` counts, and 30-tick `.canvas-scroll` scroll cost in headless Chromium.
+- **Measured Findings**:
+  1. **Single click-to-select blocks ~898–937 ms, runs `2,001` full-DOM 7-attribute `querySelectorAll` calls, and triggers `6,132` stage DOM mutations**:
+     - `reapplyPreviewSnapshotDom()` (`AdminEdit.vue:1388`) is registered via `useSnapshotDomReapply()` (`propertyRuntime.ts:157`) on `onUpdated` across 11 child preview components (`HomePage` sections, `GuestNavbar`, `PhotoArea`, etc.). A single selection click re-renders `AdminEdit.vue`, triggering `reapplyPreviewSnapshotDom()` **11 times synchronously in a row** (`1,100` `decoratePreviewEntitiesDom` + `671` `applyRegisteredObjectProperties` full-DOM lookups), stripping and rewriting attributes across all ~100 elements 11×.
+     - `candidatesFor(root, objectId)` (`objectDomTarget.ts:42-46`) performs a full-DOM 7-attribute `querySelectorAll` (~95+ nodes) and filters in JS on every single lookup (`O(N²)` across 100 entities).
+     - Clicking a canvas element calls `selectEntity()` **twice** (`pointerdown` in `beginPreviewPointer` `L3429` AND `click` in `selectPreviewEntity` `L3585`), running `setSelection()` + `decoratePreviewEntities()` (`200` extra full-DOM lookups) + `updateSelectedOutline()` (`5×`) + `scrollInspectorToActive()` (`smooth` scroll `2×`) twice per click.
+  2. **30 scroll ticks while an element is selected block ~400 ms (`9.4–15.5 ms/tick`), firing `372` full-DOM scans, `211` `getComputedStyle`, `64` `getBoundingClientRect`, and `58` Inspector DOM mutations**:
+     - `@scroll="persistPreviewScroll"` (`AdminEdit.vue:3546`) calls `editor.setViewport({ previewScrollTop, previewScrollLeft }, false)` on every scroll tick.
+     - `editor.setViewport` (`src/stores/editor.ts:382`) replaces `this.draftSnapshot.session = { ...current, ...session }` with a brand-new object reference on every scroll event, invalidating every Vue computed & template binding touching `draftSnapshot.session` (`objectState`, `selectedObjectLocked`, `expandedLayers`, `propertySearch`) and re-rendering the entire Inspector (`readInspectorValue` -> `preferredPreviewElement` -> `getComputedStyle`) on every scroll pixel.
+     - `persistPreviewScroll` also synchronously calls `updateResizeOverlay()` (`getBoundingClientRect` + `getComputedStyle`) on every scroll tick without rAF throttling.
+     - Scrolling immediately after clicking collides with the queued ~900 ms click freeze + smooth `scrollInspectorToActive`, resulting in a 1.3s+ hard freeze.
+- **Files Created**: Scratch profiling script only (outside repo).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Deleted**: None.
+- **Files Protected**: All `src/*`, `tests/*`, `design/*`, `md/*`, DB schema/migrations (untouched — read-only diagnosis).
+- **Decisions Made**: None (awaiting user approval before applying minimal targeted performance fixes).
+- **Unresolved Decisions**: Whether user approves applying the minimal Ponytail performance fixes (coalesce `reapplyPreviewSnapshotDom` to 1 rAF + skip on pure selection change; attribute-targeted `querySelectorAll` in `objectDomTarget.ts`; skip duplicate `selectEntity` on `click` + remove redundant `decoratePreviewEntities()` inside `setSelection`; debounce/mutate scroll position without replacing `draftSnapshot.session` object reference + rAF-throttle `updateResizeOverlay`).
+- **Validation Performed**: Live Chromium profiling run (`scratch/profile-editor-perf.mjs`) capturing exact ms timings, DOM mutation counts, and stack-trace attribution.
+- **Visual Verification Results**: Not applicable (read-only performance audit).
+- **Errors Encountered**: None in application code.
+- **Current Project Status**: Clean, unmodified since Request #224; root causes fully identified and measured.
+- **Next Required Step**: Present findings and minimal fix plan to user and await approval.
+
+
+---
+
+## Request #226
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Deep-think and simulate the exact performance fix plan before editing any code: what will be fixed, exact effects, and edge-case/regression risks.
+- **Execution Mode**: Read-only architecture analysis & edge-case simulation (zero application files modified per planning protocol).
+- **Scope**:
+  - Inspected all callers of `setViewport`, `draftSnapshot.session`, `previewScrollTop`, `.editor-resize-overlay`, `useSnapshotDomReapply`, and section-level `editorStore.selectedObjectId` bindings (`AboutSection`, `CollegeSection`, `SHSSection`, `ExperienceSection`, `CertificateSection`, `HomePage`).
+- **Key Simulation Discoveries**:
+  1. **Why 11 child components fired `onUpdated` on every click**: 5 sections (`AboutSection`, `CollegeSection`, `SHSSection`, `ExperienceSection`, `CertificateSection`) read `editorStore.selectedObjectId` directly in their template for `.is-selected`. Changing `selectedObjectId` between any two unrelated objects re-rendered all 5 sections + their `<PhotoArea>` children, triggering `reapplyPreviewSnapshotDom()` 11× synchronously. Because Vue's `:style` patch overwrites inline overrides when a section genuinely re-renders, we must NOT blindly disable `reapplyPreviewSnapshotDom()` — instead: (a) gate each section's `.is-selected` behind a section-scoped `computed` so unrelated clicks cause `0` section re-renders, and (b) coalesce `useSnapshotDomReapply` callbacks via a single microtask so genuine updates run `reapplyPreviewSnapshotDom()` at most `1×` before browser paint (zero flicker, zero lost custom styles).
+  2. **Why `previewScrollTop` must stay synchronous in-place**: `tests/editor-r3-runtime.mjs:370` reads `editor.draftSnapshot.session.previewScrollTop` directly, and nothing in `src/` watches `draftSnapshot.session` by whole-object reference. Updating `draftSnapshot.session` keys in-place inside `editor.setViewport` preserves 100% synchronous scroll state while completely eliminating the Inspector re-render storm (`372` DOM scans + `211` `getComputedStyle` -> `0`) during scroll.
+  3. **`.editor-resize-overlay` is `position: absolute` inside `.preview-stage`**: It scrolls natively with `.preview-stage` at 60fps; removing the redundant synchronous `updateResizeOverlay()` call inside `@scroll="persistPreviewScroll"` eliminates `64× getBoundingClientRect` + `211× getComputedStyle` per 30 scroll ticks without misaligning overlays (Experience sticky animation is disabled in `editorPreview` mode).
+  4. **Direct attribute-value selector in `objectDomTarget.ts` + 1-pass diffing in `decoratePreviewEntitiesDom`** eliminates the `O(N²)` 95-node scans and `6,132` redundant attribute strip/rewrite mutations.
+  5. **De-duplicating `selectEntity()` on `click` when `pointerdown` already selected the same single object** (strictly checking `mode === 'replace' && editor.selectedObjectId === entityId && editor.selectedObjectIds.length === 1`) preserves multi-select (`Ctrl`/`Shift`), locked/non-draggable selection, single-click inline text editing, and programmatic `el.click()` tests.
+- **Files Created**: None
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Deleted**: None
+- **Files Protected**: All `src/*`, `tests/*`, `design/*`, `md/*`, DB schema/migrations (untouched — planning & simulation only).
+- **Decisions Made**: Prepared 5-part minimal surgical plan with verified edge-case guards; awaiting user approval to implement.
+- **Unresolved Decisions**: Awaiting explicit user approval to apply the simulated performance fixes.
+- **Validation Performed**: Static caller tracing across `src/` and `tests/`.
+- **Visual Verification Results**: Not applicable (planning only).
+- **Errors Encountered**: None.
+- **Current Project Status**: Clean, unmodified since Request #224; fix plan fully simulated and ready for approval.
+- **Next Required Step**: Await user approval to execute the simulated plan and re-benchmark before-vs-after in Chromium.
+
+
+---
+
+## Request #227
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Execute the simulated minimal (`ponytail`) Editor performance fix plan end-to-end and run full verification tests (*"100% amankan, eksekusi langsung end to end lalu tes"*).
+- **Execution Mode**: Implementation + Typecheck/Build + Live Chromium Profiling + End-to-End & Regression Verification (`ponytail` mode).
+- **Scope**:
+  - Eliminated click-selection delay (~900 ms) and post-selection scroll freeze (~400 ms / 30 ticks) in `/admin/edit` without removing any features, changing visuals, or modifying database schema.
+- **Work Actually Performed**:
+  1. `src/editor/objectDomTarget.ts`: Replaced `O(N)` full-DOM 7-attribute `querySelectorAll` + JS `.filter()` in `candidatesFor()` with direct escaped attribute-value selectors (`[attr="..."]`); exported 1-pass `buildSemanticTargetIndex(root)` and `pickObjectDomTarget(candidates, objectId, kind)` for batch entity decoration.
+  2. `src/stores/editor.ts`: Mutated changed viewport keys in-place on `this.draftSnapshot.session` inside `setViewport()` instead of cloning the entire `session` object reference, preserving synchronous `previewScrollTop`/`previewScrollLeft` while preventing scroll-triggered Inspector re-renders.
+  3. `src/pages/admin/AdminEdit.vue`:
+     - Coalesced `provideSnapshotDomReapply` via `schedulePreviewDomReapply()` (`queueMicrotask`) so child `onUpdated` bursts run `reapplyPreviewSnapshotDom()` at most `1x` before browser paint while keeping explicit post-drag/resize/rotate calls synchronous.
+     - Updated `setSelection()` to skip full `decoratePreviewEntities()` when the selected element already has `dataset.editorObjectId`, calling `updateSelectedOutline()` and `scrollInspectorToActive(undefined, false)`.
+     - De-duplicated `selectPreviewEntity()` (`click`) when `mode === 'replace' && editor.selectedObjectId === entityId && editor.selectedObjectIds.length === 1` (already selected on `pointerdown`), preserving `Ctrl`/`Shift` multi-select, collapse, locked/non-draggable click, inline text edit, and programmatic `el.click()`.
+     - Removed redundant synchronous `updateResizeOverlay()` inside `@scroll="persistPreviewScroll"` (`.editor-resize-overlay` is `position: absolute` inside `.preview-stage` and scrolls natively on compositor; Experience sticky scroll is disabled in `editorPreview`).
+     - Rewrote `decoratePreviewEntitiesDom(root)` to use 1-pass `buildSemanticTargetIndex(root)` + diff-patch (zero DOM writes on unchanged attributes).
+     - Updated `scrollInspectorToActive(propertyKey?, smooth = true)` to skip scrolling when target is already within `.control-panel` visible bounds and use `behavior: 'auto'` on regular selection clicks (`'smooth'` on explicit search jumps).
+  4. Scoped `editorStore.selectedObjectId` inside section-specific `computed` (`selectedFrameId` / `selectedCardId`) across 5 sections so unrelated selection clicks cause `0` section/`<PhotoArea>` re-renders:
+     - `src/sections/about/AboutSection.vue`
+     - `src/sections/education/college/CollegeSection.vue`
+     - `src/sections/education/shs/SHSSection.vue`
+     - `src/sections/experience/ExperienceSection.vue`
+     - `src/sections/certificate/CertificateSection.vue`
+- **Files Created**: None in repo (`scratch/verify-perf-contracts.mjs` created outside repo in scratch directory).
+- **Files Modified**:
+  - `src/editor/objectDomTarget.ts`
+  - `src/stores/editor.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/sections/about/AboutSection.vue`
+  - `src/sections/education/college/CollegeSection.vue`
+  - `src/sections/education/shs/SHSSection.vue`
+  - `src/sections/experience/ExperienceSection.vue`
+  - `src/sections/certificate/CertificateSection.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None.
+- **Files Protected**: `design/*`, `md/*`, `tests/*`, Supabase DB schema/migrations (untouched).
+- **Decisions Made**: Applied all 5 simulated fixes from Request #226 with microtask coalescing + in-place `session` viewport update + strict single-selection click dedup guard.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS (`14.8s`).
+  - `npm run build` — PASS (`2.62s`).
+  - Live Chromium Performance Benchmark (`scratch/profile-editor-perf.mjs`, before vs after):
+    - Single click select (`about`, `about-cta-learn-more`, `contact`, `portfolio-hero`): **`898-937 ms` -> `48-67 ms`** (~15-20x faster, including ~33ms 2x rAF wait); Stage DOM mutations: **`6,132` -> `9-10`** (-99.84%); Total `querySelectorAll`: **`2,040-2,051` -> `22-33`** (`qsaMultiAttr`: **`2,001` -> `0`**); `smoothScrollCalls`: **`2` -> `0`**.
+    - 30-tick `.canvas-scroll` with active selection: **`9.41 ms/tick` (max `15.5 ms`) -> `0.07 ms/tick` (max `0.9 ms`)** (**134x faster**); `getComputedStyle`: **`211` -> `0`**; `getBoundingClientRect`: **`64` -> `2`**; `qsaMultiAttr`: **`372` -> `0`**.
+  - Live Chromium Edge-Case Contract Check (`scratch/verify-perf-contracts.mjs`) — PASS (`aboutFrameIsSelectedVerified: true`, `siblingInlineOverridesPreserved: true`, `multiSelectAndCollapseVerified: true`, `lockedClickSelectVerified: true`, `syncPreviewScrollTopTicks: 10`, `inspectorMutationsDuringScroll: 0`, `getComputedStyleDuringScroll: 0`).
+  - Active Editor E2E Suites (10/10 PASS):
+    - `tests/frames-shs-exp-cert-rotate-runtime.mjs` — PASS
+    - `tests/human-friendly-inspector-runtime.mjs` — PASS
+    - `tests/font-weight-runtime.mjs` — PASS
+    - `tests/font-library-window-runtime.mjs` — PASS
+    - `tests/button-panel-runtime.mjs` — PASS
+    - `tests/req208-textme-fields-runtime.mjs` — PASS
+    - `tests/editor-object-system-runtime.mjs` — PASS
+    - `tests/contact-detail-editor-runtime.mjs` — PASS
+    - `tests/about-media-drag-runtime.mjs` — PASS
+    - `tests/req203-rotate-picker-cert-pov-runtime.mjs` — PASS
+  - `npm run test:regression` (5/5 suites) — PASS.
+  - Pre-existing legacy test incompatibilities observed (unrelated to this task): `tests/editor-r3-runtime.mjs:178` (expects legacy `FONT` metadata order prior to `fontWeight`/`font.style`) and `tests/editor-natural-scroll-runtime.mjs:179` (passed all native scroll container & wheel checks L155-L175; fails querying legacy `input[type="number"]` replaced by `PropertyNumericControl`).
+  - `artifacts/` cleaned and verified (`ARTIFACTS_COUNT=0`).
+- **Visual Verification Results**: Runtime visual/DOM geometry verified across Chromium E2E suites (`frames-shs-exp-cert-rotate`, `about-media-drag`, `req203-rotate-picker-cert-pov`, `verify-perf-contracts`): zero overlay drift, preserved custom inline overrides across section updates, intact `.is-selected` highlights, drag/rotate handles, and guest round-trip parity.
+- **Errors Encountered**: None in application code.
+- **Current Project Status**: Editor click-selection delay and scroll freeze resolved and fully verified end-to-end; build, typecheck, performance benchmarks, 10 active E2E suites, and 5/5 regression tests passing.
+- **Next Required Step**: Present before-vs-after benchmark numbers and verification summary to user.
+
+
+---
+
+## Request #228
+
+- **Date/Time**: 2026-12-06
+- **User Instruction**: Broad re-verification and cross-feature impact analysis of the Request #227 performance fixes (*"verifikasi ulang lebih luas dan efeknya ke fitur fitur"*).
+- **Execution Mode**: Read-only broad codebase audit + full cross-feature E2E test execution + live Chromium edge-case contract verification (zero application files modified).
+- **Scope**:
+  - Audited full `git diff -- src/` across all 8 modified files and traced all callers (`objectDomTarget`, `useSnapshotDomReapply`, `setViewport`, `previewScrollTop`, `decoratePreviewEntities`, `updateSelectedOutline`, `updateResizeOverlay`, `selectPreviewEntity`, `beginInlineTextEdit`, `scrollInspectorToActive`, and section `.is-selected` bindings).
+  - Ran all remaining self-contained runtime test suites across `tests/` (Batch 1: 13 suites, Batch 2: 16 suites, Batch 3: 11 suites) plus a dedicated cross-feature live Chromium probe (`scratch/verify-broad-feature-effects.mjs`).
+- **Validation Performed**:
+  - **29 additional self-contained E2E/runtime suites PASSED** (total **44/44 active local suites PASS** including Request #227's 10 Editor E2E + 5 `test:regression` suites):
+    - Core Editor & DOM Reapply: `section-bg-reapply-runtime`, `dynamic-editor-instances-runtime`, `animation-system-runtime`, `layer-zindex-runtime`, `cert-lock-zindex-runtime`, `numeric-scrub-text-outline-runtime`, `design-system-runtime`, `editor-navigator-collapse-runtime`, `editor-tab-persistence-runtime`, `editor-ux-polish-runtime`, `finding16-site-url-editor-object-runtime`, `product-polish-runtime`, `production-hardening-runtime`, `stabilization-runtime`.
+    - Media, Frames & Sections: `media-image-effects-runtime`, `media-library-runtime`, `education-college-media-flow-runtime`, `shs-about-visual-contract-runtime`, `responsive-layout-runtime`, `req206-contact-cta-detail-runtime`, `admin-contact-links-runtime`, `asset-pdf-cert-media-order-runtime`, `default-guest-runtime`, `guest-certificate-refresh-runtime`.
+    - Auth, Maintenance & Queries: `auth-session-sync-runtime`, `message-rate-limit-runtime`, `messages-cert-query-efficiency-runtime`, `maintenance-reset-confirmation-runtime`, `finding15-maintenance-design-sync-runtime`.
+  - **Custom Cross-Feature Edge-Case Audit (`scratch/verify-broad-feature-effects.mjs`) — PASS**:
+    - DOM Ownership Parity: `100` registered objects (`94` DOM-backed), **`0` mismatches** between `buildSemanticTargetIndex + pickObjectDomTarget` and `resolveObjectDomTarget`.
+    - Overlay Alignment across Scroll + Zoom + Breakpoints: **`dx: 0, dy: 0`** at `100%`, `150%`, `75%` zoom and `Tablet`/`Desktop` breakpoint switches after multi-step scroll.
+    - Inline Text Edit Lifecycle (through click-dedup path): single-click opens `contenteditable="true"`, blur commits `"PORTFOLIO VERIFIED"`, `undo()` restores `"PORTFOLIO"`, `redo()` re-applies `"PORTFOLIO VERIFIED"`.
+    - Re-click Behavior: clicking an already-selected single non-Text element keeps the active Inspector tab (`effects` -> `effects`) instead of resetting to default.
+    - All 5 Modified Sections `.is-selected` Isolation: `about-frame-back-2`, `college-frame-back`, `shs-frame-back`, `experience-frame-klinik-1`, `cert-a` all verified `onWhenSelected: true` and `offWhenOtherSelected: true`.
+    - Inspector Search (`Opacity`) matched + Keyboard `ArrowRight` nudge (`0 -> 1`, overlay drift `0 px`).
+    - Guest Mode (`/#/`): `0` `.is-selected` classes, `.exp-sticky-viewport` `position: sticky`, Certificate expand/collapse works, `0` console errors.
+  - **Pre-existing non-perf failures identified (0 regressions from Request #227)**:
+    - `tests/inspector-object-isolation-runtime.mjs:218`: 10/11 mutations PASS with 0 leaks (`duplicateMarkerIds: []`); `position.width=333` wraps `"PORTFOLIO"` H1 text increasing `.portfolio-section` height by `11.19px` (CSS flow, untouched).
+    - `tests/editor-professional-ux-runtime.mjs:318`: all functional UX checks PASS (zoom, Ctrl+Wheel, pan, context menu, status bar, Ctrl+S, Ctrl+P, color picker, scrub, MEDIA); fails only on pre-existing `unlabeledInputs: 1` (Request #227 touched 0 `<input>` elements).
+    - External-port / cloud-key suites skipped/ECONNREFUSED without pre-attached browser or secret key (`frame-image-*`, `responsive-visual-runtime`, `certificate-data-runtime`, `magnet-tuning-*`, `entity-admin-source-runtime`, `editor-repository-runtime`, `publish-pipeline-runtime`).
+- **Files Created**: Scratch verification script only (outside repo).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Deleted**: None.
+- **Files Protected**: All `src/*`, `tests/*`, `design/*`, `md/*`, DB schema/migrations (untouched — read-only verification).
+- **Decisions Made**: Confirmed zero regressions introduced across all 44 passing local E2E/regression suites and custom cross-feature audit; noted one minor theoretical edge case in `pickObjectDomTarget` scoring if a future template dynamically mounts a higher-priority sibling sharing the same semantic ID as an already-decorated parent.
+- **Unresolved Decisions**: None.
+- **Visual Verification Results**: Runtime visual geometry & overlay parity verified (`dx: 0, dy: 0` across zoom/scroll/breakpoints/nudge; guest sticky scroll & certificate expand verified; `0` runtime console errors).
+- **Errors Encountered**: None caused by Request #227 changes.
+- **Current Project Status**: Broad cross-feature verification completed with zero regressions; `ARTIFACTS_COUNT=0`.
+- **Next Required Step**: Present structured feature-impact verification report to user.
+
+
+---
+
+## Request #229
+
+- **Date/Time**: 2026-12-07
+- **User Instruction**: Fix mouse-wheel / trackpad scrolling inside the Asset Library picker modal (*"halaman ini gavbisa scroll kalo ga diklik dan seret scroll bar nya, fix it"*, attached screenshot of `AssetPickerModal` — "Replace Selected Image").
+- **Execution Mode**: Root-cause bug fix + typecheck/build + live Chromium CDP mouse-wheel verification + E2E regression testing (`ponytail` mode).
+- **Root Cause Identified**:
+  - `HomePage.vue:159` rendered `<GuestNavbar />` inside `/admin/edit` (`<HomePage editor-preview />`) without passing `:editor-preview="editorPreview"`.
+  - `GuestNavbar.vue:381` unconditionally called `initLenis()` (`new Lenis({ smoothWheel: true })`) on `window`, attaching a global non-passive `wheel` listener that called `preventDefault()` on all mouse-wheel/trackpad events outside `[data-lenis-prevent]` containers.
+  - Because `AssetPickerModal.vue` (and other Editor modals such as `FontLibraryModal`, `DesignSystemPanel`, etc.) had no `data-lenis-prevent`, wheel scrolling was swallowed by Lenis and only dragging the scrollbar thumb worked.
+- **Work Actually Performed**:
+  1. `src/pages/guest/HomePage.vue`: Passed `:editor-preview="editorPreview"` to `<GuestNavbar :editor-preview="editorPreview" />`.
+  2. `src/components/GuestNavbar.vue`: Added `defineProps<{ editorPreview?: boolean }>()` and skipped `initLenis()` + global `window` scroll/observer/magnet listeners when `props.editorPreview` is true (still attaches `resize` + `updatePill(activeKey.value)` so navbar preview renders identically; Guest mode `/#/` remains 100% unchanged).
+  3. `src/pages/admin/components/AssetPickerModal.vue`: Added `data-lenis-prevent` on `.asset-picker` dialog container as defense-in-depth.
+- **Files Created**: Scratch verification script only (`scratch/verify-asset-picker-wheel-scroll.mjs`, outside repo).
+- **Files Modified**:
+  - `src/pages/guest/HomePage.vue`
+  - `src/components/GuestNavbar.vue`
+  - `src/pages/admin/components/AssetPickerModal.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Deleted**: None.
+- **Files Protected**: `design/*`, `md/*`, `tests/*`, Supabase DB schema/migrations (untouched).
+- **Decisions Made**: Fixed at the shared root cause (`GuestNavbar` no longer mounts global Lenis inside editor preview) plus added `data-lenis-prevent` safeguard on `AssetPickerModal`, unblocking native mouse-wheel/trackpad scroll across `AssetPickerModal` and all sibling Editor modals while also removing the idle 60fps Lenis rAF loop inside `/admin/edit`.
+- **Unresolved Decisions**: None.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit` — PASS (`16.0s`).
+  - `npm run build` — PASS (`2.78s`).
+  - Live Chromium CDP mouse-wheel verification (`scratch/verify-asset-picker-wheel-scroll.mjs`) — PASS:
+    - Guest mode (`/#/`): `guestLenisActive: true` (Lenis smooth scroll preserved).
+    - Admin Editor (`/admin/edit`): `editorLenisActive: false`, `hasLenisPrevent: true`.
+    - Real CDP `mouseWheel` directly over `.asset-grid-viewport` cards: `scrollTop: 0 -> 480 -> 0`, `prevented: false` across all 6 wheel events, background `.canvas-scroll` unchanged (`canvasTop: 0`).
+  - `tests/media-library-runtime.mjs` — PASS.
+  - `tests/about-media-drag-runtime.mjs` — PASS.
+  - `tests/default-guest-runtime.mjs` — PASS.
+  - `tests/font-library-window-runtime.mjs` — PASS.
+  - `ARTIFACTS_COUNT=0`.
+- **Visual Verification Results**: Verified live modal scroll behavior and visual preview integrity in Chromium (`scrollTop: 0 -> 480 -> 0`, `font-library-window-runtime`, `about-media-drag-runtime`, `media-library-runtime`).
+- **Errors Encountered**: None in application code.
+- **Current Project Status**: `AssetPickerModal` and all Editor modals now scroll natively with mouse wheel and trackpad; Guest Lenis behavior preserved; all checks passing.
+- **Next Required Step**: Deliver concise fix summary to user.

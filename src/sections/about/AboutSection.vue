@@ -10,6 +10,11 @@ import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 const site = useSiteStore()
 const editorStore = useEditorStore()
 useSnapshotDomReapply()
+const selectedFrameId = computed(() => (
+  editorStore.selectedObjectId === 'about-frame-main' || editorStore.selectedObjectId === 'about-frame-back-2'
+    ? editorStore.selectedObjectId
+    : ''
+))
 const photoAreaImages = usePhotoAreaImagesStore()
 const about = computed(() => site.current.content.about)
 const vConfig = computed(() => site.current.visual.about)
@@ -118,7 +123,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
       >
         <div
             class="polaroid frame-back-2"
-            :class="{ 'is-selected': editorStore.selectedObjectId === 'about-frame-back-2' }"
+            :class="{ 'is-selected': selectedFrameId === 'about-frame-back-2' }"
             aria-hidden="true"
             data-photo-area-id="about-frame-back-2"
             :style="{
@@ -149,7 +154,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
         </div>
         <div
           class="polaroid frame-main"
-          :class="{ 'is-selected': editorStore.selectedObjectId === 'about-frame-main' }"
+          :class="{ 'is-selected': selectedFrameId === 'about-frame-main' }"
           data-photo-area-id="about-frame-main"
           :style="{
             backgroundColor: vConfig.frameMain.backgroundColor,

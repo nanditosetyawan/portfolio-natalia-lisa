@@ -104,7 +104,7 @@ watch(() => props.open, async (open) => {
 
 <template>
   <div v-if="open" class="asset-picker-layer" @keydown="handleDialogKeydown">
-    <section ref="panel" class="asset-picker" role="dialog" aria-modal="false" aria-labelledby="asset-picker-title" tabindex="-1">
+    <section ref="panel" class="asset-picker" data-lenis-prevent role="dialog" aria-modal="false" aria-labelledby="asset-picker-title" tabindex="-1">
       <header>
         <div>
           <span class="eyebrow">Asset Library</span>

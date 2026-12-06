@@ -34,6 +34,10 @@ async function refreshCertificates() {
   await certificatesStore.refreshCertificates()
 }
 const cards = computed(() => certificatesStore.displayedCards)
+const selectedCardId = computed(() => {
+  const id = editorStore.selectedObjectId
+  return cards.value.some((card) => card.id === id) ? id : ''
+})
 const photoSource = (image: CertificateCard['thumbnail']) => image.source
 const certificateOrigin = (id: string) => (
   certificatesStore.databaseCertificates.some((card) => card.id === id) ? 'database' : 'default'
@@ -393,7 +397,7 @@ onBeforeUnmount(() => {
           v-for="card in cards"
           :key="card.id"
           class="certificate-card"
-          :class="{ 'is-selected': editorStore.selectedObjectId === card.id, 'is-expanded': isExpanded(card.id) }"
+          :class="{ 'is-selected': selectedCardId === card.id, 'is-expanded': isExpanded(card.id) }"
           :data-certificate-id="card.id"
           :data-certificate-origin="certificateOrigin(card.id)"
           :style="{ backgroundColor: vConfig.certificateCard.backgroundColor }"

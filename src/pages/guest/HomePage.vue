@@ -156,7 +156,7 @@ function handleMediaLoadError(event: Event): void {
     @load.capture="handleMediaLoad"
     @error.capture="handleMediaLoadError"
   >
-    <GuestNavbar />
+    <GuestNavbar :editor-preview="editorPreview" />
     <PortfolioSection />
     <AboutSection />
     <EducationGlobal />

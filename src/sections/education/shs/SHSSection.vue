@@ -13,6 +13,10 @@ useSnapshotDomReapply()
 const photoAreaImages = usePhotoAreaImagesStore()
 const entries = computed(() => site.shsEntries)
 const vConfig = computed(() => site.current.visual.shs)
+const selectedFrameId = computed(() => {
+  const id = editorStore.selectedObjectId
+  return entries.value.some((item) => item.frameIds.back === id || item.frameIds.front === id) ? id : ''
+})
 </script>
 
 <template>
@@ -58,7 +62,7 @@ const vConfig = computed(() => site.current.visual.shs)
       <!-- Left visual — polaroid frames -->
       <div class="shs-visual">
         <!-- Back frame (larger, rotated left) -->
-        <div class="polaroid frame-back" :class="{ 'is-selected': editorStore.selectedObjectId === item.frameIds.back }" aria-hidden="true" :data-photo-area-id="item.frameIds.back" :style="{
+        <div class="polaroid frame-back" :class="{ 'is-selected': selectedFrameId === item.frameIds.back }" aria-hidden="true" :data-photo-area-id="item.frameIds.back" :style="{
           backgroundColor: vConfig.frameBack.backgroundColor,
           border: vConfig.frameBack.border,
           borderRadius: vConfig.frameBack.borderRadius,
@@ -89,7 +93,7 @@ const vConfig = computed(() => site.current.visual.shs)
         </div>
 
         <!-- Front frame (smaller, rotated right) -->
-        <div class="polaroid frame-front" :class="{ 'is-selected': editorStore.selectedObjectId === item.frameIds.front }" :data-photo-area-id="item.frameIds.front" :style="{
+        <div class="polaroid frame-front" :class="{ 'is-selected': selectedFrameId === item.frameIds.front }" :data-photo-area-id="item.frameIds.front" :style="{
           backgroundColor: vConfig.frameFront.backgroundColor,
           border: vConfig.frameFront.border,
           borderRadius: vConfig.frameFront.borderRadius,
