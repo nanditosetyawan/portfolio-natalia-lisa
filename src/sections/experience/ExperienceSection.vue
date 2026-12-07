@@ -414,8 +414,6 @@ onUnmounted(() => {
   position: relative;
   inset: auto;
   overflow: visible;
-  -webkit-mask-image: none;
-  mask-image: none;
 }
 
 .experience-section.is-editor-preview .exp-card {
@@ -543,9 +541,6 @@ onUnmounted(() => {
   inset: 0;
   overflow: hidden;
   z-index: 3;
-  /* Softly clear the frozen "Experience" heading at top while keeping the bottom edge 100% open to the viewport edge. */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 15%, #000 23%, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 15%, #000 23%, #000 100%);
 }
 
 /* ══════════════════════════════════════════════════════════════════

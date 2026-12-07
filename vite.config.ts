@@ -47,9 +47,14 @@ export default defineConfig(({ command, mode }) => {
   const buildId = env.VITE_BUILD_ID?.trim() || new Date().toISOString().replace(/[-:.TZ]/g, '')
   const appVersion = process.env.npm_package_version ?? '1.0.0'
 
+  // shortcut: Vite host check disabled temporarily for online tunnel testing (ngrok); remove or set to false to restore localhost-only protection.
+  const allowExternalDevHosts = true
+
   return {
     plugins: [vue(), tailwindcss(), productionArtifacts(siteUrl)],
     base: '/',
+    server: allowExternalDevHosts ? { allowedHosts: true } : undefined,
+    preview: allowExternalDevHosts ? { allowedHosts: true } : undefined,
     define: {
       __APP_BUILD_ID__: JSON.stringify(buildId),
       __APP_VERSION__: JSON.stringify(appVersion)

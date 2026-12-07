@@ -104,7 +104,8 @@
         <div class="publish-modal-actions">
           <button ref="publishCancelButton" type="button" class="publish-cancel" :disabled="editor.isPublishing" @click="closePublishDialog">Cancel</button>
           <button type="button" class="publish-confirm" :disabled="editor.isPublishing" @click="confirmPublish">
-            {{ editor.isPublishing ? 'Publishing…' : 'Publish atomically' }}
+            <LoaderCircle v-if="editor.isPublishing" class="spin" :size="15" aria-hidden="true" />
+            <span>{{ editor.isPublishing ? 'Publishing…' : 'Publish atomically' }}</span>
           </button>
         </div>
       </section>
@@ -254,14 +255,48 @@ function closePublishDialog(): void {
   showPublishDialog.value = false
 }
 
+function formatPublishErrorMessage(error: unknown): string {
+  const raw = editorPublishErrors.value[0] || (error instanceof Error ? error.message : String(error ?? ''))
+  const trimmed = raw.trim()
+  if (!trimmed) return 'Terjadi kesalahan saat publish. Versi Published sebelumnya tetap aktif.'
+  if (/failed to fetch|networkerror|network request failed|load failed|offline/i.test(trimmed)) {
+    return 'Koneksi terputus saat publish. Periksa internet Anda lalu coba lagi.'
+  }
+  if (/PT409|\(409\)|changed while|older published/i.test(trimmed)) {
+    return 'Draf atau versi Published berubah sejak dimuat. Muat ulang editor lalu coba publish kembali.'
+  }
+  if (/admin access required|jwt|unauthorized|\(401\)|\(403\)/i.test(trimmed)) {
+    return 'Sesi admin berakhir atau akses ditolak. Silakan login ulang lalu coba lagi.'
+  }
+  return trimmed
+}
+
 async function confirmPublish(): Promise<void> {
+  if (editor.isPublishing) return
+  resetEditorPublishFeedback()
   try {
     await publishEditor(publishNote.value)
-    productFeedback.success('Published successfully', `Guest Runtime now uses revision #${editor.publishedRevisionNumber ?? '-'}. The Draft remains available.`)
     showPublishDialog.value = false
+    productFeedback.notify({
+      key: 'editor-publish-result',
+      tone: 'success',
+      title: 'Publish berhasil!',
+      message: `Revisi #${editor.publishedRevisionNumber ?? '-'} sekarang tayang di situs utama. Draf Anda tetap tersimpan aman.`,
+      durationMs: 5000
+    })
   } catch (error) {
-    productFeedback.error('Publish failed', editorPublishErrors.value[0] ?? (error instanceof Error ? error.message : 'The current Published revision remains active.'))
-    // AdminEdit normalizes repository failures and keeps them visible here.
+    const message = formatPublishErrorMessage(error)
+    editorPublishStatus.value = 'Failed'
+    editorPublishErrors.value = editorPublishErrors.value.length > 1
+      ? editorPublishErrors.value
+      : [message]
+    productFeedback.notify({
+      key: 'editor-publish-result',
+      tone: 'error',
+      title: 'Publish gagal',
+      message,
+      durationMs: 6500
+    })
   }
 }
 
@@ -424,7 +459,12 @@ watch(isManageMediaPage, (active) => {
 }
 
 .tbar-publish:hover:not(:disabled) {
-  background: #FF8572;
+  background: #B53235;
+  box-shadow: 0 4px 12px rgba(150, 37, 41, 0.32);
+}
+
+.tbar-publish:active:not(:disabled) {
+  background: #8F2226;
 }
 
 .publish-modal-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 1rem; background: rgba(64,43,37,.32); backdrop-filter: blur(5px); }
@@ -438,9 +478,12 @@ watch(isManageMediaPage, (active) => {
 .publish-modal textarea:focus { outline: 2px solid rgba(184,91,105,.28); border-color: #b85b69; }
 .publish-errors { margin: .85rem 0 0; padding: .75rem 1rem .75rem 2rem; border-radius: 14px; color: #8d363a; background: #fff0eb; font-size: .82rem; }
 .publish-modal-actions { display: flex; justify-content: flex-end; gap: .65rem; margin-top: 1.2rem; }
-.publish-modal-actions button { padding: .7rem 1rem; border-radius: 999px; font-weight: 800; cursor: pointer; }
+.publish-modal-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .7rem 1.15rem; border-radius: 999px; font-weight: 800; cursor: pointer; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .publish-cancel { border: 1px solid #ddc9bf; color: #5a3e35; background: transparent; }
-.publish-confirm { border: 1px solid #ff9a86; color: #fff; background: #ff8d79; }
+.publish-cancel:hover:not(:disabled) { background: #f3ece4; border-color: #cbb2a5; }
+.publish-confirm { border: 1px solid #ff8d79; color: #fff; background: #ff8d79; }
+.publish-confirm:hover:not(:disabled) { border-color: #962529; background: #b53235; box-shadow: 0 4px 14px rgba(150, 37, 41, 0.34); }
+.publish-confirm:active:not(:disabled) { border-color: #781b1e; background: #8f2226; }
 .publish-modal-actions button:disabled { cursor: wait; opacity: .65; }
 .messages-retention-wrap {
   position: relative;
