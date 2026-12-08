@@ -19,6 +19,7 @@ const vConfig = computed(() => site.current.visual.education)
     data-editor-section-id="education"
     data-entity-id="education-section-bg"
     class="education-section"
+    :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
       minHeight: unit(vConfig.section.minHeight),
@@ -178,6 +179,44 @@ const vConfig = computed(() => site.current.visual.education)
   }
   50% {
     transform: translateY(6px);
+  }
+}
+
+@media (max-width: 767px) {
+  .education-section:not(.is-touch-desktop) {
+    min-height: auto !important;
+    padding:
+      clamp(4.5rem, 12vw, 6.5rem)
+      max(1.25rem, env(safe-area-inset-right))
+      clamp(5rem, 13vw, 7rem)
+      max(1.25rem, env(safe-area-inset-left)) !important;
+  }
+
+  .education-section:not(.is-touch-desktop) .education-container {
+    padding: 0 !important;
+  }
+
+  .education-section:not(.is-touch-desktop) .edu-content {
+    transform: none !important;
+    gap: 1rem;
+  }
+
+  .education-section:not(.is-touch-desktop) .edu-icon {
+    font-size: clamp(50px, 17vw, 74px) !important;
+  }
+
+  .education-section:not(.is-touch-desktop) .edu-title {
+    font-size: clamp(2.15rem, 12vw, 3.85rem) !important;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+
+  .education-section:not(.is-touch-desktop) .scroll-indicator {
+    position: relative !important;
+    left: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    margin-top: 2rem;
   }
 }
 </style>

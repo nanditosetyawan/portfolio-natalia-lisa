@@ -42,6 +42,7 @@ const contentStyle = computed(() => ({
     data-editor-section-id="contact"
     data-entity-id="contact-section-bg"
     class="contact-section"
+    :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     aria-label="Contact section"
     :style="sectionStyle"
   >
@@ -334,46 +335,75 @@ const contentStyle = computed(() => ({
   filter: drop-shadow(0 0 40px rgba(255,255,255,0.08));
 }
 
-/* ── Responsive ── */
-@media (max-width: 768px) {
-  .contact-content {
-    flex-direction: column;
-    align-items: flex-start;
-    min-height: 120vh;
+/* ── Responsive (Native Mobile ONLY, strictly off in touch-desktop & desktop) ── */
+@media (max-width: 767px) {
+  .contact-section:not(.is-touch-desktop) {
+    min-height: auto !important;
+    padding-top: clamp(3.5rem, 10vw, 5rem);
+    padding-bottom: max(2rem, env(safe-area-inset-bottom));
   }
-  .contact-text-block {
-    flex: 1;
-    padding: 3rem 2rem 2rem 2rem;
+  .contact-section:not(.is-touch-desktop) .contact-content {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    min-height: auto !important;
+    gap: 1.75rem;
   }
-  .contact-cta-slot {
-    margin-top: 4rem;
-  }
-  .contact-line1 {
-    font-size: clamp(3.5rem, 14vw, 6rem);
-  }
-  .contact-line2 {
-    font-size: clamp(2rem, 12vw, 4rem);
-  }
-  .contact-person {
-    flex: 0 0 auto;
+  .contact-section:not(.is-touch-desktop) .contact-text-block {
+    flex: none !important;
     width: 100%;
-    height: 40vh;
+    box-sizing: border-box;
+    padding:
+      0
+      max(1.25rem, env(safe-area-inset-right))
+      0
+      max(1.25rem, env(safe-area-inset-left)) !important;
+    gap: 0.85rem;
+  }
+  .contact-section:not(.is-touch-desktop) .contact-title {
+    max-width: 100%;
+    white-space: normal !important;
+  }
+  .contact-section:not(.is-touch-desktop) .contact-line1 {
+    font-size: clamp(2.4rem, 13.5vw, 4.5rem) !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .contact-section:not(.is-touch-desktop) .contact-line2 {
+    font-size: clamp(1.85rem, 11.2vw, 3.6rem) !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .contact-section:not(.is-touch-desktop) .contact-cta-slot {
+    margin-top: 1.5rem !important;
+    min-height: 44px;
+  }
+  .contact-section:not(.is-touch-desktop) .contact-cta {
+    position: relative;
+    display: inline-flex !important;
+    align-items: center;
+    min-height: 44px;
+    font-size: clamp(0.95rem, 4.2vw, 1.15rem) !important;
+  }
+  .contact-section:not(.is-touch-desktop) .contact-person {
+    flex: none;
+    width: 100%;
+    height: auto;
     align-self: auto;
+    padding:
+      0
+      max(1.25rem, env(safe-area-inset-right))
+      0
+      max(1.25rem, env(safe-area-inset-left));
+    box-sizing: border-box;
+    justify-content: center;
+    align-items: flex-end;
   }
-}
-
-@media (max-width: 480px) {
-  .contact-text-block {
-    padding: 2rem 1.5rem 2rem 1.5rem;
-  }
-  .contact-cta-slot {
-    margin-top: 2.5rem;
-  }
-  .contact-line1 {
-    font-size: clamp(2.8rem, 16vw, 5rem);
-  }
-  .contact-line2 {
-    font-size: clamp(1.8rem, 14vw, 3.5rem);
+  .contact-section:not(.is-touch-desktop) .contact-person-image {
+    width: min(260px, 68vw) !important;
+    max-width: 100%;
+    max-height: 46svh;
+    height: auto !important;
+    object-fit: contain;
   }
 }
 </style>

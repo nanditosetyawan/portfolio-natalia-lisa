@@ -30,6 +30,7 @@ const selectedFrameId = computed(() => {
     data-entity-id="shs-section-bg"
     data-editor-section-id="shs"
     class="shs-section"
+    :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
       minHeight: unit(vConfig.section.minHeight),
@@ -516,5 +517,66 @@ const selectedFrameId = computed(() => {
 .shs-desc {
   max-width: 32rem;
   margin: 0;
+}
+
+@media (max-width: 767px) {
+  .shs-section:not(.is-touch-desktop) {
+    min-height: auto !important;
+    padding:
+      clamp(3.5rem, 9vw, 5rem)
+      max(1.25rem, env(safe-area-inset-right))
+      clamp(4rem, 10vw, 5.5rem)
+      max(1.25rem, env(safe-area-inset-left)) !important;
+  }
+
+  .shs-section:not(.is-touch-desktop) .shs-container {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    min-height: auto !important;
+    padding: 0 !important;
+    gap: 2rem !important;
+  }
+
+  .shs-section:not(.is-touch-desktop) .shs-deco-text {
+    top: 0 !important;
+    left: auto !important;
+    right: 0 !important;
+    font-size: clamp(1.3rem, 6.2vw, 2rem) !important;
+    opacity: 0.42;
+  }
+
+  .shs-section:not(.is-touch-desktop) .shs-content {
+    flex: none !important;
+    width: 100%;
+    left: 0 !important;
+  }
+
+  .shs-section:not(.is-touch-desktop) .shs-school {
+    font-size: clamp(1.7rem, 8.2vw, 2.5rem) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .shs-section:not(.is-touch-desktop) .shs-visual {
+    flex: none !important;
+    width: 100%;
+    height: clamp(280px, 84vw, 390px) !important;
+    max-width: 100%;
+  }
+
+  .shs-section:not(.is-touch-desktop) .frame-back {
+    width: min(68%, 235px) !important;
+    height: auto !important;
+    aspect-ratio: 310 / 350;
+    top: 2% !important;
+    left: 2% !important;
+  }
+
+  .shs-section:not(.is-touch-desktop) .frame-front {
+    width: min(58%, 195px) !important;
+    height: auto !important;
+    aspect-ratio: 250 / 290;
+    bottom: 2% !important;
+    right: 2% !important;
+  }
 }
 </style>

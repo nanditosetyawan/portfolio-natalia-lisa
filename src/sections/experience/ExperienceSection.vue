@@ -807,9 +807,46 @@ onUnmounted(() => {
   .experience-section:not(.is-touch-desktop) .decor-heartbeat { opacity: 0.4; }
 }
 
-@media (max-width: 480px) {
-  .exp-item-title  { font-size: clamp(1.4rem, 6vw, 2rem); }
-  .exp-description { font-size: 0.95rem; }
+@media (max-width: 767px) {
+  .experience-section:not(.is-touch-desktop) .experience-title {
+    font-size: clamp(2.1rem, 10.5vw, 3.25rem) !important;
+    padding:
+      max(5.25rem, calc(env(safe-area-inset-top) + 4rem))
+      max(1.25rem, env(safe-area-inset-right))
+      1.5rem
+      max(1.25rem, env(safe-area-inset-left)) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .experience-section:not(.is-touch-desktop) .exp-card.layout-text-left,
+  .experience-section:not(.is-touch-desktop) .exp-card.layout-img-left {
+    padding-left: max(1.25rem, env(safe-area-inset-left)) !important;
+    padding-right: max(1.25rem, env(safe-area-inset-right)) !important;
+  }
+
+  .experience-section:not(.is-touch-desktop) .exp-item-title {
+    font-size: clamp(1.35rem, 6.2vw, 1.9rem) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .experience-section:not(.is-touch-desktop) .exp-description {
+    font-size: 0.96rem;
+  }
+
+  .experience-section:not(.is-touch-desktop) .exp-image-frame {
+    width: min(100%, 340px) !important;
+    max-width: 100% !important;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (max-height: 500px) {
+  .experience-section.is-touch-natural-flow:not(.is-touch-desktop) .experience-title {
+    padding-top: 4.75rem !important;
+  }
+
+  .experience-section.is-touch-natural-flow:not(.is-touch-desktop) .timeline-rail {
+    top: 11rem;
+  }
 }
 
 </style>

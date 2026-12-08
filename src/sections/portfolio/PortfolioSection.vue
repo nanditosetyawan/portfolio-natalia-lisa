@@ -285,20 +285,59 @@ const wrapperTransform = computed(() => {
     }
   }
 
-  /* Responsive: Mobile */
+  /* Responsive: Native Mobile (<= 767px, strictly off in touch-desktop & desktop) */
   @media (max-width: 767px) {
-    .portfolio-layout {
-      padding: 0 1rem;
+    .portfolio-section:not(.is-touch-desktop) {
+      min-height: 100svh !important;
+      overflow: hidden;
     }
 
-    .profile-image-wrapper {
-      left: v-bind(wrapperLeft);
-      transform: v-bind(wrapperTransform);
+    .portfolio-section:not(.is-touch-desktop) .main-content {
+      min-height: 100svh;
+      padding-top: max(3.5rem, env(safe-area-inset-top));
     }
 
-    .profile-image {
-      width: v-bind(imgWidth);
-      max-height: v-bind(imgMaxHeight);
+    .portfolio-section:not(.is-touch-desktop) .portfolio-layout {
+      padding: clamp(5rem, 15svh, 8.5rem) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+      min-height: calc(100svh - max(3.5rem, env(safe-area-inset-top)));
+    }
+
+    .portfolio-section:not(.is-touch-desktop) .portfolio-title {
+      font-size: clamp(2.5rem, 13.5vw, 5rem) !important;
+      max-width: 100%;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .portfolio-section:not(.is-touch-desktop) .profile-image-wrapper {
+      left: 50% !important;
+      bottom: 0 !important;
+      transform: translateX(-50%) !important;
+      width: auto;
+      max-width: calc(100% - 2rem);
+    }
+
+    .portfolio-section:not(.is-touch-desktop) .profile-image {
+      width: min(300px, 78vw) !important;
+      height: auto !important;
+      max-width: 100% !important;
+      max-height: 54svh !important;
+    }
+  }
+
+  /* Native Mobile Short Landscape (e.g. 568x320 .. 956x440) */
+  @media (hover: none) and (pointer: coarse) and (max-height: 500px) {
+    .portfolio-section:not(.is-touch-desktop) {
+      min-height: 100svh !important;
+    }
+
+    .portfolio-section:not(.is-touch-desktop) .portfolio-layout {
+      padding-top: clamp(3.75rem, 14svh, 5.5rem);
+      min-height: calc(100svh - 56px);
+    }
+
+    .portfolio-section:not(.is-touch-desktop) .profile-image {
+      max-height: 62svh !important;
     }
   }
 </style>

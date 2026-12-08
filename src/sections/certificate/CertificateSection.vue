@@ -204,6 +204,7 @@ onBeforeUnmount(() => {
     data-entity-id="certificate-section-bg"
     data-editor-section-id="certificate"
     class="certificate-section"
+    :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
       minHeight: unit(vConfig.section.minHeight),
@@ -1150,38 +1151,56 @@ onBeforeUnmount(() => {
   box-shadow: 0 6px 16px rgba(242, 140, 56, 0.30);
 }
 /* ===== Responsive Breakpoints ===== */
-@media (max-width: 768px) {
-  .certificate-section {
-    padding: 5rem 1rem 6rem;
+@media (max-width: 767px) {
+  .certificate-section:not(.is-touch-desktop) {
+    min-height: auto !important;
+    padding:
+      clamp(4.25rem, 11vw, 5.5rem)
+      max(1rem, env(safe-area-inset-right))
+      clamp(4.5rem, 11vw, 6rem)
+      max(1rem, env(safe-area-inset-left)) !important;
   }
-  .title-wrapper {
-    margin-bottom: 2.5rem;
+  .certificate-section:not(.is-touch-desktop) .title-wrapper {
+    margin-bottom: 2.25rem;
+    max-width: 100%;
   }
-  .card-header {
+  .certificate-section:not(.is-touch-desktop) .certificate-title {
+    font-size: clamp(1.7rem, 8.2vw, 2.85rem) !important;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+  .certificate-section:not(.is-touch-desktop) .title-line-divider {
+    width: min(220px, 68vw);
+  }
+  .certificate-section:not(.is-touch-desktop) .card-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 1.2rem;
   }
-  .certificate-card {
-    padding: 1.5rem;
+  .certificate-section:not(.is-touch-desktop) .certificate-card {
+    padding: 1.25rem;
     gap: 0;
   }
-  .card-thumbnail {
+  .certificate-section:not(.is-touch-desktop) .card-thumbnail {
     width: 80px;
     height: 80px;
   }
-  .card-action {
+  .certificate-section:not(.is-touch-desktop) .card-action {
     align-self: flex-end;
   }
-  .outline-decor {
+  .certificate-section:not(.is-touch-desktop) .cert-download-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .certificate-section:not(.is-touch-desktop) .outline-decor {
     opacity: 0.6;
     transform: scale(0.85);
   }
-  .decor-cert {
+  .certificate-section:not(.is-touch-desktop) .decor-cert {
     left: 2%;
     top: 18%;
   }
-  .decor-medal {
+  .certificate-section:not(.is-touch-desktop) .decor-medal {
     right: 2%;
     top: 16%;
   }

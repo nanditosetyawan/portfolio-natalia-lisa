@@ -709,49 +709,68 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
   }
 }
 
-@media (max-width: 760px) {
-  .about-section {
-    padding: v-bind('vConfig.responsive.mobile.sectionPadding');
+@media (max-width: 767px) {
+  .about-section:not(.is-touch-desktop) {
+    min-height: auto !important;
+    padding: clamp(4.5rem, 10vw, 6rem) max(1.25rem, env(safe-area-inset-right)) clamp(4rem, 9vw, 5.5rem) max(1.25rem, env(safe-area-inset-left)) !important;
   }
 
-  .about-container {
+  .about-section:not(.is-touch-desktop) .about-container {
     flex-direction: column;
     align-items: stretch;
-    min-height: v-bind('vConfig.responsive.mobile.containerMinHeight');
+    min-height: auto !important;
+    gap: 2.25rem !important;
   }
 
-  .about-content {
-    flex-basis: v-bind('vConfig.responsive.mobile.contentFlexBasis');
-    padding-top: v-bind('vConfig.responsive.mobile.contentPaddingTop');
+  .about-section:not(.is-touch-desktop) .about-content {
+    flex-basis: auto !important;
+    padding-top: 0 !important;
+    max-width: 100%;
   }
 
-  .about-visual {
-    flex-basis: v-bind('vConfig.responsive.mobile.visualFlexBasis');
+  .about-section:not(.is-touch-desktop) .about-title {
+    font-size: clamp(2.25rem, 11vw, 3.6rem) !important;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .about-section:not(.is-touch-desktop) .about-cta {
+    max-width: 100%;
+    min-height: 44px;
+    height: auto !important;
+    padding: 0.8rem 1.75rem !important;
+  }
+
+  .about-section:not(.is-touch-desktop) .about-visual {
+    flex-basis: auto !important;
     width: 100%;
-    height: v-bind('vConfig.responsive.mobile.visualHeight');
+    height: clamp(290px, 82vw, 410px) !important;
+    max-width: 100%;
   }
 
-  .frame-back-2 {
-    width: v-bind('vConfig.responsive.mobile.frameBackWidth');
-    height: v-bind('vConfig.responsive.mobile.frameBackHeight');
-    top: v-bind('vConfig.responsive.mobile.frameBackTop');
-    right: v-bind('vConfig.responsive.mobile.frameBackRight');
-    bottom: v-bind('vConfig.responsive.mobile.frameBackBottom');
+  .about-section:not(.is-touch-desktop) .frame-back-2 {
+    width: min(76%, 270px) !important;
+    height: min(78%, 270px) !important;
+    top: 4%;
+    right: 2%;
+    bottom: auto;
   }
 
-  .frame-main {
-    width: v-bind('vConfig.responsive.mobile.frameMainWidth');
-    height: v-bind('vConfig.responsive.mobile.frameMainHeight');
-    top: v-bind('vConfig.responsive.mobile.frameMainTop');
-    left: v-bind('vConfig.responsive.mobile.frameMainLeft');
-    right: v-bind('vConfig.responsive.mobile.frameMainRight');
+  .about-section:not(.is-touch-desktop) .frame-main {
+    width: min(72%, 250px) !important;
+    height: min(74%, 250px) !important;
+    top: 12%;
+    left: 2%;
+    right: auto;
   }
 
-  .about-foreground-portrait {
-    width: v-bind('vConfig.responsive.mobile.portraitWidth');
-    top: v-bind('vConfig.responsive.mobile.portraitTop');
-    right: v-bind('vConfig.responsive.mobile.portraitRight');
-    bottom: v-bind('vConfig.responsive.mobile.portraitBottom');
+  .about-section:not(.is-touch-desktop) .about-foreground-portrait {
+    width: min(56%, 200px) !important;
+    height: auto !important;
+    max-height: 92%;
+    top: auto;
+    right: 0;
+    bottom: 0;
   }
 }
 

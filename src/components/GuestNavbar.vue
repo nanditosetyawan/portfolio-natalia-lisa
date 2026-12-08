@@ -21,6 +21,7 @@ import Lenis from 'lenis'
 import { useEducationCollegeMagnet } from '../composables/useEducationCollegeMagnet'
 import { useSiteStore } from '../stores/site'
 import { useSnapshotDomReapply } from '../editor/propertyRuntime'
+import { activeGuestEditorSnapshot } from '../runtime/publishedRuntime'
 import { useInjectedTouchDesktopMode } from '../composables/useTouchDesktopMode'
 
 // ──────────────────────────────────────────
@@ -81,6 +82,10 @@ const isHidden       = ref(false)
 const activeKey      = ref('main')
 const isDarkSection  = ref(true)   // default: Home is dark
 const pillReady      = ref(false)
+const mobileMenuOpen = ref(false)
+const brandTextRef   = ref<HTMLElement | null>(null)
+const customBrandColor = ref('')
+let brandColorObserver: MutationObserver | null = null
 
 // Lenis instance
 let lenis: Lenis | null = null
@@ -113,10 +118,11 @@ const pillRef = ref<HTMLElement | null>(null)
 // SCROLL DIRECTION LOGIC (via rAF)
 // ──────────────────────────────────────────
 function tick() {
+  if (mobileMenuOpen.value) return
   const currentY = window.scrollY
   const now      = Date.now()
 
-  // TOP STATE — always visible, reset accumulator
+  // TOP STATE — always visible, reset accumulator and resync section theme to top (#main)
   if (currentY <= SCROLL_TOP_THRESHOLD) {
     isScrolled.value    = false
     isHidden.value      = false
@@ -124,6 +130,7 @@ function tick() {
     lastDownScrollAt    = null
     suppressHide        = false
     clearPauseTimer()
+    syncActiveSectionFromViewport()
     lastScrollY = currentY
     return
   }
@@ -190,12 +197,7 @@ function tick() {
     !suppressHide &&
     currentY + window.innerHeight >= document.documentElement.scrollHeight - 48
   ) {
-    const contactSec = sections.value.find(s => s.id === 'contact')
-    if (contactSec && activeKey.value !== contactSec.menuKey) {
-      activeKey.value = contactSec.menuKey
-      isDarkSection.value = contactSec.darkBg
-      updatePill(contactSec.menuKey)
-    }
+    syncActiveSectionFromViewport()
   }
 }
 
@@ -255,6 +257,34 @@ watch(isScrolled, (scrolled) => {
 // ──────────────────────────────────────────
 let observer: IntersectionObserver | null = null
 
+function syncActiveSectionFromViewport() {
+  if (
+    isTouchDesktopMode.value &&
+    window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 48
+  ) {
+    const contactSec = sections.value.find(s => s.id === 'contact')
+    if (contactSec) {
+      const keyChanged = activeKey.value !== contactSec.menuKey
+      activeKey.value = contactSec.menuKey
+      isDarkSection.value = contactSec.darkBg
+      if (keyChanged) updatePill(contactSec.menuKey)
+      return
+    }
+  }
+  const probeY = isTouchDesktopMode.value ? 140 : window.innerHeight * 0.4
+  const matched = window.scrollY <= SCROLL_TOP_THRESHOLD
+    ? sections.value[0]
+    : sections.value.find((sec) => {
+        const rect = document.getElementById(sec.id)?.getBoundingClientRect()
+        return rect != null && rect.top <= probeY && rect.bottom > probeY
+      })
+  if (!matched) return
+  const keyChanged = activeKey.value !== matched.menuKey
+  activeKey.value = matched.menuKey
+  isDarkSection.value = matched.darkBg
+  if (keyChanged) updatePill(matched.menuKey)
+}
+
 function initObserver() {
   observer?.disconnect()
   const options: IntersectionObserverInit = {
@@ -262,28 +292,15 @@ function initObserver() {
     threshold: 0,
   }
 
-  observer = new IntersectionObserver((entries) => {
+  observer = new IntersectionObserver(() => {
     if (suppressHide) return // Don't fight click navigation
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        const sec = sections.value.find(s => s.id === entry.target.id)
-        if (sec) {
-          activeKey.value     = sec.menuKey
-          isDarkSection.value = sec.darkBg
-          updatePill(sec.menuKey)
-        }
-      }
-    }
+    syncActiveSectionFromViewport()
   }, options)
 
   sections.value.forEach(sec => {
     const el = document.getElementById(sec.id)
     if (el) observer!.observe(el)
   })
-
-  // Also handle "main" (it's a <main> element, not <section>)
-  const mainEl = document.getElementById('main')
-  if (mainEl) observer!.observe(mainEl)
 }
 
 function isReducedMotion(): boolean {
@@ -375,6 +392,7 @@ function handleNavClick(event: Event, item: NavItem) {
     downScrollAccumMs = 0
     lastDownScrollAt  = null
     navClickTimer     = null
+    syncActiveSectionFromViewport()
   }, reduced ? 50 : 1500)
 }
 
@@ -387,9 +405,74 @@ const navClass = computed(() => ({
   'is-dark-bg':   isDarkSection.value,
   'is-light-bg':  !isDarkSection.value,
   'is-touch-desktop-mode': isTouchDesktopMode.value,
+  'is-mobile-menu-open': mobileMenuOpen.value,
 }))
 
-watch(isTouchDesktopMode, () => {
+function readDesktopNavTypography(entityId: string) {
+  return activeGuestEditorSnapshot.value?.typography?.[entityId] ?? null
+}
+
+const drawerBrandStyle = computed(() => {
+  const edited = readDesktopNavTypography('navigation-brand')
+  const domStyle = brandTextRef.value?.style
+  return {
+    fontFamily: edited?.fontFamily || domStyle?.fontFamily || vConfig.value.brand.fontFamily,
+    fontWeight: edited?.fontWeight ?? (domStyle?.fontWeight || vConfig.value.brand.fontWeight),
+    fontStyle: edited?.fontStyle || domStyle?.fontStyle || undefined,
+    letterSpacing: edited?.letterSpacing || domStyle?.letterSpacing || vConfig.value.brand.letterSpacing,
+    color: customBrandColor.value || edited?.color || undefined,
+    textShadow: edited?.textShadow || domStyle?.textShadow || undefined,
+  }
+})
+
+function drawerItemStyle(itemId: string) {
+  const edited = readDesktopNavTypography(itemId)
+  const domStyle = menuRef.value?.querySelector<HTMLElement>(`[data-entity-id="${itemId}"]`)?.style
+  return {
+    fontFamily: edited?.fontFamily || domStyle?.fontFamily || vConfig.value.navLink.fontFamily,
+    fontWeight: edited?.fontWeight ?? (domStyle?.fontWeight || vConfig.value.navLink.fontWeight),
+    fontStyle: edited?.fontStyle || domStyle?.fontStyle || undefined,
+    letterSpacing: edited?.letterSpacing || domStyle?.letterSpacing || vConfig.value.navLink.letterSpacing,
+    lineHeight: vConfig.value.navLink.lineHeight,
+    color: edited?.color || domStyle?.color || undefined,
+    textShadow: edited?.textShadow || domStyle?.textShadow || undefined,
+  }
+}
+
+const burgerCustomColorStyle = computed(() => {
+  const editedColor = customBrandColor.value || readDesktopNavTypography('navigation-brand')?.color
+  return editedColor ? { color: editedColor } : undefined
+})
+
+function syncCustomBrandColor() {
+  customBrandColor.value = brandTextRef.value?.style.color || ''
+}
+
+function openMobileMenu() {
+  if (props.editorPreview || isTouchDesktopMode.value) return
+  mobileMenuOpen.value = true
+  isHidden.value = false
+  clearPauseTimer()
+  lenis?.stop()
+}
+
+function closeMobileMenu() {
+  if (!mobileMenuOpen.value) return
+  mobileMenuOpen.value = false
+  lenis?.start()
+}
+
+function handleMobileNavClick(event: Event, item: NavItem) {
+  closeMobileMenu()
+  handleNavClick(event, item)
+}
+
+function handleEscapeKey(event: KeyboardEvent) {
+  if (event.key === 'Escape' && mobileMenuOpen.value) closeMobileMenu()
+}
+
+watch(isTouchDesktopMode, (active) => {
+  if (active && mobileMenuOpen.value) closeMobileMenu()
   if (!props.editorPreview && typeof window !== 'undefined') {
     initObserver()
     updatePill(activeKey.value)
@@ -400,10 +483,16 @@ watch(isTouchDesktopMode, () => {
 // LIFECYCLE
 // ──────────────────────────────────────────
 function handleResize() {
+  if (mobileMenuOpen.value && window.innerWidth > 767) closeMobileMenu()
   updatePill(activeKey.value)
 }
 
 onMounted(() => {
+  syncCustomBrandColor()
+  if (brandTextRef.value && typeof MutationObserver !== 'undefined') {
+    brandColorObserver = new MutationObserver(syncCustomBrandColor)
+    brandColorObserver.observe(brandTextRef.value, { attributes: true, attributeFilter: ['style'] })
+  }
   if (props.editorPreview) {
     window.addEventListener('resize', handleResize, { passive: true })
     updatePill(activeKey.value)
@@ -414,6 +503,7 @@ onMounted(() => {
   window.addEventListener('portfolio:sync-scroll-delta', handleSyncScrollDelta)
   window.addEventListener('scroll', scheduleTick, { passive: true })
   window.addEventListener('resize', handleResize, { passive: true })
+  window.addEventListener('keydown', handleEscapeKey)
   scheduleTick()
   initObserver()
   // Initial pill position
@@ -427,12 +517,14 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  brandColorObserver?.disconnect()
   cancelAnimationFrame(rafId)
   cancelAnimationFrame(pillFrameId)
   window.removeEventListener('portfolio:sync-scroll-delta', handleSyncScrollDelta)
   cancelAnimationFrame(lenisFrameId)
   window.removeEventListener('scroll', scheduleTick)
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener('keydown', handleEscapeKey)
   clearPauseTimer()
   if (flickTimer) {
     clearTimeout(flickTimer)
@@ -444,6 +536,7 @@ onUnmounted(() => {
   }
   observer?.disconnect()
   educationCollegeMagnet.destroy()
+  if (mobileMenuOpen.value) lenis?.start()
   lenis?.destroy()
 })
 </script>
@@ -453,7 +546,7 @@ onUnmounted(() => {
     <div class="navbar-inner">
       <!-- Brand -->
       <div class="navbar-brand">
-        <span class="brand-text" data-entity-id="navigation-brand" :style="{
+        <span ref="brandTextRef" class="brand-text" data-entity-id="navigation-brand" :style="{
           fontFamily: vConfig.brand.fontFamily,
           fontSize: vConfig.brand.fontSize,
           fontWeight: vConfig.brand.fontWeight,
@@ -461,6 +554,25 @@ onUnmounted(() => {
           lineHeight: vConfig.brand.lineHeight,
         }">{{ brandName }}</span>
       </div>
+
+      <!-- Mobile Burger Button (strictly hidden on desktop, MacBook, touch-desktop, and editor preview) -->
+      <button
+        v-if="!editorPreview"
+        type="button"
+        class="mobile-burger-btn"
+        :class="{ 'is-scrolled': isScrolled }"
+        :style="burgerCustomColorStyle"
+        :aria-expanded="mobileMenuOpen"
+        aria-controls="mobile-nav-drawer"
+        aria-label="Open navigation menu"
+        @click="openMobileMenu"
+      >
+        <span class="burger-bars" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+      </button>
 
        <!-- Nav links + active pill -->
        <div class="navbar-menu" ref="menuRef">
@@ -490,6 +602,41 @@ onUnmounted(() => {
         </div>
     </div>
   </nav>
+
+  <!-- Native Mobile Liquid-Glass Left Sidebar Drawer (tap outside to close; strictly outside .guest-navbar contain boundary) -->
+  <Transition name="mobile-drawer">
+    <div
+      v-if="!editorPreview && !isTouchDesktopMode && mobileMenuOpen"
+      id="mobile-nav-drawer"
+      class="mobile-drawer-overlay"
+      :class="{ 'is-dark-bg': isDarkSection, 'is-light-bg': !isDarkSection }"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mobile navigation"
+      :style="navbarStyle"
+      @click.self="closeMobileMenu"
+    >
+      <aside class="mobile-drawer-panel">
+        <div class="mobile-drawer-header">
+          <span class="mobile-drawer-brand" :style="drawerBrandStyle">{{ brandName }}</span>
+        </div>
+        <nav class="mobile-drawer-links" aria-label="Mobile sections">
+          <a
+            v-for="item in navItemsData"
+            :key="`mobile-${item.id}`"
+            :href="`#${item.targetSectionId}`"
+            :data-mobile-nav-key="item.key"
+            class="mobile-drawer-link"
+            :class="{ 'is-active': activeKey === item.key }"
+            :style="drawerItemStyle(item.id)"
+            @click="handleMobileNavClick($event, item)"
+          >
+            <span class="mobile-drawer-link-label">{{ item.label }}</span>
+          </a>
+        </nav>
+      </aside>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -593,16 +740,13 @@ onUnmounted(() => {
   white-space: nowrap;
   border-radius: 999px;
   color: inherit;
-  opacity: 0.7;          /* Unfocused items are slightly translucent */
+  opacity: 1;
   transition:
     color 0.35s ease,
     opacity 0.25s ease;
 }
 
-.nav-link:hover {
-  opacity: 0.95;
-}
-
+.nav-link:hover,
 .nav-link.is-active {
   opacity: 1;
 }
@@ -674,7 +818,8 @@ onUnmounted(() => {
    DARK BACKGROUND SECTION (Home, Contact) — cream text
    ═══════════════════════════════════════════════════════ */
 .guest-navbar.is-dark-bg .brand-text,
-.guest-navbar.is-dark-bg .nav-link {
+.guest-navbar.is-dark-bg .nav-link,
+.guest-navbar.is-dark-bg .mobile-burger-btn {
   color: var(--navbar-color-dark-bg);
 }
 
@@ -687,7 +832,8 @@ onUnmounted(() => {
    LIGHT BACKGROUND SECTION — dark brown text
    ═══════════════════════════════════════════════════════ */
 .guest-navbar.is-light-bg .brand-text,
-.guest-navbar.is-light-bg .nav-link {
+.guest-navbar.is-light-bg .nav-link,
+.guest-navbar.is-light-bg .mobile-burger-btn {
   color: var(--navbar-color-light-bg);
 }
 
@@ -773,40 +919,446 @@ onUnmounted(() => {
 }
 
 /* ═══════════════════════════════════════════════════════
-   RESPONSIVE — Mobile
+   MOBILE BURGER BUTTON & LIQUID-GLASS LEFT DRAWER (Hidden on desktop / touch-desktop)
    ═══════════════════════════════════════════════════════ */
-@media (max-width: 768px) {
-  .guest-navbar {
-    overflow: hidden;
+.mobile-burger-btn {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .mobile-drawer-overlay {
+    display: none;
+  }
+}
+
+.mobile-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  justify-content: flex-start;
+  background: rgba(12, 8, 6, 0.34);
+  /* Omit manual -webkit-backdrop-filter after backdrop-filter: Vite 8 LightningCSS drops standard backdrop-filter if -webkit comes after, and auto-prefixes both when only standard is written. */
+  backdrop-filter: blur(6px);
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.mobile-drawer-panel {
+  width: clamp(220px, 60vw, 310px);
+  max-width: 82vw;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding:
+    max(1.5rem, calc(env(safe-area-inset-top) + 0.75rem))
+    1.25rem
+    max(2rem, calc(env(safe-area-inset-bottom) + 1rem))
+    max(1.25rem, env(safe-area-inset-left));
+  backdrop-filter: blur(64px) saturate(1.9) brightness(1.06);
+  overflow-y: auto;
+  will-change: transform;
+}
+
+/* Adaptive liquid-glass panel + desktop navbar dynamic font color system */
+.mobile-drawer-overlay.is-dark-bg .mobile-drawer-panel {
+  background: linear-gradient(
+    155deg,
+    rgba(28, 20, 18, 0.56) 0%,
+    rgba(20, 14, 13, 0.46) 55%,
+    rgba(32, 22, 20, 0.52) 100%
+  );
+  border-right: 1.5px solid rgba(255, 255, 255, 0.30);
+  box-shadow:
+    16px 0 44px rgba(10, 5, 3, 0.36),
+    inset -1px 0 0 rgba(255, 255, 255, 0.16);
+  color: var(--navbar-color-dark-bg, #FFF0BE);
+}
+
+.mobile-drawer-overlay.is-light-bg .mobile-drawer-panel {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 254, 250, 0.72) 0%,
+    rgba(248, 243, 234, 0.62) 55%,
+    rgba(255, 252, 246, 0.68) 100%
+  );
+  border-right: 1.5px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    16px 0 44px rgba(45, 28, 18, 0.16),
+    inset -1px 0 0 rgba(255, 255, 255, 0.6);
+  color: var(--navbar-color-light-bg, #5A3E35);
+}
+
+.mobile-drawer-header {
+  display: flex;
+  align-items: center;
+  padding: 0.25rem 0.35rem 1.2rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.mobile-drawer-brand {
+  text-transform: uppercase;
+  font-size: 1rem;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-drawer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.mobile-drawer-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 50px;
+  padding: 0.7rem 1.15rem 0.7rem 1.35rem;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  text-decoration: none;
+  font-size: 1.02rem;
+  color: inherit;
+  opacity: 1;
+  transition:
+    background 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.26s ease,
+    box-shadow 0.26s ease,
+    opacity 0.22s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-drawer-link::before {
+  content: '';
+  position: absolute;
+  left: 0.52rem;
+  top: 50%;
+  width: 3.5px;
+  height: 0;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: height 0.28s cubic-bezier(0.22, 1.2, 0.36, 1), opacity 0.22s ease;
+}
+
+.mobile-drawer-link.is-active {
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.mobile-drawer-link.is-active::before {
+  height: 18px;
+  opacity: 0.92;
+}
+
+.mobile-drawer-overlay.is-dark-bg .mobile-drawer-link.is-active {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 245, 224, 0.2) 0%,
+    rgba(255, 240, 210, 0.08) 100%
+  );
+  border-color: rgba(255, 245, 224, 0.34);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.mobile-drawer-overlay.is-light-bg .mobile-drawer-link.is-active {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 252, 246, 0.54) 100%
+  );
+  border-color: rgba(90, 62, 53, 0.16);
+  box-shadow:
+    0 8px 20px rgba(73, 54, 47, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.mobile-drawer-link:active {
+  transform: scale(0.97);
+}
+
+.mobile-drawer-enter-active,
+.mobile-drawer-leave-active {
+  transition: opacity 0.28s ease;
+}
+
+.mobile-drawer-enter-active .mobile-drawer-panel,
+.mobile-drawer-leave-active .mobile-drawer-panel {
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-drawer-enter-from,
+.mobile-drawer-leave-to {
+  opacity: 0;
+}
+
+.mobile-drawer-enter-from .mobile-drawer-panel,
+.mobile-drawer-leave-to .mobile-drawer-panel {
+  transform: translate3d(-100%, 0, 0);
+}
+
+/* Liquid-glass droplet morph: starts rounded-square, stretches like fluid while gliding left, settles into perfect circle */
+@keyframes mobile-liquid-glide {
+  0% {
+    opacity: 0.55;
+    border-radius: 10px;
+    transform: translate3d(0, 0, 0) scaleX(1.04) scaleY(0.98);
+  }
+  28% {
+    opacity: 1;
+    border-radius: 16px 30px 30px 16px;
+    transform: translate3d(8px, 0, 0) scaleX(1.42) scaleY(0.82);
+  }
+  58% {
+    opacity: 1;
+    border-radius: 26px 38px 38px 26px;
+    transform: translate3d(4px, 0, 0) scaleX(1.18) scaleY(0.9);
+  }
+  80% {
+    opacity: 1;
+    border-radius: 9999px;
+    transform: translate3d(-1.5px, 0, 0) scaleX(0.93) scaleY(1.07);
+  }
+  100% {
+    opacity: 1;
+    border-radius: 9999px;
+    transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
+  }
+}
+
+/* Soft trailing liquid wake/residue that lags behind the moving bubble and fuses seamlessly at the left */
+@keyframes mobile-liquid-residue {
+  0% {
+    opacity: 0;
+    border-radius: 10px;
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  24% {
+    opacity: 0.58;
+    border-radius: 18px 30px 30px 18px;
+    transform: translate3d(30px, 0, 0) scaleX(1.5) scaleY(0.68);
+  }
+  56% {
+    opacity: 0.36;
+    border-radius: 9999px;
+    transform: translate3d(14px, 0, 0) scaleX(1.16) scaleY(0.8);
+  }
+  84% {
+    opacity: 0.14;
+    border-radius: 9999px;
+    transform: translate3d(3px, 0, 0) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    border-radius: 9999px;
+    transform: translate3d(0, 0, 0) scale(0.82);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   RESPONSIVE — Native Mobile ONLY (<= 767px, strictly off in touch-desktop & desktop)
+   ═══════════════════════════════════════════════════════ */
+@media (max-width: 767px) {
+  .guest-navbar:not(.is-touch-desktop-mode) {
+    overflow: visible;
+    contain: none;
   }
 
-  .navbar-inner {
-    padding: 1.25rem 1.5rem;
-    overflow: hidden;
+  .guest-navbar:not(.is-touch-desktop-mode).is-mobile-menu-open {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
   }
 
-  .guest-navbar.is-scrolled .navbar-inner {
+  .guest-navbar:not(.is-touch-desktop-mode) .navbar-inner {
+    position: relative;
+    min-height: 60px;
+    padding:
+      max(0.85rem, env(safe-area-inset-top))
+      max(1.25rem, env(safe-area-inset-right))
+      0.85rem
+      max(1.25rem, env(safe-area-inset-left));
+    overflow: visible;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode).is-scrolled .navbar-inner {
     margin-top: 0;
-    width: 100%;
     max-width: 100%;
-    border-radius: 0;
-    padding: 0.875rem 1.5rem;
-    background: rgba(30, 15, 15, 0.75);
+    padding:
+      max(0.85rem, env(safe-area-inset-top))
+      max(1.25rem, env(safe-area-inset-right))
+      0.85rem
+      max(1.25rem, env(safe-area-inset-left));
+    background: transparent;
     border: none;
-    border-bottom: 1px solid rgba(255, 240, 190, 0.1);
+    border-radius: 0;
+    backdrop-filter: none;
+    pointer-events: none;
   }
 
-  .active-pill {
+  .guest-navbar:not(.is-touch-desktop-mode) .navbar-brand {
+    max-width: calc(100% - 60px);
+    transition: opacity 0.34s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .brand-text {
+    display: inline-block;
+    font-size: clamp(0.88rem, 4.2vw, 1.08rem) !important;
+    white-space: nowrap;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode).is-scrolled .navbar-brand {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+    pointer-events: none;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .navbar-menu {
     display: none;
   }
 
-  .navbar-menu {
-    gap: 0.75rem;
+  /* 100% GPU-composited translate3d glide: anchored at LEFT, rests on RIGHT at scroll top */
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn {
+    --burger-travel: calc(100vw - 46px - max(1rem, env(safe-area-inset-left)) - max(1.1rem, env(safe-area-inset-right)));
+    position: absolute;
+    top: max(0.55rem, env(safe-area-inset-top));
+    left: max(1rem, env(safe-area-inset-left));
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    border-radius: 9999px;
+    transform: translate3d(var(--burger-travel), 0, 0);
+    will-change: transform;
+    transition:
+      transform 0.68s cubic-bezier(0.22, 1.06, 0.32, 1),
+      color 0.32s ease;
   }
 
-  .nav-link {
-    padding: 0.4rem 0.75rem;
-    font-size: var(--navbar-navlink-mobile-font-size);
+  /* Primary frosted liquid-glass bubble (square -> fluid stretch -> perfect circle) */
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: 10px;
+    opacity: 0;
+    transform: scale(0.85);
+    backdrop-filter: blur(56px) saturate(1.9) brightness(1.06);
+    border: 1.5px solid rgba(255, 255, 255, 0.62);
+    pointer-events: none;
+    will-change: transform, opacity, border-radius;
+    transition: opacity 0.28s ease, transform 0.34s ease, border-radius 0.34s ease;
+  }
+
+  /* Trailing liquid residue wake */
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    z-index: 0;
+    border-radius: 10px;
+    opacity: 0;
+    filter: blur(6px);
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode).is-dark-bg .mobile-burger-btn::before {
+    background: linear-gradient(
+      155deg,
+      rgba(34, 24, 20, 0.46) 0%,
+      rgba(24, 18, 16, 0.34) 55%,
+      rgba(36, 26, 22, 0.44) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.44);
+    box-shadow:
+      0 6px 20px rgba(10, 5, 3, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode).is-dark-bg .mobile-burger-btn::after {
+    background: radial-gradient(ellipse at 30% 50%, rgba(255, 245, 225, 0.45), rgba(255, 240, 200, 0.14));
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode).is-light-bg .mobile-burger-btn::before {
+    background: linear-gradient(
+      155deg,
+      rgba(255, 254, 250, 0.54) 0%,
+      rgba(246, 240, 230, 0.38) 55%,
+      rgba(255, 252, 246, 0.50) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.84);
+    box-shadow:
+      0 6px 20px rgba(60, 40, 28, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode).is-light-bg .mobile-burger-btn::after {
+    background: radial-gradient(ellipse at 30% 50%, rgba(255, 255, 255, 0.78), rgba(205, 185, 168, 0.34));
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn .burger-bars {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    width: 22px;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn .burger-bars span {
+    display: block;
+    width: 100%;
+    height: 2.75px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn.is-scrolled {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn.is-scrolled::before {
+    opacity: 1;
+    border-radius: 9999px;
+    animation: mobile-liquid-glide 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn.is-scrolled::after {
+    animation: mobile-liquid-residue 0.82s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn,
+    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::before,
+    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::after {
+      transition: none;
+      animation: none !important;
+    }
+
+    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn.is-scrolled::before {
+      opacity: 1;
+      border-radius: 9999px;
+      transform: none;
+    }
   }
 }
 </style>

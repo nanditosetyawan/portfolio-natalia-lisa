@@ -30,6 +30,7 @@ const selectedFrameId = computed(() => {
     data-entity-id="college-section-bg"
     data-editor-section-id="college"
     class="college-section"
+    :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
       minHeight: unit(vConfig.section.minHeight)
@@ -510,6 +511,65 @@ const selectedFrameId = computed(() => {
 
 .frame-front .polaroid-photo {
   flex: 1;
+}
+
+@media (max-width: 767px) {
+  .college-section:not(.is-touch-desktop) {
+    min-height: auto !important;
+    padding:
+      clamp(3.5rem, 9vw, 5rem)
+      max(1.25rem, env(safe-area-inset-right))
+      clamp(3.5rem, 9vw, 5rem)
+      max(1.25rem, env(safe-area-inset-left)) !important;
+  }
+
+  .college-section:not(.is-touch-desktop) .college-deco-text {
+    top: 1.1rem !important;
+    right: 1rem !important;
+    font-size: clamp(1.25rem, 5.8vw, 1.9rem) !important;
+    opacity: 0.42;
+  }
+
+  .college-section:not(.is-touch-desktop) .college-container {
+    flex-direction: column;
+    align-items: stretch;
+    min-height: auto !important;
+    padding: 0 !important;
+    gap: 2rem !important;
+  }
+
+  .college-section:not(.is-touch-desktop) .college-content {
+    flex: none !important;
+    width: 100%;
+  }
+
+  .college-section:not(.is-touch-desktop) .college-school {
+    font-size: clamp(1.7rem, 8.2vw, 2.5rem) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .college-section:not(.is-touch-desktop) .college-visual {
+    flex: none !important;
+    width: 100%;
+    height: clamp(280px, 84vw, 390px) !important;
+    max-width: 100%;
+  }
+
+  .college-section:not(.is-touch-desktop) .frame-back {
+    width: min(68%, 235px) !important;
+    height: auto !important;
+    aspect-ratio: 310 / 350;
+    top: 2% !important;
+    left: 2% !important;
+  }
+
+  .college-section:not(.is-touch-desktop) .frame-front {
+    width: min(58%, 195px) !important;
+    height: auto !important;
+    aspect-ratio: 250 / 290;
+    bottom: 2% !important;
+    right: 2% !important;
+  }
 }
 
 </style>

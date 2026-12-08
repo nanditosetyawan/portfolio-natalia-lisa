@@ -7376,3 +7376,237 @@ PASS
 - **Files Protected**: All `src/*`, `index.html`, `tests/*`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
 - **Current Project Status**: Read-only native mobile assessment complete; awaiting user decisions before planning/implementing Phase 1 of Native Mobile.
 - **Next Required Step**: User chooses preferred options for mobile navbar pattern, Admin desktop-offset inheritance on mobile, and implementation order.
+
+
+---
+
+## Request #263
+
+- **Date/Time**: 2026-12-09
+- **User Instruction**: Record custom **Mobile Navbar** specification (non-desktop mobile `<= 767px`), ask for plain-language explanation of **Opsi A vs Opsi B** regarding Admin Editor desktop `x/y`/rotation coordinates on mobile, and verify whether the 6-pillar mobile strategy is completely safe for real laptops/MacBook, Admin Editor logic, Save/Publish logic, and live data sync across both Mobile Desktop and Native Mobile (`catat dulu, nanti eksekusi bersama` — strictly read-only).
+- **Execution Mode**: Read-only requirement recording + codebase verification (`AdminEdit.vue:L577-578`, `GuestNavbar.vue:L101-180,L702-788`) + Q&A (`AGENTS.md §25–§26`; zero code/CSS/config/DB changes).
+- **Approved / Recorded User Specification — Native Mobile Navbar (`<= 767px`, non-touch-desktop only)**:
+  - **Initial top state (`scrollY <= 18px`)**: Brand `"Lisa Natalia"` on left (same as desktop, dynamic dark/light color + published typography/color), thick 3-bar hamburger icon on right (no glass container initially; color dynamically tracks the left brand color across dark/light sections).
+  - **Scrolled state (`scrollY > 18px`)**: Does NOT become a centered desktop pill. Brand `"Lisa Natalia"` hides smoothly; hamburger button moves smoothly from right to left; a liquid-glass container appears around the hamburger starting from a rounded-square shape and morphing smoothly into a full circle while traveling to the left.
+  - **Show / auto-hide / return-to-top rules**: Identical to existing desktop `GuestNavbar.vue` scroll logic (`SCROLL_TOP_THRESHOLD = 18`, `HIDE_THRESH_SCROLL_MIN = 80`, `HIDE_ACCUM_MS = 2800`, `PAUSE_RESET_MS = 1200`, `FLICK_VELOCITY_PX = 80`, instant show on upward scroll, return to brand-left + burger-right at top).
+  - **Open sidebar drawer state (on burger tap)**: Liquid-glass right sidebar occupying slightly more than half the viewport width (~58%–62% width, safe min width on 320px), remaining left area dimmed with a subtle thin dark backdrop (tap backdrop to close). Desktop nav items (`site.current.content.navigation.navItems`) move into this sidebar with clear contrast while preserving desktop font/color/published styles. While sidebar is open, the top mobile navbar (brand & burger button) MUST NOT remain visible.
+- **Technical Clarifications Verified Against Codebase**:
+  - Verified `src/pages/admin/AdminEdit.vue:L577-578`: Admin Editor UI exposes `Desktop (1440)` and `Tablet Landscape (1024)` presets (no visible `Mobile 390` preset button in UI), confirming why desktop raw `x/y` pixel offsets (e.g., `-735px` on 1440px canvas) must be clearly distinguished from published content/colors/fonts/images/cards.
+  - Confirmed 0 impact on `src/pages/admin/*`, `src/stores/*`, `src/repositories/*`, `src/runtime/publishedRuntime.ts`, `src/editor/*`, `useTouchDesktopMode.ts`, real laptops, MacBook, and Admin save/publish/data pipeline. Published updates automatically reflect on both Mobile Desktop and Native Mobile.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Protected**: All `src/*`, `index.html`, `tests/*`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Current Project Status**: Mobile Navbar specification locked & recorded in project log; awaiting user confirmation on Opsi A vs Opsi B (plus any remaining questions) before starting phased implementation.
+- **Next Required Step**: Answer user's remaining questions and confirm Opsi A/B before executing Tahap 1.
+
+
+---
+
+## Request #264
+
+- **Date/Time**: 2026-12-09
+- **User Instruction**: Clarify origin of the `Tablet Landscape` control in `AdminEdit.vue`, confirm product priority (Desktop is primary; Tablet & Mobile exist so non-desktop viewing stays clean and never broken; Tablet should stay safely protected like Mobile Desktop Mode), confirm this resolves the coordinate question (**Opsi A**), and permanently record the complete Native Mobile plan discussed so nothing is forgotten (`jangan edit dulu` — strictly read-only).
+- **Execution Mode**: Read-only history lookup (`PROJECT-IMPLEMENTATION-LOG.md:L4603`) + Master Plan persistence (`AGENTS.md §6, §25–§26`; zero code/CSS/config/DB modifications).
+- **Clarifications Recorded**:
+  - `Tablet Landscape (1024px)` in `AdminEdit.vue` has existed since the earlier Phase 033 responsive/inspector polish (when the 5-preset internal engine was simplified to 2 visible buttons: `Desktop` and `Tablet Landscape`), and is covered by `tests/responsive-layout-runtime.mjs`. **Decision**: Leave `AdminEdit.vue` 100% untouched (zero risk to Admin Editor).
+  - **Product Priority Confirmed**:
+    1. **Desktop (Windows Laptop / MacBook)** = primary source of truth (0% change allowed).
+    2. **Mobile Desktop Mode & Tablets (iPad)** = already safeguarded by `is-touch-desktop-mode` + `is-touch-natural-flow` (keep intact).
+    3. **Native Mobile (`<= 767px`, non-desktop)** = clean, readable, zero-overflow experience across all Android ratios & iPhone series while automatically reflecting all Admin published content/colors/fonts/images/cards.
+  - **Coordinate Handling Decision Confirmed (Opsi A — Native Mobile `<= 767px` non-desktop only)**:
+    - Keep 100% of published content, background colors, text colors, typography families, uploaded images, Experience/Certificate data, buttons, and contact links active on mobile.
+    - Neutralize raw desktop 1440px `x`/`y` pixel translations and extreme rotations when rendering Native Mobile (`<= 767px` and `:not(.is-touch-desktop-mode)`) when no explicit mobile override exists (mirroring the existing `ContactDetail.vue:L358-369` pattern) and constrain dynamic images (`max-width: 100%`) so nothing flies off-screen or overlaps text. Zero DB/Admin/Desktop mutation.
+
+### Locked Native Mobile Master Plan (Persisted for Execution Upon User Approval)
+
+- **Hard Guardrails (Non-Negotiable)**:
+  - Apply `ponytail` (smallest complete change, zero bloat).
+  - **0% modification** to `src/pages/admin/*`, `src/stores/*`, `src/repositories/*`, `src/runtime/publishedRuntime.ts`, `src/editor/*`, `src/composables/useTouchDesktopMode.ts`, `design/*`, `md/*`, `supabase/migrations/*`, or live DB.
+  - All native mobile CSS strictly isolated to `@media (max-width: 767px)` + `:not(.is-touch-desktop)` (and touch-only short landscape `(hover: none) and (pointer: coarse) and (max-height: 500px)`). **0% regression on Windows Laptop, MacBook, Mobile Desktop Mode, iPad, or Admin.**
+  - All published Admin updates (text, colors, fonts, images, cards, links) stay 100% live-synced on both Mobile Desktop Mode and Native Mobile.
+
+- **Target Device Spectrum (Fluid + Content-Driven — No Per-Model Hacks)**:
+  - Ultra-Compact & Fold Cover: `320–360px` (`16:9` to `23:9` — iPhone SE 1st Gen `320×568`, Galaxy Z Fold Cover `344×882`, Android `360×640`/`360×800`).
+  - Compact iPhone & Android: `375–393px` (`16:9` to `19.5:9` — iPhone SE 2/3 `375×667`, X/XS/12–13 mini `375×812`, iPhone 12–14 `390×844`, iPhone 14 Pro–16 & Pixel `393×852`).
+  - Mainstream Android 20:9 & iPhone Plus/Pro Max: `402–440px` (`19.5:9` to `20.5:9` — iPhone 16 Pro `402×874`, Android mainstream `412×915`, iPhone XR/11/12–16 Plus/Pro Max `414–440×956`).
+  - Phone Landscape: height `320–440px`, width `568–956px` (notch/safe-area left/right + auto heights).
+
+- **Phase 1 — Foundation, Safe-Area, Custom Mobile Navbar & Top Sections**:
+  1. `index.html`: Add `viewport-fit=cover` to `<meta name="viewport">`.
+  2. `GuestNavbar.vue` (Native Mobile `<= 767px`, `:not(.is-touch-desktop-mode)` ONLY):
+     - **Top state (`scrollY <= 18px`)**: Left = `"Lisa Natalia"` brand (dynamic dark/light color + published font/color); Right = thick 3-bar hamburger icon (no glass pill, color dynamically follows left brand color).
+     - **Scrolled state (`scrollY > 18px`)**: Brand hides smoothly; hamburger moves smoothly from right to left; liquid-glass container appears behind hamburger starting as a rounded square and morphing smoothly into a full circle while traveling left.
+     - **Show / auto-hide / return-to-top logic**: Reuses exact existing desktop scroll thresholds & timers (`18px`, `80px`, `2800ms`, `1200ms`, `80px` flick guard, instant show on scroll up, return to brand-left + burger-right at top).
+     - **Open sidebar drawer state**: Right-side liquid-glass drawer (`~58%–62%` screen width, readable min width on `320px`), left remaining area dimmed with thin dark backdrop (tap to close); contains desktop nav items (`site.current.content.navigation.navItems`) with clear readable contrast and matching desktop colors/font/active styles; **top mobile navbar (brand & burger button) completely hidden while drawer is open**; `>= 44×44px` tap targets + `env(safe-area-inset-*)`.
+  3. Native Mobile desktop-offset protection (Opsi A): In Guest Home (`HomePage.vue` / `publishedSnapshotDom.ts` read-side projection only for `<= 767px` non-touch-desktop when no `rwd-mobile-*` override exists), neutralize extreme desktop `x`/`y`/rotation so published elements stay cleanly centered & readable in mobile reflow without mutating snapshot/DB/desktop.
+  4. `PortfolioSection.vue` & `AboutSection.vue`: `100svh` hero + fluid mobile typography & polaroid sizing safe from `320px` to `440px` + landscape.
+
+- **Phase 2 — Missing Mobile Sections (`Education`, `College`, `SHS`) & `Experience` Mobile Polish**:
+  1. `EducationSection.vue`: Mobile `@media` fluid heading (`clamp` safe at `320px`, down from `5.5rem` min), `min-height: auto` + balanced vertical padding.
+  2. `CollegeSection.vue` & `SHSSection.vue`: Add full mobile `@media (max-width: 767px)` single-column vertical reflow, remove desktop `padding: 6rem 5rem` & `left: -2.5rem`, scale polaroids fluidly (`width: min(72vw, 270px)` + `aspect-ratio`), ensure `EducationGlobal.vue` decor never causes overflow.
+  3. `ExperienceSection.vue`: Verify & polish compact mobile (`320–440px` + landscape `320–440px` height) framing & spacing while preserving `.is-touch-natural-flow`.
+
+- **Phase 3 — Lower Sections (`Certificate`, `Contact`, `ContactDetail`) & Full 8-Ratio + Zero-Regression Audit**:
+  1. `CertificateSection.vue`: Fluid mobile title safe from `320px` (down from `3rem` min), `min-height: auto`, comfortable card spacing & `>= 44×44px` tap targets.
+  2. `ContactSection.vue`: Replace `min-height: 120vh` on mobile (`<= 767px`, `:not(.is-touch-desktop)`) with `min-height: auto` + balanced fluid padding, safe `320px` title sizing/wrapping, clean bottom safe-area inset (eliminates >60% empty top void on 20:9 phones).
+  3. `ContactDetail.vue`: Ensure `>= 16px` input/textarea font size on mobile (prevents iOS Safari forced auto-zoom), safe-area insets on back button & bottom padding.
+  4. **Final Verification Matrix**: Automated Chrome CDP check + visual audit across **8 mobile ratios** (`320×568`, `344×882`, `360×800`, `375×667`, `390×844`, `412×915`, `440×956`, `844×390`) + **zero-regression verification** on Windows VivoBook, MacBook Air/Pro, Phone Desktop Mode, iPad, `touch-desktop-mode-unit.mjs`, `default-guest-runtime.mjs`, and `stabilization-runtime.mjs`.
+
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Protected**: All `src/*`, `index.html`, `tests/*`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Current Project Status**: Complete Native Mobile Master Plan (Navbar + Opsi A Coordinates + 3 Execution Phases + 8-Ratio Matrix) permanently recorded in `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Next Required Step**: Wait for user's remaining questions or explicit go-ahead to execute **Phase 1**.
+
+
+---
+
+## Request #265
+
+- **Date/Time**: 2026-12-09
+- **User Instruction**: Double-check for any remaining gaps in the Native Mobile plan from Requests #262–#264, execute the full Native Mobile implementation in detail (all 3 phases: custom mobile liquid-glass navbar & right sidebar drawer, Opsi A mobile geometry guard, safe-area & iOS anti-zoom, and all 8 sections + ContactDetail), and verify with **100 real device simulator tests** (covering Android all aspect ratios, iPhone all series, MacBook, Windows laptops, HP Mode Desktop, iPad, and Admin).
+- **Execution Mode**: Full incremental implementation across 4 atomic batches (`ponytail` full mode) + Visual QA polish pass + **100-simulation Chrome CDP Device Simulator verification** + Visual QA re-verification + official Guest & Admin regression suites.
+- **Work Completed**:
+  1. **Foundation & Safe-Area (`index.html`)**:
+     - Added `viewport-fit=cover` to `<meta name="viewport">` so `env(safe-area-inset-*)` protects iPhone Notch, Dynamic Island, and Home Indicator across portrait & landscape.
+  2. **Custom Native Mobile Liquid-Glass Navbar & Right Sidebar Drawer (`src/components/GuestNavbar.vue`)**:
+     - Strictly scoped to `@media (max-width: 767px)` + `:not(.is-touch-desktop-mode)` (`display: none` for burger & `@media (min-width: 768px)` CSS safety guard on drawer — 0% effect on Desktop, MacBook, HP Mode Desktop, or Admin Edit).
+     - **Top state (`scrollY <= 18px`)**: Brand `"Lisa Natalia"` on left, thick 3-bar hamburger (`46×46px` tap target) on right with dynamic color matching brand color across dark/light sections AND live `MutationObserver` tracking of custom Admin inline brand color.
+     - **Scrolled state (`scrollY > 18px`)**: Brand fades out; burger glides smoothly right→left while its smoked frosted liquid-glass container morphs from rounded-square (`10px`) into a full circle (`9999px`) with high-contrast white bars legible over both dark and light sections.
+     - **Auto-hide / show / return-to-top**: Reuses exact desktop scroll logic (`18px`, `80px`, `2800ms`, `1200ms`, `80px` flick guard).
+     - **Right Sidebar Drawer**: Opens on burger click (`clamp(216px, 60vw, 310px)` liquid glass on right + `rgba(15,10,8,0.34)` dim scrim on left), hides top navbar completely while open (`is-mobile-menu-open`), moves desktop `navItemsData` with `>= 48px` tap targets & desktop font/color styles, closes on backdrop click, `×` button, `Escape` key, link click, or widening `> 767px`. Rendered with `v-if` outside `.guest-navbar` (`contain: layout paint`) so zero offscreen focusables or duplicate IDs exist.
+  3. **Opsi A Mobile Geometry Guard (`src/pages/guest/HomePage.vue`)**:
+     - Added `applyMobileGeometryGuard()` running strictly on native mobile guest (`!editorPreview && !isTouchDesktopMode && width <= 767`) right after `applyPublishedSnapshotDom()`.
+     - Preserves 100% of Admin published text, colors, backgrounds, fonts, images, cards, and links; neutralizes raw desktop 1440px `translate`/`rotate` and oversized `> width - 24` fixed px widths when no `rwd-mobile-*` override exists; proportionally scales & clamps dynamic Admin images inside `[8, width - scaledW - 8]`; tracks `appliedMobileFlow` in `handleRuntimeResize()` so widening `> 767px` restores 100% of desktop geometry.
+  4. **Fluid Mobile Layouts Across All 8 Sections & `ContactDetail.vue`** (all strictly isolated via `@media (max-width: 767px)` + `:not(.is-touch-desktop)` + short touch landscape `@media (hover: none) and (pointer: coarse) and (max-height: 500px)`):
+     - `PortfolioSection.vue`: `100svh` hero, fluid title (`clamp(2.5rem, 13.5vw, 5rem)`), centered photo constrained to `min(300px, 78vw)` & `54svh`, short landscape guard.
+     - `AboutSection.vue`: `min-height: auto`, 1-column stack, safe `320px` title & CTA (`min-height: 44px`), fluid polaroids & foreground portrait.
+     - `EducationSection.vue`: Added full mobile `@media` (`min-height: auto`, fluid title `clamp(2.15rem, 12vw, 3.85rem)`, `.scroll-indicator` switched to relative flex flow `margin-top: 2rem` eliminating any title overlap).
+     - `CollegeSection.vue` & `SHSSection.vue`: Added full mobile `@media` 1-column stack (`column` / `column-reverse`), removed desktop `6rem 5rem` padding & `-2.5rem` offset, fluid `aspect-ratio` polaroids (`min(68%, 235px)` & `min(58%, 195px)`).
+     - `ExperienceSection.vue`: Safe `320–767px` symmetric padding, fluid title & item headings, `min(100%, 340px)` frames, compact short-landscape top padding (keeping `.is-touch-natural-flow`).
+     - `CertificateSection.vue`: `min-height: auto`, fluid title `clamp(1.7rem, 8.2vw, 2.85rem)` (`CERTIFIKAT` / `CERTIFICATE` single-line without orphan wrap), `44×44px` download button.
+     - `ContactSection.vue`: Replaced mobile `min-height: 120vh` (which produced `639px` top void on 20:9 screens) with `min-height: auto` + fluid padding (`contactTopGap` dropped from `639px` → `56px`), safe `320px` wrapping headlines, `44px` CTA, safe-area bottom padding.
+     - `ContactDetail.vue`: Scoped `@media (max-width: 768px)` with `:not(.is-touch-desktop-mode)`, added `font-size: max(16px, 1em)` on `.form-input` / `.form-textarea` (prevents iOS Safari forced auto-zoom), `>= 44px` tap targets & notch/home-indicator safe areas.
+- **Files Modified**:
+  - `index.html`, `src/components/GuestNavbar.vue`, `src/pages/guest/HomePage.vue`, `src/pages/guest/ContactDetail.vue`, `src/sections/portfolio/PortfolioSection.vue`, `src/sections/about/AboutSection.vue`, `src/sections/education/EducationSection.vue`, `src/sections/education/college/CollegeSection.vue`, `src/sections/education/shs/SHSSection.vue`, `src/sections/experience/ExperienceSection.vue`, `src/sections/certificate/CertificateSection.vue`, `src/sections/contact/ContactSection.vue`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Files Protected**: `src/pages/admin/*`, `src/stores/*`, `src/repositories/*`, `src/runtime/publishedRuntime.ts`, `src/editor/*`, `src/composables/useTouchDesktopMode.ts`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (all 100% untouched).
+- **Validation & Visual Verification Performed (100/100 Simulations + 6/6 Visual QA PASS)**:
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (`22/22` guard cases, `9/9` unit conversions, `matchMediaAbsentSafe: true`).
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - `npm run build`: **PASS** (`dist/` built cleanly in `2.40s`).
+  - **100-Simulation Chrome CDP Device Simulator Matrix (`100/100 PASS`, 0 runtime errors)**:
+    - **iPhone All Series Live & Default (`22/22 PASS`) + Landscape (`5/5 PASS`) + ContactDetail iOS >=16px anti-zoom (`3/3 PASS`)**: SE 1st Gen (`320×568`), SE 2/3 (`375×667`), X/XS/12–13 mini (`375×812`), 12–14 (`390×844`), 14 Pro–16 (`393×852`), 16 Pro (`402×874`), XR/11 (`414×896`), 12–13 PM (`428×926`), 14–16 Plus/15 PM (`430×932`), 16 PM (`440×956`), plus all landscape heights `320–440px` (`0px` overflow everywhere).
+    - **Android All Ratios Live & Default (`25/25 PASS`) + Landscape (`7/7 PASS`) + ContactDetail (`3/3 PASS`)**: `320×640`, Fold Cover `344×882` (`23:9`), `360×640/740/780/800`, `384×854`, Pixel `393×851/873`, `400×888`, `412×869/892/915/919`, `424×942`, `430×932`, `432×960`, `448×998`, plus landscape `640–960px` (`0px` overflow everywhere).
+    - **Custom Mobile Navbar State Machine (`15/15 PASS`)**: Full top→scroll→right-to-left circle glass morph→drawer open (top navbar hidden, right ~60% glass panel, dark scrim)→return-to-top across 8 widths (`320–440px`) + top-open, `Escape`, link-scroll, `×` close, widen `>767px` auto-close (`verify-78.mjs PASS`), Admin inline brand color sync, 0 duplicate IDs / nameless buttons.
+    - **Opsi A Admin Publish Sync & Desktop Restore (`10/10 PASS`)**: Verified live Supabase Revision #3 content/colors/images synced on mobile while desktop `-735px` drag & `-99°` rotation neutralized and dynamic images clamped inside viewport; resizing `390→1440px` restored 100% desktop coordinates.
+    - **Zero-Regression Desktop/MacBook/Mode Desktop/iPad (`8/8 PASS`)**: MacBook Air 13, Pro 14, Pro 16, VivoBook `1536×730`, Windows Touch Laptop @200% (`960×540`), Phone Chrome Desktop (`980×2178`), Phone Brave Desktop (`1024×2275`), iPad Air Landscape (`1180×730`).
+    - **Official Guest & Admin Suites (`2/2 PASS`)**: `tests/default-guest-runtime.mjs` (`PASS`) & `tests/stabilization-runtime.mjs` (`PASS`, `60 fps`, `0` overflow/errors across desktop & mobile Guest + Admin routes).
+  - **Visual QA Audit (read-only subagent across 6 real mobile simulator screenshots)**: Caught & fixed 3 visual polish items (smoked frosted glass contrast on circular scrolled burger, Education `"SCROLL DOWN"` flex flow below heading, Certificate single-line `"CERTIFIKAT"` fit), then re-verified **6/6 PASS** (`iphone-se1-320-top.png`, `iphone-se3-375x667-top.png`, `iphone-15-390-scrolled-burger.png`, `iphone-15-390-drawer-open.png`, `android-412x915-full.png`, `iphone-16pm-440-contact.png`).
+  - Cleaned temporary folders (`d:\DITO\.tmp-mobile-100`, `artifacts/`).
+- **Current Project Status**: Both **Mobile Desktop Mode** and **Native Mobile Mode (Android all ratios & iPhone all series)** are implemented, built into `dist/`, visually verified, and verified across 100 simulations with zero regressions on Windows laptops, MacBook, Admin, or DB.
+- **Next Required Step**: User restarts `npm run preview -- --port 5173` to test Native Mobile (Mode Desktop OFF) live on Android/iPhone or proceeds to pre-deploy hardening (`allowExternalDevHosts = false`, `VITE_SITE_URL`, git commit).
+
+
+---
+
+## Request #266
+
+- **Date/Time**: 2026-12-09
+- **User Instruction**: Read-only status, gap check, and next-steps check after Request #265 (`sudah? lalu apa? apakah ada celah`).
+- **Execution Mode**: Read-only post-edit `ponytail-review` across Request #265 changes + pre-deploy readiness check (`vite.config.ts`, `list bug.md`, `git status`, `HomePage.vue`, `GuestNavbar.vue`). Zero source, CSS, config, test, or DB files modified (`AGENTS.md §25`).
+- **2 Concrete Small Gaps Found in Request #265 Code (Optional Quick Polish)**:
+  1. **`GuestNavbar.vue` (`L402-L411`, `L791-L798`) — Background page still scrollable behind open mobile drawer**: Opening `.mobile-drawer-overlay` does not pause `lenis` (`lenis?.stop()`) or set `overscroll-behavior: contain; touch-action: none` on the left backdrop scrim, so vertical finger drags on the dimmed backdrop can scroll the underlying page while the sidebar is open.
+  2. **`HomePage.vue` (`L36-L38`, `L100-L106`) — Opsi A desktop-offset neutralization stops at `width <= 767` (misses Native Mobile Landscape `844×390` / `915×412`)**: In native phone landscape (`width > 767`, `height <= 500`, non-touch-desktop), `applyMobileGeometryGuard()` returns early, letting desktop `1440px` `-735px` translate / `-99°` rotation reappear on short phone landscape screens.
+- **Pre-Deploy Remaining Steps Identified**:
+  1. Optional quick fix for the 2 small gaps above (~10 lines total).
+  2. Physical phone check via `npm run preview -- --port 5173` (both Desktop Mode ON and OFF, verifying custom navbar & drawer feel).
+  3. Pre-deploy hardening: revert `allowExternalDevHosts = false` in `vite.config.ts:L51`, set real production `VITE_SITE_URL` before final `npm run build`, verify Supabase Dashboard Leaked Password Protection & `cron-job.org` Keep Alive, publish final real portfolio content via Admin Editor (replacing test Revision #3 data), run final regression build, and commit cleanly before deploy.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Protected**: All `src/*`, `index.html`, `vite.config.ts`, `tests/*`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Current Project Status**: Core Desktop, Mobile Desktop Mode, and Native Mobile Mode complete and verified (`100/100` simulations + `6/6` Visual QA); 2 minor mobile edge-case polish items and pre-deploy hardening checklist clearly cataloged.
+- **Next Required Step**: User decides whether to patch the 2 small mobile polish gaps first, test on physical phone now, or move to pre-deploy hardening.
+
+
+---
+
+## Request #267
+
+- **Date/Time**: 2026-12-09
+- **User Instruction**: Fix both small gaps identified in Request #266 (lock background scroll behind open mobile sidebar drawer in `GuestNavbar.vue`, and extend Opsi A desktop-offset neutralization in `HomePage.vue` to Native Mobile Landscape `844×390` / `915×412`).
+- **Execution Mode**: Targeted minimal implementation (`ponytail`, `+12` lines across 2 files) + production build + live Chromium & official regression verification.
+- **Work Completed**:
+  1. **`src/components/GuestNavbar.vue`**:
+     - Added `lenis?.stop()` in `openMobileMenu()`, guarded `if (!mobileMenuOpen.value) return` + `lenis?.start()` in `closeMobileMenu()`, and defensive `if (mobileMenuOpen.value) lenis?.start()` in `onUnmounted()`.
+     - Added `touch-action: none; overscroll-behavior: contain;` on `.mobile-drawer-overlay` and `touch-action: pan-y; overscroll-behavior: contain;` on `.mobile-drawer-panel`.
+  2. **`src/pages/guest/HomePage.vue`**:
+     - Imported `evaluateIsTouchDevice` and extracted `isCompactMobileViewport(width)` (`!isTouchDesktopMode.value && (width <= 767 || (evaluateIsTouchDevice() && window.innerHeight <= 500))`), wiring it into `applyMobileGeometryGuard()`, `applyPublishedStyles()`, and `handleRuntimeResize()`.
+- **Files Modified**:
+  - `src/components/GuestNavbar.vue`
+  - `src/pages/guest/HomePage.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Protected**: `src/pages/admin/*`, `src/stores/*`, `src/repositories/*`, `src/runtime/publishedRuntime.ts`, `src/editor/*`, `src/composables/useTouchDesktopMode.ts`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Validation Performed**:
+  - `npm run build`: **PASS** (`3.15s`).
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (`22/22` guard cases, `9/9` unit conversions).
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - Live headless Chrome CDP verification (`d:\DITO\.tmp-verify-267\check.mjs`, cleaned afterward): **PASS** (0 errors):
+    - Mobile Portrait `390×844` drawer open: `lenis-stopped === true`, overlay `touch-action: none` & `overscroll-behavior: contain`, panel `touch-action: pan-y`; tapping `About` link closes drawer, resumes Lenis (`lenis-stopped === false`), and scrolls cleanly (`scrollY > 100`).
+    - Native Mobile Landscape `844×390` & `915×412`: desktop `-735px` translate & `-99°` rotation cleanly neutralized (`tr === ''`, `rot === ''`, `0px` overflow).
+    - Zero-regression isolation: MacBook with DevTools docked bottom (`1440×480`) and Phone Desktop Landscape (`980×441`) both retain 100% of desktop `-735px` translate & `-99°` rotation.
+  - `tests/stabilization-runtime.mjs`: **PASS** (`60 fps`, `0` runtime/console/network errors, `0` overflow across Desktop & Mobile Guest + Admin routes).
+- **Current Project Status**: Both Request #266 gaps closed, rebuilt into `dist/`, and verified end-to-end; ready for real-device preview testing and subsequent pre-deploy hardening.
+- **Next Required Step**: User restarts `npm run preview -- --port 5173` to test on phone, or starts pre-deploy hardening (`allowExternalDevHosts = false`, `VITE_SITE_URL`, publish final portfolio content, commit, deploy).
+
+
+---
+
+## Request #268
+
+- **Date/Time**: 2026-12-09
+- **User Instruction**: Polish Native Mobile non-desktop navbar & sidebar in `GuestNavbar.vue`: (1) smoother liquid right-to-left burger glide with fluid trailing residue settling into a crisp circle on the left, (2) open sidebar drawer from the LEFT instead of the right, (3) remove the `×` close button so tapping outside closes the sidebar, (4) fix sidebar font color & typography not inheriting editable Desktop Navbar settings, (5) redesign the active/selected menu item style, and (6) increase frosted-glass blur strength.
+- **Execution Mode**: Targeted single-component implementation (`ponytail`, `src/components/GuestNavbar.vue` only) + production build + live Chrome CDP verification + 2-round Visual QA audit + official stabilization regression verification.
+- **Root Causes Identified & Fixed**:
+  1. **Choppy right-to-left glide**: Replaced main-thread `left` layout animation on `.mobile-burger-btn` with GPU-composited `transform: translate3d(var(--burger-travel), 0, 0) -> translate3d(0, 0, 0)` (`0.68s cubic-bezier(0.22, 1.06, 0.32, 1)`), layered with `::before` (`@keyframes mobile-liquid-glide`, rounded-square -> stretched fluid droplet -> elastic settle into `9999px` circle) and `::after` (`@keyframes mobile-liquid-residue`, soft blurred wake lagging behind and fusing smoothly into the left circle), plus `@media (prefers-reduced-motion: reduce)` handling.
+  2. **Missing/weak glass blur in Chrome (`backdrop-filter: none` bug!)**: Live Chrome inspection revealed Vite 8 LightningCSS stripped the standard `backdrop-filter` declaration whenever `-webkit-backdrop-filter` was manually written *after* it, leaving only `-webkit-backdrop-filter` in `dist/` (ignored by Chrome/Android). Writing only standard `backdrop-filter` (`blur(64px) saturate(1.9) brightness(1.06)` on `.mobile-drawer-panel`, `blur(56px) saturate(1.9) brightness(1.06)` on `.mobile-burger-btn::before`, `blur(6px)` on `.mobile-drawer-overlay`) lets LightningCSS auto-emit BOTH `-webkit-backdrop-filter` and `backdrop-filter` cleanly in `dist/`.
+  3. **Sidebar font color & styling not inheriting Desktop Navbar settings**: Imported `activeGuestEditorSnapshot` and added `readDesktopNavTypography()`, `drawerBrandStyle`, `drawerItemStyle()`, and `burgerCustomColorStyle` (reading both `activeGuestEditorSnapshot.value?.typography` and live desktop DOM inline overrides via `brandTextRef` / `menuRef`), paired with adaptive `is-dark-bg` (`--navbar-color-dark-bg: #FFF0BE`) and `is-light-bg` (`--navbar-color-light-bg: #5A3E35`) frosted-glass surfaces instead of hardcoded scrolled white.
+  4. **Left drawer, no `×` button, redesigned active pill**: Moved `.mobile-drawer-overlay` to `justify-content: flex-start` with left slide-in (`translate3d(-100%, 0, 0)`), removed `.mobile-drawer-close` (`×`) so tapping outside (`@click.self="closeMobileMenu"`), clicking any nav link, or pressing `Escape` closes the drawer cleanly, and upgraded `.mobile-drawer-link.is-active` to an elevated frosted-glass pill with a `3.5px × 18px` left vertical accent bar (`::before`) and specular highlight.
+  5. **Visual QA Round 1 -> Round 2 Contrast & Hairline Polish**: Round 1 Visual QA caught low contrast on unselected `Activity`/`Contact` links over a dark underlying `LEARN MORE` button in light mode plus a faint `1px` top inset shadow hairline at `y = 0`. Raised frost veil opacity (`0.72/0.62/0.68` light, `0.56/0.46/0.52` dark), raised unselected link opacity (`0.7 -> 0.86`), refined light active pill contrast, and removed the top inset hairline (`inset 0 1px 0`).
+- **Files Modified**:
+  - `src/components/GuestNavbar.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Protected**: `src/pages/admin/*`, `src/stores/*`, `src/repositories/*`, `src/runtime/publishedRuntime.ts`, `src/editor/*`, `src/composables/useTouchDesktopMode.ts`, `src/pages/guest/HomePage.vue`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (`22/22` guard cases, `9/9` unit conversions).
+  - `npm run build`: **PASS** (`2.71s`; verified both `-webkit-backdrop-filter` and `backdrop-filter` emitted in `dist/assets/HomePage-*.css`).
+  - Live headless Chrome CDP verification (`d:\DITO\.tmp-verify-268\verify.mjs`, cleaned afterward): **PASS** (0 failures, 0 runtime errors across `iPhone 14 390×844`, `iPhone SE 1st Gen 320×568`, `Android 20:9 412×915`, `MacBook Air 1440×810`, `VivoBook 1536×730`, and `Phone Chrome Desktop 980×2178`):
+    - Verified GPU `translate3d` burger positioning (top right -> scrolled left circle), `backdrop-filter: blur(64px)` / `blur(56px)` / `blur(6px)` active, `closeBtnCount === 0`, `panelLeft === 0`, outside scrim click closes drawer & resumes Lenis, adaptive dark/light colors (`#FFF0BE` / `#5A3E35`), and live custom desktop brand + nav link color inheritance (`rgb(212, 85, 42)` & `rgb(42, 140, 212)`).
+    - Verified zero-regression isolation on MacBook, VivoBook, and Phone Chrome Desktop (`burgerDisplay: none`, `menuDisplay: flex`).
+  - Visual QA via read-only subagent (`4/4` screenshots inspected across 2 rounds): **4/4 PASS** (`mobile-390-scrolled-burger-light.png`, `mobile-390-drawer-left-dark.png`, `mobile-390-drawer-left-light.png`, `mobile-320-drawer-left.png`).
+  - `tests/stabilization-runtime.mjs`: **PASS** (`60.2 fps`, `0` runtime/console/network errors, `0` horizontal overflow across Desktop & Mobile Guest + Admin routes).
+- **Current Project Status**: Request #268 fully implemented, rebuilt into `dist/`, visually audited (`4/4 PASS`), and regression-verified; temporary verification folders removed.
+- **Next Required Step**: User restarts `npm run preview -- --port 5173` and refreshes on physical phone to test the updated liquid glide & left frosted sidebar, or proceeds to pre-deploy hardening (`allowExternalDevHosts = false`, `VITE_SITE_URL`, publish final portfolio content, commit, deploy).
+
+
+---
+
+## Request #270
+
+- **Date/Time**: 2026-12-09
+- **User Instruction**: Diagnose and fix intermittent bug where scrolling back to the top of dark `#main` restores the navbar from pill to top layout, but text color gets stuck in dark brown (nearly invisible against dark hero background) and comes/goes across retries (`ponytail` mode).
+- **Execution Mode**: Root-cause fix (`ponytail`, `+12` lines in `src/components/GuestNavbar.vue`) + production build + 17-cycle headless Chrome stress test.
+- **Root Cause**:
+  1. `tick()`'s `TOP STATE` (`currentY <= SCROLL_TOP_THRESHOLD`) turned `isScrolled = false` (exposing `.is-light-bg` `#5A3E35` dark brown text instead of scrolled white) without resyncing `activeKey` / `isDarkSection` back to `#main` (`darkBg: true`).
+  2. `IntersectionObserver` looped `entries` in DOM order and ignored exit events (`if (entry.isIntersecting)`). During fast upward scroll or momentum ticks where `#main` and `#about` briefly overlapped the `-35% 0px -55% 0px` detection band (or when `suppressHide` dropped `#main`'s enter event during a cancelled nav click), `#about` (`darkBg: false`) won last and remained permanently stuck after `#about` exited until the user scrolled away and back again.
+- **Work Completed**:
+  - Added deterministic `syncActiveSectionFromViewport()` in `src/components/GuestNavbar.vue` (probes `sections.value[0]` when `window.scrollY <= SCROLL_TOP_THRESHOLD`, handles the touch-desktop bottom-of-page Contact guard, and otherwise matches the single section spanning live `probeY` via `getBoundingClientRect()`).
+  - Wired `syncActiveSectionFromViewport()` into: (a) `tick()` `TOP STATE`, (b) `IntersectionObserver` callback (on both enter and exit crossings), and (c) `navClickTimer` release after `suppressHide = false`.
+  - Removed duplicate `observer.observe(mainEl)` and deduplicated the touch-desktop bottom Contact check.
+- **Files Modified**:
+  - `src/components/GuestNavbar.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Protected**: All other `src/*`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Validation Performed**:
+  - `npm run build`: **PASS** (`2.62s`).
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - Live headless Chrome 17-cycle stress test (`d:\DITO\.tmp-verify-270\stress-navbar.mjs`, cleaned afterward): **PASS** (`17/17` — 12 rapid desktop flick-to-top cycles across `350..6000px`, real `mouseWheel` mid-flight cancel after clicking `#nav-about` before `1500ms` timer + post-timer check, `#about` light check, `#contact` dark check, and 3 mobile `390×844` rapid return-to-top cycles; `0` failures).
+- **Current Project Status**: Navbar theme/color state now deterministically resyncs to `#main` at top and on every section crossing across desktop and mobile.
+- **Next Required Step**: User restarts preview/dev and verifies smooth top-return behavior on their device.

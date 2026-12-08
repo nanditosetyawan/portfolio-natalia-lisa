@@ -1080,94 +1080,123 @@ const handleSubmit = async () => {
 }
 
 @media (max-width: 768px) {
-  /* Section 1 Mobile */
-  .section-contact2 {
-    min-height: auto;
-    padding: 6rem 1.5rem 3rem;
+  .contact-detail-page:not(.is-touch-desktop-mode) .back-home-btn {
+    top: max(1rem, env(safe-area-inset-top));
+    left: max(1rem, env(safe-area-inset-left));
+    min-width: 44px;
+    min-height: 44px;
   }
 
-  .contact2-container {
+  /* Section 1 Mobile */
+  .contact-detail-page:not(.is-touch-desktop-mode) .section-contact2 {
+    min-height: auto;
+    padding:
+      max(5.25rem, calc(env(safe-area-inset-top) + 4rem))
+      max(1.25rem, env(safe-area-inset-right))
+      3rem
+      max(1.25rem, env(safe-area-inset-left));
+  }
+
+  .contact-detail-page:not(.is-touch-desktop-mode) .contact2-container {
     flex-direction: column;
     gap: 2rem;
   }
 
-  .contact2-left {
+  .contact-detail-page:not(.is-touch-desktop-mode) .contact2-left {
     width: 100%;
     justify-content: center;
   }
 
-  .contact2-photo-frame {
+  .contact-detail-page:not(.is-touch-desktop-mode) .contact2-photo-frame {
     max-width: min(280px, 100%);
   }
 
-  .contact2-right {
+  .contact-detail-page:not(.is-touch-desktop-mode) .contact2-right {
     width: 100%;
     min-width: 0;
     max-width: 100%;
   }
 
-  .welcome-box {
+  .contact-detail-page:not(.is-touch-desktop-mode) .welcome-box {
     width: 100%;
     max-width: 100%;
     align-items: center;
     text-align: center;
   }
 
-  .welcome-title {
+  .contact-detail-page:not(.is-touch-desktop-mode) .welcome-title {
     max-width: 100%;
+    font-size: clamp(2.1rem, 11vw, 3.4rem);
     overflow-wrap: anywhere;
   }
 
-  .welcome-desc {
+  .contact-detail-page:not(.is-touch-desktop-mode) .welcome-desc {
     max-width: min(480px, 100%);
     margin-left: auto;
     margin-right: auto;
   }
 
-  .social-circle-buttons {
+  .contact-detail-page:not(.is-touch-desktop-mode) .social-circle-buttons {
     justify-content: center;
     flex-wrap: wrap;
   }
 
+  .contact-detail-page:not(.is-touch-desktop-mode) .social-circle-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   /* Section 2 Mobile */
-  .section-message {
-    padding: 3rem 1.5rem;
+  .contact-detail-page:not(.is-touch-desktop-mode) .section-message {
+    min-height: auto;
+    padding:
+      3rem
+      max(1.25rem, env(safe-area-inset-right))
+      max(3rem, calc(env(safe-area-inset-bottom) + 1.5rem))
+      max(1.25rem, env(safe-area-inset-left));
   }
 
-  .message-container {
+  .contact-detail-page:not(.is-touch-desktop-mode) .message-container {
     flex-direction: column-reverse;
-    gap: 2.5rem;
+    gap: 2.25rem;
   }
 
-  .message-left-column {
+  .contact-detail-page:not(.is-touch-desktop-mode) .message-left-column {
     flex: none;
     width: 100%;
   }
 
-  .message-right-column {
+  .contact-detail-page:not(.is-touch-desktop-mode) .message-right-column {
     flex: none;
     width: 100%;
-    height: 380px; /* Set mobile height for placeholder so it doesn't collapse */
+    height: clamp(260px, 78vw, 380px);
   }
 
-  .message-photo-frame {
+  .contact-detail-page:not(.is-touch-desktop-mode) .message-photo-frame {
     width: 100%;
     max-width: 280px;
     height: 100%;
     margin: 0 auto;
   }
 
-  .message-card {
-    padding: 2rem 1.5rem;
+  .contact-detail-page:not(.is-touch-desktop-mode) .message-card {
+    padding: 1.75rem 1.25rem;
   }
 
-  .form-row-grid {
+  .contact-detail-page:not(.is-touch-desktop-mode) .form-row-grid {
     grid-template-columns: 1fr;
     gap: 1rem;
   }
 
-  .btn-submit {
+  /* Prevent iOS Safari forced auto-zoom when tapping form fields (<16px triggers zoom). */
+  .contact-detail-page:not(.is-touch-desktop-mode):not(.contact-detail-page--editor-preview) .form-input,
+  .contact-detail-page:not(.is-touch-desktop-mode):not(.contact-detail-page--editor-preview) .form-textarea {
+    font-size: max(16px, 1em);
+  }
+
+  .contact-detail-page:not(.is-touch-desktop-mode) .btn-submit {
     width: 100%;
+    min-height: 48px;
   }
 }
 
