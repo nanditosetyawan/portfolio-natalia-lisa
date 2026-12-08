@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowDown, Pill, Sparkles, Plus } from 'lucide-vue-next'
 import { useSiteStore } from '../../stores/site'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const site = useSiteStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const vConfig = computed(() => site.current.visual.portfolio)
 const profile = computed(() => site.current.content.profile)
 const profileImageSrc = computed(() => site.mediaSourceForUsage(profile.value.mediaUsageId))
@@ -15,9 +18,16 @@ const isMobile = ref(false)
 const isTablet = ref(false)
 
 const updateBreakpoints = () => {
+  if (isTouchDesktopMode.value) {
+    isMobile.value = false
+    isTablet.value = false
+    return
+  }
   isMobile.value = window.matchMedia('(max-width: 767px)').matches
   isTablet.value = window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches
 }
+
+watch(isTouchDesktopMode, updateBreakpoints)
 
 onMounted(() => {
   updateBreakpoints()
@@ -31,13 +41,13 @@ onUnmounted(() => {
 const imgWidth = computed(() => {
   if (isMobile.value) return vConfig.value.profileImage.mobileWidth
   if (isTablet.value) return vConfig.value.profileImage.tabletWidth
-  return vConfig.value.profileImage.width
+  return unit(vConfig.value.profileImage.width)
 })
 
 const imgMaxHeight = computed(() => {
   if (isMobile.value) return vConfig.value.profileImage.mobileMaxHeight
   if (isTablet.value) return vConfig.value.profileImage.tabletMaxHeight
-  return vConfig.value.profileImage.maxHeight
+  return unit(vConfig.value.profileImage.maxHeight)
 })
 
 const wrapperLeft = computed(() => {
@@ -55,10 +65,11 @@ const wrapperTransform = computed(() => {
 <template>
   <div
     class="portfolio-section"
+    :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     data-editor-section-id="portfolio"
     data-entity-id="portfolio-section-bg"
     :style="{
-      minHeight: vConfig.section.minHeight,
+      minHeight: unit(vConfig.section.minHeight),
       backgroundColor: vConfig.section.backgroundColor,
       backgroundImage: vConfig.section.backgroundImage
     }"
@@ -69,7 +80,7 @@ const wrapperTransform = computed(() => {
           class="portfolio-title"
           :data-entity-id="site.current.content.portfolio.id"
           :style="{
-            fontSize: vConfig.title.fontSize,
+            fontSize: unit(vConfig.title.fontSize),
             fontWeight: vConfig.title.fontWeight,
             lineHeight: vConfig.title.lineHeight,
             letterSpacing: vConfig.title.letterSpacing,
@@ -163,7 +174,7 @@ const wrapperTransform = computed(() => {
 }
 
 .main-content {
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   position: relative;
   padding-top: 60px;
 }
@@ -175,8 +186,8 @@ const wrapperTransform = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  min-height: calc(100vh - 60px);
-  padding-top: 28vh;
+  min-height: calc(var(--guest-vh, 100vh) - 60px);
+  padding-top: calc(28 * var(--guest-vh-unit, 1vh));
 }
 
 .portfolio-title {
@@ -260,15 +271,15 @@ const wrapperTransform = computed(() => {
 
     /* Responsive: Tablet */
   @media (max-width: 1023px) {
-    .portfolio-layout {
+    .portfolio-section:not(.is-touch-desktop) .portfolio-layout {
       padding: 0 2rem;
     }
 
-    .profile-image-wrapper {
+    .portfolio-section:not(.is-touch-desktop) .profile-image-wrapper {
       transform: v-bind(wrapperTransform);
     }
 
-    .profile-image {
+    .portfolio-section:not(.is-touch-desktop) .profile-image {
       width: v-bind(imgWidth);
       max-height: v-bind(imgMaxHeight);
     }

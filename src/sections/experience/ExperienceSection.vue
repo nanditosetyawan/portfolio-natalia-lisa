@@ -11,7 +11,11 @@
     data-entity-id="experience-section-bg"
     data-editor-section-id="experience"
     class="experience-section"
-    :class="{ 'is-editor-preview': isEditorMode }"
+    :class="{
+      'is-editor-preview': isEditorMode,
+      'is-touch-desktop': isTouchDesktopMode,
+      'is-touch-natural-flow': isTouchDevice && !isEditorMode
+    }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
       '--experience-scroll-height': `${site.experienceScrollBudgetVh}vh`
@@ -86,11 +90,11 @@
         :data-entity-id="site.current.content.experience.id"
         :style="{
           color: vConfig.title.color,
-          fontSize: vConfig.title.fontSize,
+          fontSize: unit(vConfig.title.fontSize),
           fontWeight: vConfig.title.fontWeight,
           fontFamily: vConfig.title.fontFamily,
           letterSpacing: vConfig.title.letterSpacing,
-          top: vConfig.title.top
+          top: unit(vConfig.title.top)
         }"
       >
         {{ sectionTitle }}
@@ -120,8 +124,8 @@
           class="exp-card"
           :class="item.layout"
           :style="{
-            paddingTop: (isDesktop && !isEditorMode) ? vConfig.card.paddingTop : undefined,
-            paddingBottom: (isDesktop && !isEditorMode) ? vConfig.card.paddingBottom : undefined
+            paddingTop: (isDesktop && !useNaturalFlow) ? unit(vConfig.card.paddingTop) : undefined,
+            paddingBottom: (isDesktop && !useNaturalFlow) ? unit(vConfig.card.paddingBottom) : undefined
           }"
         >
           <!-- Text block — independent drag group; its 3 children style independently -->
@@ -130,7 +134,7 @@
               :data-entity-id="`${item.id}-title`"
               :style="{
                 color: vConfig.itemTitle.color,
-                fontSize: vConfig.itemTitle.fontSize,
+                fontSize: unit(vConfig.itemTitle.fontSize),
                 fontWeight: vConfig.itemTitle.fontWeight,
                 lineHeight: vConfig.itemTitle.lineHeight,
                 fontFamily: vConfig.itemTitle.fontFamily
@@ -213,6 +217,7 @@ import { usePhotoAreaImagesStore } from '../../stores/photoAreaImages'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode, useInjectedTouchDevice } from '../../composables/useTouchDesktopMode'
 
 const props = defineProps<{ editorPreview?: boolean }>()
 
@@ -222,6 +227,9 @@ const props = defineProps<{ editorPreview?: boolean }>()
 const site = useSiteStore()
 const editorStore = useEditorStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const isTouchDevice = useInjectedTouchDevice()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const items = computed(() => site.experienceEntries)
 const sectionTitle = computed(() => site.current.content.experience.title)
 const vConfig = computed(() => site.current.visual.experience)
@@ -242,7 +250,7 @@ const frameStyle = (frameId: ExperienceFrameId): CSSProperties => ({
   borderRadius: frameConfig(frameId).borderRadius,
   padding: frameConfig(frameId).padding,
   boxShadow: frameConfig(frameId).boxShadow,
-  '--frame-rotation': isDesktop.value ? frameConfig(frameId).transformRotate : '0deg',
+  '--frame-rotation': (isDesktop.value || isTouchDesktopMode.value) ? frameConfig(frameId).transformRotate : '0deg',
   zIndex: frameConfig(frameId).zIndex
 })
 const placeholderStyle = (frameId: ExperienceFrameId) => {
@@ -268,6 +276,7 @@ const cardRefs: Array<HTMLElement | null> = []
 const isDesktop = ref(false)
 const isEditorRuntime = ref(false)
 const isEditorMode = computed(() => Boolean(props.editorPreview) || isEditorRuntime.value)
+const useNaturalFlow = computed(() => isEditorMode.value || isTouchDevice.value)
 let rafId = 0
 let lastAppliedProgress = -1
 
@@ -277,7 +286,7 @@ function setCardRef(el: Element | ComponentPublicInstance | null, index: number)
 
 function applyScrollPositions(force = false): void {
   rafId = 0
-  if (isEditorMode.value || !isDesktop.value) {
+  if (useNaturalFlow.value || !isDesktop.value) {
     for (const card of cardRefs) {
       if (card && card.style.transform) card.style.transform = ''
     }
@@ -305,14 +314,16 @@ function applyScrollPositions(force = false): void {
 }
 
 function scheduleScrollSync(): void {
-  if (isEditorMode.value || !isDesktop.value || rafId) return
+  if (useNaturalFlow.value || !isDesktop.value || rafId) return
   rafId = requestAnimationFrame(() => applyScrollPositions(false))
 }
 
 function onResize(): void {
-  isDesktop.value = window.innerWidth > 900
+  isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
   applyScrollPositions(true)
 }
+
+watch([isTouchDesktopMode, isTouchDevice], onResize)
 
 watch(() => items.value.length, () => {
   cardRefs.length = items.value.length
@@ -321,7 +332,7 @@ watch(() => items.value.length, () => {
 
 onMounted(() => {
   isEditorRuntime.value = !!sectionRef.value?.closest('.editor-preview-runtime')
-  isDesktop.value = window.innerWidth > 900
+  isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
   applyScrollPositions(true)
   window.addEventListener('resize', onResize, { passive: true })
   if (!isEditorMode.value) {
@@ -363,8 +374,8 @@ onUnmounted(() => {
   /* Mobile: normal block */
   position: relative;
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
+  height: var(--guest-vh, 100vh);
+  height: var(--guest-vh, 100dvh);
   overflow: hidden;
   background: inherit;
 }
@@ -376,47 +387,63 @@ onUnmounted(() => {
   }
 }
 
-/* Admin Edit Preview: natural stacked flow — native 60fps scroll, zero clipping, zero sticky lag */
-.experience-section.is-editor-preview {
+/* Admin Edit Preview & Touch devices (Mobile Desktop + native Mobile): natural stacked flow — no sticky stop scroll */
+.experience-section.is-editor-preview,
+.experience-section.is-touch-natural-flow {
   height: auto !important;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   padding-bottom: 4rem;
 }
 
-.experience-section.is-editor-preview .exp-sticky-viewport {
+.experience-section.is-editor-preview .exp-sticky-viewport,
+.experience-section.is-touch-natural-flow .exp-sticky-viewport {
   position: relative !important;
   height: auto !important;
   overflow: visible !important;
 }
 
-.experience-section.is-editor-preview .experience-title {
+.experience-section.is-editor-preview .experience-title,
+.experience-section.is-touch-natural-flow .experience-title {
   position: relative;
   top: auto !important;
-  padding: clamp(3.5rem, 6vh, 5rem) 1rem 2rem;
+  padding: clamp(3.5rem, calc(6 * var(--guest-vh-unit, 1vh)), 5rem) 1rem 2rem;
   pointer-events: auto;
 }
 
-.experience-section.is-editor-preview .timeline-rail {
+.experience-section.is-touch-natural-flow .experience-title {
+  padding-top: 6rem !important;
+}
+
+.experience-section.is-editor-preview .timeline-rail,
+.experience-section.is-touch-natural-flow .timeline-rail {
   top: 12rem;
   bottom: 4rem;
 }
 
-.experience-section.is-editor-preview .timeline-line {
+.experience-section.is-touch-natural-flow .timeline-rail {
+  top: 14rem;
+}
+
+.experience-section.is-editor-preview .timeline-line,
+.experience-section.is-touch-natural-flow .timeline-line {
   top: 0;
   bottom: 0;
 }
 
-.experience-section.is-editor-preview .tl-active-dot {
+.experience-section.is-editor-preview .tl-active-dot,
+.experience-section.is-touch-natural-flow .tl-active-dot {
   display: none;
 }
 
-.experience-section.is-editor-preview .exp-cards-viewport {
+.experience-section.is-editor-preview .exp-cards-viewport,
+.experience-section.is-touch-natural-flow .exp-cards-viewport {
   position: relative;
   inset: auto;
   overflow: visible;
 }
 
-.experience-section.is-editor-preview .exp-card {
+.experience-section.is-editor-preview .exp-card,
+.experience-section.is-touch-natural-flow .exp-card {
   position: relative;
   height: auto;
   min-height: 540px;
@@ -424,6 +451,12 @@ onUnmounted(() => {
   padding-bottom: 3.5rem !important;
   transform: none !important;
   will-change: auto;
+}
+
+.experience-section.is-touch-natural-flow:not(.is-touch-desktop) .exp-card {
+  min-height: auto;
+  padding-top: 2rem !important;
+  padding-bottom: 2rem !important;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -458,12 +491,12 @@ onUnmounted(() => {
 ══════════════════════════════════════════════════════════════════ */
 .experience-title {
   position: absolute;
-  top: clamp(5.5rem, 10vh, 7.5rem);
+  top: clamp(5.5rem, calc(10 * var(--guest-vh-unit, 1vh)), 7.5rem);
   left: 0;
   right: 0;
   text-align: center;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(3rem, 5vw, 4.5rem);
+  font-size: clamp(3rem, calc(5 * var(--guest-vw-unit, 1vw)), 4.5rem);
   font-weight: 700;
   color: #8D363A;
   margin: 0;
@@ -477,60 +510,64 @@ onUnmounted(() => {
 ══════════════════════════════════════════════════════════════════ */
 .timeline-rail {
   display: none;  /* hidden on mobile */
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 0;         /* zero-width — children use absolute positioning */
+  z-index: 5;
+  pointer-events: none;
+}
+
+.timeline-line {
+  position: absolute;
+  left: 0;
+  top: calc(32 * var(--guest-vh-unit, 1vh));
+  bottom: calc(24 * var(--guest-vh-unit, 1vh));
+  width: 2px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #FFB399 5%,
+    #FFB399 95%,
+    transparent 100%
+  );
+  opacity: 0.9;
+}
+
+/* Pulsing active dot — JS sets top:XX vh or px */
+.tl-active-dot {
+  position: absolute;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #D62828;
+  border: 2.5px solid #FFF0BE;
+  /* center horizontally on the line */
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  /* Smooth top transition so dot glides rather than jumps */
+  transition: top 0.08s linear;
+  /* Pulsing ring */
+  animation: dot-pulse 1.6s ease-out infinite;
+}
+
+@keyframes dot-pulse {
+  0%   { box-shadow: 0 0 0 0   rgba(214, 40, 40, 0.6); }
+  65%  { box-shadow: 0 0 0 12px rgba(214, 40, 40, 0);  }
+  100% { box-shadow: 0 0 0 0   rgba(214, 40, 40, 0);  }
 }
 
 @media (min-width: 901px) {
   .timeline-rail {
     display: block;
-    position: absolute;
-    left: 50%;
-    top: 0;
-    bottom: 0;
-    width: 0;         /* zero-width — children use absolute positioning */
-    z-index: 5;
-    pointer-events: none;
   }
+}
 
-  .timeline-line {
-    position: absolute;
-    left: 0;
-    top: 32vh;
-    bottom: 24vh;
-    width: 2px;
-    transform: translateX(-50%);
-    background: linear-gradient(
-      to bottom,
-      transparent 0%,
-      #FFB399 5%,
-      #FFB399 95%,
-      transparent 100%
-    );
-    opacity: 0.9;
-  }
-
-  /* Pulsing active dot — JS sets top:XX vh  */
-  .tl-active-dot {
-    position: absolute;
-    left: 0;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #D62828;
-    border: 2.5px solid #FFF0BE;
-    /* center horizontally on the line */
-    transform: translate(-50%, -50%);
-    z-index: 6;
-    /* Smooth top transition so dot glides rather than jumps */
-    transition: top 0.08s linear;
-    /* Pulsing ring */
-    animation: dot-pulse 1.6s ease-out infinite;
-  }
-
-  @keyframes dot-pulse {
-    0%   { box-shadow: 0 0 0 0   rgba(214, 40, 40, 0.6); }
-    65%  { box-shadow: 0 0 0 12px rgba(214, 40, 40, 0);  }
-    100% { box-shadow: 0 0 0 0   rgba(214, 40, 40, 0);  }
-  }
+.experience-section.is-touch-desktop:not(.is-editor-preview) .timeline-rail {
+  display: block;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -553,13 +590,13 @@ onUnmounted(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: 100vh;
+  height: var(--guest-vh, 100vh);
   display: flex;
   align-items: center;
   box-sizing: border-box;
   /* Top padding so content sits below the frozen "Experience" title */
-  padding-top: clamp(12rem, 20vh, 16rem);
-  padding-bottom: clamp(2rem, 4vh, 4rem);
+  padding-top: clamp(12rem, calc(20 * var(--guest-vh-unit, 1vh)), 16rem);
+  padding-bottom: clamp(2rem, calc(4 * var(--guest-vh-unit, 1vh)), 4rem);
   will-change: transform;
   /* NO transition — must follow scroll exactly, zero lag */
 }
@@ -591,7 +628,7 @@ onUnmounted(() => {
 
 .exp-item-title {
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(1.75rem, 2.8vw, 2.4rem);
+  font-size: clamp(1.75rem, calc(2.8 * var(--guest-vw-unit, 1vw)), 2.4rem);
   font-weight: 700;
   color: #8D363A;
   margin: 0 0 0.75rem;
@@ -727,24 +764,24 @@ onUnmounted(() => {
    MOBILE — revert to normal stacked flow (no sticky, no translate)
 ══════════════════════════════════════════════════════════════════ */
 @media (max-width: 900px) {
-  .exp-sticky-viewport {
+  .experience-section:not(.is-touch-desktop) .exp-sticky-viewport {
     position: relative;
     height: auto;
     overflow: visible;
   }
 
-  .experience-title {
+  .experience-section:not(.is-touch-desktop) .experience-title {
     position: relative;
     top: auto;
     padding: clamp(3rem, 6vh, 5rem) 1rem 2rem;
   }
 
-  .exp-cards-viewport {
+  .experience-section:not(.is-touch-desktop) .exp-cards-viewport {
     position: relative;
     overflow: visible;
   }
 
-  .exp-card {
+  .experience-section:not(.is-touch-desktop) .exp-card {
     position: relative;
     height: auto;
     min-height: 100svh;
@@ -752,22 +789,22 @@ onUnmounted(() => {
     gap: 2rem;
   }
 
-  .exp-card.layout-text-left,
-  .exp-card.layout-img-left {
+  .experience-section:not(.is-touch-desktop) .exp-card.layout-text-left,
+  .experience-section:not(.is-touch-desktop) .exp-card.layout-img-left {
     flex-direction: column;
   }
 
-  .exp-text,
-  .exp-image-wrapper {
+  .experience-section:not(.is-touch-desktop) .exp-text,
+  .experience-section:not(.is-touch-desktop) .exp-image-wrapper {
     width: 100%;
   }
 
-  .exp-image-frame {
+  .experience-section:not(.is-touch-desktop) .exp-image-frame {
     max-width: 100%;
   }
 
-  .decor-syringe,
-  .decor-heartbeat { opacity: 0.4; }
+  .experience-section:not(.is-touch-desktop) .decor-syringe,
+  .experience-section:not(.is-touch-desktop) .decor-heartbeat { opacity: 0.4; }
 }
 
 @media (max-width: 480px) {

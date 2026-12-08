@@ -158,3 +158,28 @@
 .snapshot-runtime-frame-hover:hover {
   background-color: var(--snapshot-runtime-frame-hover-bg) !important;
 }
+
+/* Prevent horizontal overflow on native mobile (portrait & landscape) from widening innerWidth into the desktop-mode guard. */
+@media (max-width: 767px), ((hover: none) and (pointer: coarse) and (max-height: 540px)) {
+  html:not(.is-touch-desktop-mode),
+  html:not(.is-touch-desktop-mode) body,
+  html:not(.is-touch-desktop-mode) .guest-home {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+}
+
+/* Mobile browser "Desktop site" mode only (strictly inactive on laptops/desktops and /admin). */
+html.is-touch-desktop-mode {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  --guest-vh: 730px;
+  --guest-vh-unit: 7.3px;
+  --guest-vw-unit: 14.4px;
+}
+
+html.is-touch-desktop-mode .guest-home,
+html.is-touch-desktop-mode .contact-detail-page,
+html.is-touch-desktop-mode .mailto-modal-backdrop {
+  min-width: 1440px;
+}

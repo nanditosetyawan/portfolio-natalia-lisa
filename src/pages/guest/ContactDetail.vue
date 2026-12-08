@@ -1,5 +1,5 @@
 <template>
-  <div ref="runtimeRoot" class="contact-detail-page" :class="{ 'contact-detail-page--editor-preview': editorPreview }">
+  <div ref="runtimeRoot" class="contact-detail-page" :class="{ 'contact-detail-page--editor-preview': editorPreview, 'is-touch-desktop-mode': isTouchDesktopMode }">
     <!-- Floating Back Button (Back to Home) -->
     <button v-if="!editorPreview" class="back-home-btn" @click="$router.push('/')" aria-label="Kembali ke Beranda">
       <ArrowLeft class="back-icon" />
@@ -307,10 +307,12 @@ import {
 import { applyPublishedSnapshotDom } from '../../runtime/publishedSnapshotDom'
 import { provideSnapshotDomReapply, SNAPSHOT_DOM_REAPPLY_KEY } from '../../editor/propertyRuntime'
 import { useSiteStore } from '../../stores/site'
+import { provideTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const props = defineProps<{ editorPreview?: boolean }>()
 
 const site = useSiteStore()
+const isTouchDesktopMode = provideTouchDesktopMode(!props.editorPreview)
 const photoRegistry = usePhotoAreaRegistry()
 const runtimeRoot = ref<HTMLElement | null>(null)
 const liveContactLinks = ref<ContactSocialLinks | null>(null)
@@ -390,6 +392,8 @@ function handleRuntimeResize(): void {
   const stacked = width <= 768
   if (next !== appliedRuntimeBreakpoint || stacked !== appliedStackedViewport) void applyPublishedStyles()
 }
+
+watch(isTouchDesktopMode, () => { void applyPublishedStyles() })
 
 onMounted(async () => {
   unsubscribeContactLinks = subscribeContactLinksInvalidation(() => {
@@ -647,7 +651,7 @@ const handleSubmit = async () => {
 .section-contact2 {
   position: relative;
   isolation: isolate;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -738,7 +742,7 @@ const handleSubmit = async () => {
 
 .welcome-title {
   font-family: 'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif;
-  font-size: clamp(3.2rem, 5.2vw, 5.2rem);
+  font-size: clamp(3.2rem, calc(5.2 * var(--guest-vw-unit, 1vw)), 5.2rem);
   text-transform: uppercase;
   line-height: 1.0;
   margin: 0;
@@ -747,7 +751,7 @@ const handleSubmit = async () => {
 }
 
 .welcome-subtitle {
-  font-size: clamp(1.1rem, 1.8vw, 1.5rem);
+  font-size: clamp(1.1rem, calc(1.8 * var(--guest-vw-unit, 1vw)), 1.5rem);
   font-weight: 500;
   color: #E8DED0;
   letter-spacing: 0.1em;
@@ -756,7 +760,7 @@ const handleSubmit = async () => {
 }
 
 .welcome-desc {
-  font-size: clamp(0.92rem, 1vw, 1.1rem);
+  font-size: clamp(0.92rem, calc(1 * var(--guest-vw-unit, 1vw)), 1.1rem);
   line-height: 1.6;
   color: #F5EAE6;
   margin: 0 0 0.8rem 0;
@@ -806,7 +810,7 @@ const handleSubmit = async () => {
 .section-message {
   position: relative;
   isolation: isolate;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   background-color: #F6F4E8;
   display: flex;
   align-items: center;
@@ -1066,11 +1070,11 @@ const handleSubmit = async () => {
 
 /* ================= RESPONSIVE ================= */
 @media (max-width: 1024px) {
-  .section-contact2 {
+  .contact-detail-page:not(.is-touch-desktop-mode) .section-contact2 {
     padding: 4rem 4%;
   }
 
-  .contact2-container {
+  .contact-detail-page:not(.is-touch-desktop-mode) .contact2-container {
     gap: 2.5rem;
   }
 }

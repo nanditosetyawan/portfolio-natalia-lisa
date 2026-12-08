@@ -17,10 +17,12 @@ import { applyPublishedSnapshotDom } from '../../runtime/publishedSnapshotDom'
 import { provideSnapshotDomReapply, SNAPSHOT_DOM_REAPPLY_KEY } from '../../editor/propertyRuntime'
 import { responsiveBreakpointForWidth, type ResponsiveBreakpoint } from '../../editor/responsiveLayout'
 import { applyGuestSeo, updateHeroImagePreload } from '../../production/seo'
+import { provideTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const props = defineProps<{ editorPreview?: boolean }>()
 
 const site = useSiteStore()
+const isTouchDesktopMode = provideTouchDesktopMode(!props.editorPreview)
 const runtimeRoot = ref<HTMLElement | null>(null)
 const heroImageSource = computed(() => site.mediaSourceForUsage(site.current.content.profile.mediaUsageId))
 let unsubscribeRuntimeInvalidation: (() => void) | null = null
@@ -76,6 +78,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', handleRuntimeResize)
 })
 watch(activeGuestEditorSnapshot, applyPublishedStyles)
+watch(isTouchDesktopMode, () => { void applyPublishedStyles() })
 watch(heroImageSource, (source) => {
   if (!props.editorPreview) updateHeroImagePreload(source)
 }, { immediate: true })
@@ -153,6 +156,7 @@ function handleMediaLoadError(event: Event): void {
     v-if="editorPreview || site.publishedRuntimeStatus === 'ready'"
     ref="runtimeRoot"
     class="guest-home"
+    :class="{ 'is-touch-desktop-mode': isTouchDesktopMode }"
     @load.capture="handleMediaLoad"
     @error.capture="handleMediaLoadError"
   >

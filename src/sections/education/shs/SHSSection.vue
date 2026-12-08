@@ -6,10 +6,13 @@ import { usePhotoAreaImagesStore } from '../../../stores/photoAreaImages'
 import { useSiteStore } from '../../../stores/site'
 import { useEditorStore } from '../../../stores/editor'
 import { useSnapshotDomReapply } from '../../../editor/propertyRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../../composables/useTouchDesktopMode'
 
 const site = useSiteStore()
 const editorStore = useEditorStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const photoAreaImages = usePhotoAreaImagesStore()
 const entries = computed(() => site.shsEntries)
 const vConfig = computed(() => site.current.visual.shs)
@@ -29,7 +32,7 @@ const selectedFrameId = computed(() => {
     class="shs-section"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
-      minHeight: vConfig.section.minHeight,
+      minHeight: unit(vConfig.section.minHeight),
       zIndex: vConfig.section.zIndex
     }"
   >
@@ -134,7 +137,7 @@ const selectedFrameId = computed(() => {
           left: vConfig.decoText.left,
           rotate: vConfig.decoText.transformRotate,
           color: vConfig.decoText.color,
-          fontSize: vConfig.decoText.fontSize,
+          fontSize: unit(vConfig.decoText.fontSize),
           fontWeight: vConfig.decoText.fontWeight,
           fontFamily: vConfig.decoText.fontFamily
         }"
@@ -174,7 +177,7 @@ const selectedFrameId = computed(() => {
             :data-entity-id="`${item.id}-school`"
             :style="{
               color: vConfig.school.color,
-              fontSize: vConfig.school.fontSize,
+              fontSize: unit(vConfig.school.fontSize),
               fontWeight: vConfig.school.fontWeight,
               lineHeight: vConfig.school.lineHeight,
               letterSpacing: vConfig.school.letterSpacing,
@@ -236,7 +239,7 @@ const selectedFrameId = computed(() => {
   margin: 0 auto;
   display: flex;
   align-items: center;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
 }
 
 /* ===== Dot grids ===== */

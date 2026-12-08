@@ -6,10 +6,13 @@ import { usePhotoAreaImagesStore } from '../../../stores/photoAreaImages'
 import { useSiteStore } from '../../../stores/site'
 import { useEditorStore } from '../../../stores/editor'
 import { useSnapshotDomReapply } from '../../../editor/propertyRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../../composables/useTouchDesktopMode'
 
 const site = useSiteStore()
 const editorStore = useEditorStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const photoAreaImages = usePhotoAreaImagesStore()
 const entries = computed(() => site.collegeEntries)
 const vConfig = computed(() => site.current.visual.college)
@@ -29,7 +32,7 @@ const selectedFrameId = computed(() => {
     class="college-section"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
-      minHeight: vConfig.section.minHeight
+      minHeight: unit(vConfig.section.minHeight)
     }"
   >
     <div
@@ -89,7 +92,7 @@ const selectedFrameId = computed(() => {
         :data-entity-id="`${item.id}-school`"
         :style="{
           color: vConfig.school.color,
-          fontSize: vConfig.school.fontSize,
+          fontSize: unit(vConfig.school.fontSize),
           fontWeight: vConfig.school.fontWeight,
           fontFamily: vConfig.school.fontFamily
         }"
@@ -208,7 +211,7 @@ const selectedFrameId = computed(() => {
 .college-section {
   position: relative;
   background: #FFF0BE;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   overflow: hidden;
   isolation: isolate;
 }
@@ -219,7 +222,7 @@ const selectedFrameId = computed(() => {
   margin: 0 auto;
   display: flex;
   align-items: center;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   padding: 6rem 5rem;
   gap: 3rem;
 }
@@ -272,7 +275,7 @@ const selectedFrameId = computed(() => {
 
 .college-school {
   color: #8D363A;
-  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-size: clamp(2.5rem, calc(5 * var(--guest-vw-unit, 1vw)), 4rem);
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.01em;

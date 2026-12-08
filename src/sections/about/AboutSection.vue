@@ -6,10 +6,13 @@ import { usePhotoAreaImagesStore } from '../../stores/photoAreaImages'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const site = useSiteStore()
 const editorStore = useEditorStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const selectedFrameId = computed(() => (
   editorStore.selectedObjectId === 'about-frame-main' || editorStore.selectedObjectId === 'about-frame-back-2'
     ? editorStore.selectedObjectId
@@ -20,6 +23,7 @@ const about = computed(() => site.current.content.about)
 const vConfig = computed(() => site.current.visual.about)
 const paragraphs = computed(() => site.aboutParagraphs)
 const foregroundSource = computed(() => site.mediaSourceForUsage('about-foreground-portrait'))
+const containerMinHeight = computed(() => unit(vConfig.value.container.minHeight || 'calc(100vh - 13.5rem)'))
 const photoAreaObjectPosition = (id: string, fallback: string) => site.current.photoAreas.find((area) => area.id === id)?.objectPosition ?? fallback
 </script>
 
@@ -29,9 +33,10 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
     data-editor-section-id="about"
     data-entity-id="about-section-bg"
     class="about-section"
+    :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
-      minHeight: vConfig.section.minHeight
+      minHeight: unit(vConfig.section.minHeight)
     }"
   >
     <!-- Subtle edge/background decoration -->
@@ -67,7 +72,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
           :data-entity-id="about.id"
           :style="{
             color: vConfig.title.color,
-            fontSize: vConfig.title.fontSize,
+            fontSize: unit(vConfig.title.fontSize),
             fontWeight: vConfig.title.fontWeight,
             lineHeight: vConfig.title.lineHeight,
             fontFamily: vConfig.title.fontFamily
@@ -291,7 +296,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
 .about-section {
   position: relative;
   background: #FFF0BE;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   padding: v-bind('vConfig.section.padding');
   overflow: hidden;
   isolation: isolate;
@@ -357,7 +362,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
   margin: 0 auto;
   display: flex;
   gap: v-bind("vConfig.container.gap || '3.5rem'");
-  min-height: v-bind("vConfig.container.minHeight || 'calc(100vh - 13.5rem)'");
+  min-height: v-bind(containerMinHeight);
   align-items: center;
 }
 
@@ -369,7 +374,7 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
 
 .about-title {
   color: #8D363A;
-  font-size: clamp(3.5rem, 6vw, 5.5rem);
+  font-size: clamp(3.5rem, calc(6 * var(--guest-vw-unit, 1vw)), 5.5rem);
   font-weight: 700;
   line-height: 1.02;
   letter-spacing: -0.01em;
@@ -675,30 +680,30 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
 }
 
 @media (max-width: 1100px) {
-  .about-section {
+  .about-section:not(.is-touch-desktop) {
     padding-left: v-bind('vConfig.responsive.tablet.sectionPaddingLeft');
     padding-right: v-bind('vConfig.responsive.tablet.sectionPaddingRight');
   }
 
-  .about-container {
+  .about-section:not(.is-touch-desktop) .about-container {
     gap: v-bind('vConfig.responsive.tablet.containerGap');
   }
 
-  .frame-back-2 {
+  .about-section:not(.is-touch-desktop) .frame-back-2 {
     width: v-bind('vConfig.responsive.tablet.frameBackWidth');
     height: v-bind('vConfig.responsive.tablet.frameBackHeight');
     bottom: v-bind('vConfig.responsive.tablet.frameBackBottom');
     right: v-bind('vConfig.responsive.tablet.frameBackRight');
   }
 
-  .frame-main {
+  .about-section:not(.is-touch-desktop) .frame-main {
     width: v-bind('vConfig.responsive.tablet.frameMainWidth');
     height: v-bind('vConfig.responsive.tablet.frameMainHeight');
     top: v-bind('vConfig.responsive.tablet.frameMainTop');
     left: v-bind('vConfig.responsive.tablet.frameMainLeft');
   }
 
-  .about-foreground-portrait {
+  .about-section:not(.is-touch-desktop) .about-foreground-portrait {
     width: v-bind('vConfig.responsive.tablet.portraitWidth');
     right: v-bind('vConfig.responsive.tablet.portraitRight');
   }

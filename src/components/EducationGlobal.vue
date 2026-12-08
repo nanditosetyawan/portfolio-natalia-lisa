@@ -4,8 +4,11 @@ import EducationSection from '../sections/education/EducationSection.vue'
 import CollegeSection from '../sections/education/college/CollegeSection.vue'
 import SHSSection from '../sections/education/shs/SHSSection.vue'
 import { useSiteStore } from '../stores/site'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../composables/useTouchDesktopMode'
 
 const site = useSiteStore()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const vConfig = site.current.visual.education
 const collegeVConfig = site.current.visual.college
 const shsVConfig = site.current.visual.shs
@@ -100,7 +103,7 @@ const shsVConfig = site.current.visual.shs
       </div>
 
       <!-- College decoration coordinate area -->
-      <div class="college-decor-area" :style="{ top: `calc(100vh + ${vConfig.section.paddingBottom})` }">
+      <div class="college-decor-area" :style="{ top: `calc(var(--guest-vh, 100vh) + ${unit(vConfig.section.paddingBottom)})` }">
         <!-- College decorations (original from college-container) -->
         <div class="college-dot-grid dots-tl" :style="{
           width: `${collegeVConfig.dotGrid.width}`,
@@ -185,7 +188,7 @@ const shsVConfig = site.current.visual.shs
       </div>
 
       <!-- SHS decoration coordinate area -->
-      <div class="shs-decor-area" :style="{ top: `calc(200vh + ${vConfig.section.paddingBottom})` }">
+      <div class="shs-decor-area" :style="{ top: `calc(var(--guest-vh, 100vh) * 2 + ${unit(vConfig.section.paddingBottom)})` }">
         <!-- SHS decorations (original from shs-container) -->
         <div class="shs-dot-grid dots-tl" :style="{
           width: `${shsVConfig.dotGrid.width}`,
@@ -305,7 +308,7 @@ const shsVConfig = site.current.visual.shs
   position: absolute;
   left: 0;
   right: 0;
-  height: 100vh;
+  height: var(--guest-vh, 100vh);
 }
 
 /* All decorations are absolutely positioned within their coordinate area */

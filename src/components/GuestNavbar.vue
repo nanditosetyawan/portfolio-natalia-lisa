@@ -21,6 +21,7 @@ import Lenis from 'lenis'
 import { useEducationCollegeMagnet } from '../composables/useEducationCollegeMagnet'
 import { useSiteStore } from '../stores/site'
 import { useSnapshotDomReapply } from '../editor/propertyRuntime'
+import { useInjectedTouchDesktopMode } from '../composables/useTouchDesktopMode'
 
 // ──────────────────────────────────────────
 // SECTION DEFINITIONS — from DEFAULT content
@@ -28,6 +29,7 @@ import { useSnapshotDomReapply } from '../editor/propertyRuntime'
 const props = defineProps<{ editorPreview?: boolean }>()
 
 const site = useSiteStore()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
 useSnapshotDomReapply()
 const sections = computed(() => site.current.content.navigation.sections)
 const vConfig = computed(() => site.current.visual.navbar)
@@ -182,6 +184,19 @@ function tick() {
   }
 
   lastScrollY = currentY
+
+  if (
+    isTouchDesktopMode.value &&
+    !suppressHide &&
+    currentY + window.innerHeight >= document.documentElement.scrollHeight - 48
+  ) {
+    const contactSec = sections.value.find(s => s.id === 'contact')
+    if (contactSec && activeKey.value !== contactSec.menuKey) {
+      activeKey.value = contactSec.menuKey
+      isDarkSection.value = contactSec.darkBg
+      updatePill(contactSec.menuKey)
+    }
+  }
 }
 
 function scheduleTick() {
@@ -241,8 +256,9 @@ watch(isScrolled, (scrolled) => {
 let observer: IntersectionObserver | null = null
 
 function initObserver() {
+  observer?.disconnect()
   const options: IntersectionObserverInit = {
-    rootMargin: '-35% 0px -55% 0px',
+    rootMargin: isTouchDesktopMode.value ? '-120px 0px -75% 0px' : '-35% 0px -55% 0px',
     threshold: 0,
   }
 
@@ -334,8 +350,9 @@ function handleNavClick(event: Event, item: NavItem) {
   const targetEl = document.getElementById(item.targetSectionId)
   if (targetEl && lenis) {
     // Contact = last section → stop at the very bottom (element bottom = viewport bottom)
+    const bottomDelta = targetEl.offsetHeight - window.innerHeight
     const offset = item.offsetMode === 'align-bottom'
-      ? targetEl.offsetHeight - window.innerHeight + item.offset
+      ? (isTouchDesktopMode.value ? Math.max(0, bottomDelta) : bottomDelta) + item.offset
       : item.offset
     lenis.scrollTo(targetEl, {
       duration: reduced ? 0 : 1.3,
@@ -369,7 +386,15 @@ const navClass = computed(() => ({
   'is-hidden':    isHidden.value,
   'is-dark-bg':   isDarkSection.value,
   'is-light-bg':  !isDarkSection.value,
+  'is-touch-desktop-mode': isTouchDesktopMode.value,
 }))
+
+watch(isTouchDesktopMode, () => {
+  if (!props.editorPreview && typeof window !== 'undefined') {
+    initObserver()
+    updatePill(activeKey.value)
+  }
+})
 
 // ──────────────────────────────────────────
 // LIFECYCLE
@@ -489,6 +514,11 @@ onUnmounted(() => {
   transition:
     transform 0.6s cubic-bezier(0.16, 1, 0.3, 1),
     opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.guest-navbar.is-touch-desktop-mode {
+  min-width: 1440px;
+  max-width: none;
 }
 
 /* ═══════════════════════════════════════════════════════

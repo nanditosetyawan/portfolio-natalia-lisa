@@ -9,6 +9,7 @@ import { useEditorStore } from '../../stores/editor'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 import { isSupabaseConfigured } from '../../lib/supabaseRest'
 import { refreshPublishedCertificates } from '../../runtime/publishedRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const props = defineProps<{ editorPreview?: boolean }>()
 
@@ -19,6 +20,8 @@ const props = defineProps<{ editorPreview?: boolean }>()
 const site = useSiteStore()
 const editorStore = useEditorStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const certificatesTitle = computed(() => site.current.content.certificate.title)
 const vConfig = computed(() => site.current.visual.certificate)
 const certificatesStore = useCertificatesStore()
@@ -203,7 +206,7 @@ onBeforeUnmount(() => {
     class="certificate-section"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
-      minHeight: vConfig.section.minHeight,
+      minHeight: unit(vConfig.section.minHeight),
       padding: vConfig.section.padding,
       overflow: vConfig.section.overflow
     }"
@@ -341,7 +344,7 @@ onBeforeUnmount(() => {
           :data-entity-id="site.current.content.certificate.id"
           :style="{
             fontFamily: vConfig.certificateTitle.fontFamily,
-            fontSize: vConfig.certificateTitle.fontSize,
+            fontSize: unit(vConfig.certificateTitle.fontSize),
             fontWeight: vConfig.certificateTitle.fontWeight,
             color: vConfig.certificateTitle.color,
             textTransform: vConfig.certificateTitle.textTransform,
@@ -571,7 +574,7 @@ onBeforeUnmount(() => {
 /* ===== Base Canvas Setup ===== */
 .certificate-section {
   position: relative;
-  min-height: 100vh;
+  min-height: var(--guest-vh, 100vh);
   background-color: #FDEBD6; /* Warm peach/cream */
   padding: 6.5rem 1.5rem 7.5rem;
   overflow: hidden;
@@ -682,7 +685,7 @@ onBeforeUnmount(() => {
   z-index: 10;
   display: inline-block;
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: clamp(3rem, 7vw, 5.5rem);
+  font-size: clamp(3rem, calc(7 * var(--guest-vw-unit, 1vw)), 5.5rem);
   font-weight: 900; /* Extra bold / black */
   color: #FFFFFF;
   text-transform: uppercase;

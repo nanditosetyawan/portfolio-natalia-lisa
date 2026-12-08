@@ -2,9 +2,12 @@
 import { computed } from 'vue'
 import { useSiteStore } from '../../stores/site'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const site = useSiteStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const contact = computed(() => site.current.content.contact)
 const vConfig = computed(() => site.current.visual.contact)
 const contactImageSrc = computed(() => site.mediaSourceForUsage(contact.value.personMediaUsageId))
@@ -18,7 +21,7 @@ const d = computed(() => vConfig.value.bgDecorations)
 // Computed styles for TypeScript compatibility
 const sectionStyle = computed(() => ({
   backgroundColor: vConfig.value.section.backgroundColor,
-  minHeight: vConfig.value.section.minHeight,
+  minHeight: unit(vConfig.value.section.minHeight),
   overflow: vConfig.value.section.overflow,
   display: vConfig.value.section.display,
   flexDirection: vConfig.value.section.flexDirection,
@@ -134,7 +137,7 @@ const contentStyle = computed(() => ({
           :data-entity-id="contact.id"
           :style="{
             fontFamily: vConfig.title.fontFamily,
-            fontSize: vConfig.title.fontSize,
+            fontSize: unit(vConfig.title.fontSize),
             fontWeight: vConfig.title.fontWeight,
             color: vConfig.title.color,
             textTransform: vConfig.title.textTransform,
@@ -143,8 +146,8 @@ const contentStyle = computed(() => ({
             display: vConfig.title.display
           }"
         >
-          <span class="contact-line1" :style="{ fontSize: vConfig.line1.fontSize, letterSpacing: vConfig.line1.letterSpacing, whiteSpace: vConfig.line1.whiteSpace, display: vConfig.line1.display }">{{ contact.line1 }}</span>
-          <span class="contact-line2" :style="{ fontSize: vConfig.line2.fontSize, letterSpacing: vConfig.line2.letterSpacing, whiteSpace: vConfig.line2.whiteSpace, display: vConfig.line2.display }">{{ contact.line2 }}</span>
+          <span class="contact-line1" :style="{ fontSize: unit(vConfig.line1.fontSize), letterSpacing: vConfig.line1.letterSpacing, whiteSpace: vConfig.line1.whiteSpace, display: vConfig.line1.display }">{{ contact.line1 }}</span>
+          <span class="contact-line2" :style="{ fontSize: unit(vConfig.line2.fontSize), letterSpacing: vConfig.line2.letterSpacing, whiteSpace: vConfig.line2.whiteSpace, display: vConfig.line2.display }">{{ contact.line2 }}</span>
         </h2>
         <div
           class="contact-cta-slot"
@@ -163,7 +166,7 @@ const contentStyle = computed(() => ({
               display: vConfig.cta.display,
               fontFamily: vConfig.cta.fontFamily,
               fontWeight: vConfig.cta.fontWeight,
-              fontSize: vConfig.cta.fontSize,
+              fontSize: unit(vConfig.cta.fontSize),
               letterSpacing: vConfig.cta.letterSpacing,
               textTransform: vConfig.cta.textTransform,
               color: vConfig.cta.color,
@@ -182,7 +185,7 @@ const contentStyle = computed(() => ({
       <!-- Right: person image -->
       <div class="contact-person" aria-label="Person image">
         <img v-if="contactImageSrc" :src="contactImageSrc" alt="Person image" class="contact-person-image" width="740" height="1343" loading="lazy" decoding="async" :data-media-usage-id="contact.personMediaUsageId" :style="{
-          width: vConfig.personImage.width,
+          width: unit(vConfig.personImage.width),
           height: vConfig.personImage.height,
           filter: vConfig.personImage.filter,
           zIndex: vConfig.personImage.zIndex,
@@ -197,7 +200,7 @@ const contentStyle = computed(() => ({
 .contact-section {
   position: relative;
   width: 100%;
-  min-height: 120vh;
+  min-height: calc(120 * var(--guest-vh-unit, 1vh));
   background-color: #7B2329;
   overflow: hidden;
   isolation: isolate;
@@ -225,7 +228,7 @@ const contentStyle = computed(() => ({
   display: flex;
   flex-direction: row;
   align-items: flex-end;
-  min-height: 120vh;
+  min-height: calc(120 * var(--guest-vh-unit, 1vh));
   padding: 0;
 }
 
@@ -254,14 +257,14 @@ const contentStyle = computed(() => ({
 }
 
 .contact-line1 {
-  font-size: clamp(5rem, 9vw, 9.5rem);
+  font-size: clamp(5rem, calc(9 * var(--guest-vw-unit, 1vw)), 9.5rem);
   letter-spacing: -0.02em;
   white-space: nowrap;
   display: block;
 }
 
 .contact-line2 {
-  font-size: clamp(3rem, 7vw, 7.5rem);
+  font-size: clamp(3rem, calc(7 * var(--guest-vw-unit, 1vw)), 7.5rem);
   letter-spacing: -0.02em;
   white-space: nowrap;
   display: block;
@@ -280,7 +283,7 @@ const contentStyle = computed(() => ({
   text-shadow: none;
   font-family: 'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif;
   font-weight: 900;
-  font-size: clamp(0.9rem, 1.2vw, 1.2rem);
+  font-size: clamp(0.9rem, calc(1.2 * var(--guest-vw-unit, 1vw)), 1.2rem);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #ffffff;
@@ -326,7 +329,7 @@ const contentStyle = computed(() => ({
 }
 
 .contact-person-image {
-  width: clamp(180px, 22vw, 320px);
+  width: clamp(180px, calc(22 * var(--guest-vw-unit, 1vw)), 320px);
   height: auto;
   filter: drop-shadow(0 0 40px rgba(255,255,255,0.08));
 }

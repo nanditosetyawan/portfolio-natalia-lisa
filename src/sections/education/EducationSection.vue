@@ -3,9 +3,12 @@ import { computed } from 'vue'
 import { ArrowDown } from 'lucide-vue-next'
 import { useSiteStore } from '../../stores/site'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
+import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const site = useSiteStore()
 useSnapshotDomReapply()
+const isTouchDesktopMode = useInjectedTouchDesktopMode()
+const unit = (value: string | undefined) => resolveGuestViewportUnits(value, isTouchDesktopMode.value)
 const education = computed(() => site.current.content.education)
 const vConfig = computed(() => site.current.visual.education)
 </script>
@@ -18,8 +21,8 @@ const vConfig = computed(() => site.current.visual.education)
     class="education-section"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
-      minHeight: vConfig.section.minHeight,
-      paddingBottom: vConfig.section.paddingBottom
+      minHeight: unit(vConfig.section.minHeight),
+      paddingBottom: unit(vConfig.section.paddingBottom)
     }"
   >
     <div class="education-container" :style="{
@@ -29,7 +32,7 @@ const vConfig = computed(() => site.current.visual.education)
     }">
       <div class="edu-content"
         :style="{
-          transform: `translateY(${vConfig.title.transformTranslateY})`
+          transform: `translateY(${unit(vConfig.title.transformTranslateY)})`
         }">
         <div
           class="edu-icon"
@@ -53,7 +56,7 @@ const vConfig = computed(() => site.current.visual.education)
           :data-entity-id="education.id"
           :style="{
             color: vConfig.title.color,
-            fontSize: vConfig.title.fontSize,
+            fontSize: unit(vConfig.title.fontSize),
             fontWeight: vConfig.title.fontWeight,
             lineHeight: vConfig.title.lineHeight,
             letterSpacing: vConfig.title.letterSpacing,
@@ -84,7 +87,7 @@ const vConfig = computed(() => site.current.visual.education)
 <style scoped>
 .education-section {
   position: relative;
-  padding-bottom: calc(clamp(4rem, 10vh, 8rem) + 200px);
+  padding-bottom: calc(clamp(4rem, calc(10 * var(--guest-vh-unit, 1vh)), 8rem) + 200px);
   overflow: hidden;
   isolation: isolate;
 }
@@ -127,7 +130,7 @@ const vConfig = computed(() => site.current.visual.education)
   position: relative;
   z-index: 2;
   width: 100%;
-  font-size: clamp(5.5rem, 14vw, 11rem);
+  font-size: clamp(5.5rem, calc(14 * var(--guest-vw-unit, 1vw)), 11rem);
   font-weight: 700;
   line-height: 1.02;
   letter-spacing: -0.01em;
