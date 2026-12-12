@@ -1157,7 +1157,7 @@ const handleSubmit = async () => {
   }
 
   .contact-detail-page:not(.is-touch-desktop-mode) .message-container {
-    flex-direction: column-reverse;
+    flex-direction: column;
     gap: 2.25rem;
   }
 

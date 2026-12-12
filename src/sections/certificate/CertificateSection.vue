@@ -29,12 +29,48 @@ const usesPublishedCertificateRuntime = () => (
   !props.editorPreview && (isSupabaseConfigured() || site.guestRuntimeSource === 'published')
 )
 
-async function refreshCertificates() {
-  if (usesPublishedCertificateRuntime()) {
-    await refreshPublishedCertificates()
-    return
+const isRefreshSpinning = ref(false)
+let refreshPending = false
+let refreshSpinFallbackTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearRefreshSpinFallback() {
+  if (refreshSpinFallbackTimer) {
+    clearTimeout(refreshSpinFallbackTimer)
+    refreshSpinFallbackTimer = null
   }
-  await certificatesStore.refreshCertificates()
+}
+
+function handleRefreshSpinIteration() {
+  if (!refreshPending) {
+    isRefreshSpinning.value = false
+    clearRefreshSpinFallback()
+  }
+}
+
+async function refreshCertificates() {
+  if (refreshPending || certificatesStore.isLoading) return
+  refreshPending = true
+  isRefreshSpinning.value = true
+  clearRefreshSpinFallback()
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  try {
+    if (usesPublishedCertificateRuntime()) {
+      await refreshPublishedCertificates()
+    } else {
+      await certificatesStore.refreshCertificates()
+    }
+  } finally {
+    refreshPending = false
+    if (reducedMotion) {
+      isRefreshSpinning.value = false
+    } else {
+      // Fallback if animationiteration doesn't fire (e.g. background tab); otherwise stops cleanly right at 360deg
+      refreshSpinFallbackTimer = setTimeout(() => {
+        isRefreshSpinning.value = false
+        refreshSpinFallbackTimer = null
+      }, 800)
+    }
+  }
 }
 const cards = computed(() => certificatesStore.displayedCards)
 const isCardStyleSelected = computed(() => editorStore.selectedObjectId === 'certificate-card')
@@ -100,12 +136,18 @@ function isExpanded(id: string): boolean {
 
 function toggleCard(id: string) {
   const isClosingSelf = expandedCards.value.has(id)
-  const hadOtherOpen = [...expandedCards.value].some((openId) => openId !== id)
+  const previousOpenIds = [...expandedCards.value].filter((openId) => openId !== id)
   const cardEl = !props.editorPreview && typeof document !== 'undefined'
     ? document.querySelector<HTMLElement>(`.guest-home [data-certificate-id="${CSS.escape(id)}"]`)
       ?? document.querySelector<HTMLElement>(`[data-certificate-id="${CSS.escape(id)}"]`)
     : null
   const beforeTop = cardEl ? cardEl.getBoundingClientRect().top : null
+  // Only stabilize camera when an already-open card ABOVE this card collapses (avoids jarring scroll jumps on mobile).
+  const hadOpenCardAbove = beforeTop !== null && previousOpenIds.some((openId) => {
+    const openEl = document.querySelector<HTMLElement>(`.guest-home [data-certificate-id="${CSS.escape(openId)}"]`)
+      ?? document.querySelector<HTMLElement>(`[data-certificate-id="${CSS.escape(openId)}"]`)
+    return openEl ? openEl.getBoundingClientRect().top < beforeTop : false
+  })
 
   // Single-open accordion: close every other open card and stop its slideshow timer.
   for (const openId of expandedCards.value) clearSlideTimer(openId)
@@ -120,8 +162,8 @@ function toggleCard(id: string) {
   currentSlides[id] = 0
   startAutoSlide(id)
 
-  if (cardEl && beforeTop !== null && hadOtherOpen) {
-    const clampedAnchor = Math.max(88, Math.min(beforeTop, window.innerHeight - 160))
+  if (cardEl && beforeTop !== null && hadOpenCardAbove) {
+    const clampedAnchor = Math.max(76, Math.min(beforeTop, window.innerHeight - 96))
     stabilizeCardCamera(cardEl, clampedAnchor)
   }
 }
@@ -195,6 +237,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopCameraLock()
+  clearRefreshSpinFallback()
   Object.keys(slideTimers).forEach(id => clearSlideTimer(id))
 })
 </script>
@@ -558,11 +601,23 @@ onBeforeUnmount(() => {
     <div class="bottom-action">
       <button
         class="refresh-btn"
-        :disabled="certificatesStore.isLoading"
+        :disabled="certificatesStore.isLoading || isRefreshSpinning"
         aria-label="Refresh and show all certificates"
         @click="refreshCertificates()"
       >
-        <svg class="refresh-icon" :class="{ 'is-loading': certificatesStore.isLoading }" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg
+          class="refresh-icon"
+          :class="{ 'is-loading': isRefreshSpinning }"
+          @animationiteration="handleRefreshSpinIteration"
+          viewBox="0 0 24 24"
+          width="22"
+          height="22"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
           <polyline points="23 4 23 10 17 10" />
           <polyline points="1 20 1 14 7 14" />
           <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
@@ -938,27 +993,37 @@ onBeforeUnmount(() => {
   justify-content: center;
   box-shadow: 0 6px 16px rgba(54, 45, 37, 0.12);
   cursor: pointer;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
 }
 .refresh-btn:disabled {
   cursor: wait;
-  opacity: 0.65;
+  opacity: 0.78;
 }
-.refresh-btn:hover {
-  transform: scale(1.08);
-  box-shadow: 0 8px 20px rgba(54, 45, 37, 0.16);
+.refresh-btn:active {
+  transform: scale(0.95);
 }
 .refresh-icon {
-  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: center;
+  will-change: transform;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .refresh-icon.is-loading {
-  animation: certificate-refresh-spin 0.8s linear infinite;
+  transition: none !important;
+  animation: certificate-refresh-spin 0.68s linear infinite;
 }
 @keyframes certificate-refresh-spin {
-  to { transform: rotate(360deg); }
+  from { transform: rotate3d(0, 0, 1, 0deg); }
+  to { transform: rotate3d(0, 0, 1, 360deg); }
 }
-.refresh-btn:hover .refresh-icon {
-  transform: rotate(180deg);
+@media (hover: hover) and (pointer: fine) {
+  .refresh-btn:hover {
+    transform: scale(1.08);
+    box-shadow: 0 8px 20px rgba(54, 45, 37, 0.16);
+  }
+  .refresh-btn:hover .refresh-icon:not(.is-loading) {
+    transform: rotate(180deg);
+  }
 }
 
 /* ===== Card Header + Body Structure ===== */
@@ -1150,59 +1215,227 @@ onBeforeUnmount(() => {
   transform: scale(1.08);
   box-shadow: 0 6px 16px rgba(242, 140, 56, 0.30);
 }
-/* ===== Responsive Breakpoints ===== */
-@media (max-width: 767px) {
+/* ===== Responsive Breakpoints — Native Mobile ONLY (strictly off on laptop, MacBook, tablet, touch-desktop) ===== */
+@media (max-width: 767px), ((hover: none) and (pointer: coarse) and (max-height: 500px)) {
   .certificate-section:not(.is-touch-desktop) {
     min-height: auto !important;
+    overflow-anchor: none;
     padding:
-      clamp(4.25rem, 11vw, 5.5rem)
+      clamp(4.75rem, 13vw, 5.75rem)
       max(1rem, env(safe-area-inset-right))
-      clamp(4.5rem, 11vw, 6rem)
+      clamp(4.25rem, 10vw, 5.5rem)
       max(1rem, env(safe-area-inset-left)) !important;
   }
+
+  /* Lock layout geometry only on mobile non-desktop while preserving Admin colors/fonts/shadows */
   .certificate-section:not(.is-touch-desktop) .title-wrapper {
-    margin-bottom: 2.25rem;
+    width: 100%;
     max-width: 100%;
+    margin: 0 auto 1.75rem !important;
+    padding: 0 0.5rem;
+    box-sizing: border-box;
+    text-align: center !important;
+    translate: none !important;
+    rotate: none !important;
   }
+
   .certificate-section:not(.is-touch-desktop) .certificate-title {
-    font-size: clamp(1.7rem, 8.2vw, 2.85rem) !important;
-    max-width: 100%;
+    font-size: clamp(1.35rem, 7.2vw, 2.35rem) !important;
+    max-width: 100% !important;
+    width: auto !important;
+    margin: 0 0 0.75rem !important;
+    text-align: center !important;
     overflow-wrap: break-word;
+    translate: none !important;
+    rotate: none !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    bottom: auto !important;
   }
+
   .certificate-section:not(.is-touch-desktop) .title-line-divider {
-    width: min(220px, 68vw);
+    width: min(200px, 60vw) !important;
+    margin: 0 auto !important;
   }
-  .certificate-section:not(.is-touch-desktop) .card-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1.2rem;
+
+  .certificate-section:not(.is-touch-desktop) .cards-stack {
+    width: 100% !important;
+    max-width: 540px !important;
+    gap: 0.9rem !important;
+    translate: none !important;
+    rotate: none !important;
   }
+
   .certificate-section:not(.is-touch-desktop) .certificate-card {
-    padding: 1.25rem;
-    gap: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    border-radius: 16px;
+    translate: none !important;
+    rotate: none !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    bottom: auto !important;
+    transition: box-shadow 0.25s ease;
   }
+
+  /* Disable hover translateY(-4px) lift on touch mobile to prevent vertical tap jolt */
+  .certificate-section:not(.is-touch-desktop) .certificate-card:hover {
+    transform: none;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .card-header {
+    display: grid !important;
+    grid-template-columns: clamp(56px, 16vw, 66px) minmax(0, 1fr) 36px;
+    align-items: center;
+    gap: 0.8rem !important;
+    padding: 0.9rem 0.95rem !important;
+    box-sizing: border-box;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .card-thumbnail-wrapper {
+    align-self: flex-start;
+  }
+
   .certificate-section:not(.is-touch-desktop) .card-thumbnail {
-    width: 80px;
-    height: 80px;
+    width: clamp(56px, 16vw, 66px) !important;
+    height: clamp(56px, 16vw, 66px) !important;
+    border-radius: 10px;
   }
+
+  .certificate-section:not(.is-touch-desktop) .thumbnail-image {
+    border-radius: 10px;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .placeholder {
+    padding: 0.25rem;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .placeholder-icon {
+    margin-bottom: 1px;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .placeholder-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .placeholder-label {
+    font-size: 0.58rem;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .placeholder-sublabel {
+    font-size: 0.52rem;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .card-info {
+    min-width: 0;
+    align-items: flex-start !important;
+    text-align: left !important;
+    gap: 0.16rem;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .info-metadata {
+    font-size: clamp(0.72rem, 3vw, 0.8rem) !important;
+    margin: 0 0 0.15rem !important;
+    translate: none !important;
+    rotate: none !important;
+    max-width: 100%;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .info-title {
+    font-size: clamp(0.96rem, 4.1vw, 1.12rem) !important;
+    line-height: 1.25 !important;
+    margin: 0 0 0.18rem !important;
+    text-align: left !important;
+    max-width: 100% !important;
+    overflow-wrap: anywhere;
+    translate: none !important;
+    rotate: none !important;
+  }
+
+  /* Collapsed: clamp long descriptions cleanly to 2 lines with ellipsis (...); expands smoothly downward when card is opened */
+  .certificate-section:not(.is-touch-desktop) .info-description {
+    font-size: clamp(0.8rem, 3.3vw, 0.88rem) !important;
+    line-height: 1.45 !important;
+    margin: 0 !important;
+    text-align: left !important;
+    max-width: 100% !important;
+    width: 100%;
+    overflow-wrap: anywhere;
+    translate: none !important;
+    rotate: none !important;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    max-height: 2.95em;
+    transition: max-height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .certificate-section:not(.is-touch-desktop) .certificate-card.is-expanded .info-description {
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    max-height: 32rem;
+  }
+
   .certificate-section:not(.is-touch-desktop) .card-action {
-    align-self: flex-end;
+    align-self: center !important;
+    justify-self: end;
   }
+
+  .certificate-section:not(.is-touch-desktop) .action-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .action-btn:hover {
+    transform: none;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .card-body {
+    padding: 0 0.95rem 1rem !important;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .cert-slideshow {
+    padding-top: 0.85rem;
+    gap: 0.7rem;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .slide-container,
+  .certificate-section:not(.is-touch-desktop) .cert-photo-area,
+  .certificate-section:not(.is-touch-desktop) .cert-placeholder {
+    border-radius: 10px;
+  }
+
   .certificate-section:not(.is-touch-desktop) .cert-download-btn {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
+    bottom: 10px;
+    right: 10px;
   }
+
+  .certificate-section:not(.is-touch-desktop) .bottom-action {
+    margin-top: 2rem;
+  }
+
   .certificate-section:not(.is-touch-desktop) .outline-decor {
-    opacity: 0.6;
-    transform: scale(0.85);
+    opacity: 0.5;
+    transform: scale(0.8);
   }
+
   .certificate-section:not(.is-touch-desktop) .decor-cert {
     left: 2%;
-    top: 18%;
+    top: 14%;
   }
+
   .certificate-section:not(.is-touch-desktop) .decor-medal {
     right: 2%;
-    top: 16%;
+    top: 12%;
   }
 }
 

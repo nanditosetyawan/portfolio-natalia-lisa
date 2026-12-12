@@ -289,6 +289,7 @@ const wrapperTransform = computed(() => {
   @media (max-width: 767px) {
     .portfolio-section:not(.is-touch-desktop) {
       min-height: 100svh !important;
+      height: auto;
       overflow: hidden;
     }
 
@@ -298,7 +299,8 @@ const wrapperTransform = computed(() => {
     }
 
     .portfolio-section:not(.is-touch-desktop) .portfolio-layout {
-      padding: clamp(5rem, 15svh, 8.5rem) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+      justify-content: center;
+      padding: clamp(2rem, 6svh, 4rem) max(1rem, env(safe-area-inset-right)) clamp(4.25rem, 10svh, 5.5rem) max(1rem, env(safe-area-inset-left));
       min-height: calc(100svh - max(3.5rem, env(safe-area-inset-top)));
     }
 
@@ -310,15 +312,17 @@ const wrapperTransform = computed(() => {
     }
 
     .portfolio-section:not(.is-touch-desktop) .profile-image-wrapper {
-      left: 50% !important;
-      bottom: 0 !important;
-      transform: translateX(-50%) !important;
+      position: relative !important;
+      left: auto !important;
+      bottom: auto !important;
+      transform: none !important;
+      margin-top: clamp(1rem, 4vw, 1.75rem);
       width: auto;
-      max-width: calc(100% - 2rem);
+      max-width: calc(100% - 1.5rem);
     }
 
     .portfolio-section:not(.is-touch-desktop) .profile-image {
-      width: min(300px, 78vw) !important;
+      width: min(320px, 82vw) !important;
       height: auto !important;
       max-width: 100% !important;
       max-height: 54svh !important;
@@ -329,15 +333,27 @@ const wrapperTransform = computed(() => {
   @media (hover: none) and (pointer: coarse) and (max-height: 500px) {
     .portfolio-section:not(.is-touch-desktop) {
       min-height: 100svh !important;
+      height: auto;
     }
 
     .portfolio-section:not(.is-touch-desktop) .portfolio-layout {
-      padding-top: clamp(3.75rem, 14svh, 5.5rem);
+      justify-content: center;
+      padding: clamp(2.5rem, 10svh, 3.75rem) max(1rem, env(safe-area-inset-right)) 3.25rem max(1rem, env(safe-area-inset-left));
       min-height: calc(100svh - 56px);
     }
 
+    .portfolio-section:not(.is-touch-desktop) .profile-image-wrapper {
+      position: relative !important;
+      left: auto !important;
+      bottom: auto !important;
+      transform: none !important;
+      margin-top: 0.85rem;
+    }
+
     .portfolio-section:not(.is-touch-desktop) .profile-image {
-      max-height: 62svh !important;
+      width: min(260px, 46vw) !important;
+      height: auto !important;
+      max-height: 52svh !important;
     }
   }
 </style>

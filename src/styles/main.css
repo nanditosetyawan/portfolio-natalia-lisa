@@ -166,6 +166,41 @@
   html:not(.is-touch-desktop-mode) .guest-home {
     overflow-x: clip;
     max-width: 100%;
+    overflow-anchor: none;
+  }
+
+  /* Native mobile queue for user-added dynamic images placed outside or overflowing built-in frames */
+  html:not(.is-touch-desktop-mode) .mobile-dynamic-media-queue {
+    position: relative;
+    z-index: 4;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    margin-top: 1.5rem;
+    box-sizing: border-box;
+  }
+
+  html:not(.is-touch-desktop-mode) .mobile-dynamic-media-queue[data-mobile-dynamic-queue="about"] {
+    padding-bottom: 5rem;
+  }
+
+  html:not(.is-touch-desktop-mode) .exp-card .mobile-dynamic-media-queue {
+    margin-top: 0;
+  }
+
+  html:not(.is-touch-desktop-mode) .mobile-dynamic-cluster {
+    position: relative;
+    max-width: 100%;
+    flex-shrink: 0;
+  }
+
+  /* Hide extra user-added dynamic media outside Certificate cards on native mobile only */
+  html:not(.is-touch-desktop-mode) [data-editor-section-id="certificate"] [data-snapshot-instance-layer],
+  html:not(.is-touch-desktop-mode) [data-editor-section-id="certificate"] [data-snapshot-instance-id] {
+    display: none !important;
   }
 }
 

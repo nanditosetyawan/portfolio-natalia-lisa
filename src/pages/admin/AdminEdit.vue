@@ -1496,8 +1496,8 @@ async function initializeEditor(): Promise<void> {
             draftRevisionId: persistedBackup.draftRevisionId,
             draftRevisionNumber: persistedBackup.draftRevisionNumber,
             draftLockVersion: persistedBackup.draftLockVersion,
-            baseRevisionNumber: persistedBackup.baseRevisionNumber,
-            publishedRevisionNumber: published?.revision.revision_number ?? persistedBackup.publishedRevisionNumber
+            baseRevisionNumber: published ? persistedBackup.baseRevisionNumber : (savedDraft?.revision.base_revision_number ?? null),
+            publishedRevisionNumber: published?.revision.revision_number ?? null
           },
           savedContentSignature: persistedBackup.savedContentSignature,
           commandHistory: persistedBackup.commandHistory ?? [],

@@ -14,6 +14,7 @@ import {
   subscribePublishedRuntimeInvalidation
 } from '../../runtime/publishedRuntime'
 import { applyPublishedSnapshotDom } from '../../runtime/publishedSnapshotDom'
+import { applyMobileDynamicImageLayout, restoreMobileDynamicQueues } from '../../runtime/mobileDynamicLayout'
 import { provideSnapshotDomReapply, SNAPSHOT_DOM_REAPPLY_KEY } from '../../editor/propertyRuntime'
 import { responsiveBreakpointForWidth, responsiveSnapshotEntityId, type ResponsiveBreakpoint } from '../../editor/responsiveLayout'
 import type { EditorSnapshot } from '../../types/editorSnapshot'
@@ -29,6 +30,7 @@ const heroImageSource = computed(() => site.mediaSourceForUsage(site.current.con
 let unsubscribeRuntimeInvalidation: (() => void) | null = null
 let appliedRuntimeBreakpoint: ResponsiveBreakpoint | null = null
 let appliedMobileFlow: boolean | null = null
+let appliedCompactWidth = 0
 const guestRuntimeReady = props.editorPreview ? null : initializePublishedRuntime()
 const parentDomReapply = props.editorPreview ? inject(SNAPSHOT_DOM_REAPPLY_KEY, null) : null
 let reapplyingGuestDom = false
@@ -40,29 +42,14 @@ function isCompactMobileViewport(width: number): boolean {
 
 function applyMobileGeometryGuard(root: HTMLElement, snapshot: EditorSnapshot): void {
   const width = root.clientWidth || window.innerWidth
-  if (!isCompactMobileViewport(width)) return
-  const scale = Math.min(1, width / 1440)
+  if (!isCompactMobileViewport(width)) {
+    restoreMobileDynamicQueues(root)
+    return
+  }
   for (const el of root.querySelectorAll<HTMLElement>('[data-entity-id], [data-photo-area-id], [data-media-usage-id]')) {
-    const id = el.dataset.snapshotInstanceId || el.dataset.entityId || el.dataset.photoAreaId || el.dataset.mediaUsageId
+    if (el.dataset.snapshotInstanceId) continue
+    const id = el.dataset.entityId || el.dataset.photoAreaId || el.dataset.mediaUsageId
     if (!id || snapshot.layout[responsiveSnapshotEntityId('mobile', id)]) continue
-    if (el.dataset.snapshotInstanceId) {
-      const layout = snapshot.layout[id]
-      const rawW = typeof layout?.width === 'number' ? layout.width : Number.parseFloat(String(layout?.width ?? el.style.width))
-      const rawH = typeof layout?.height === 'number' ? layout.height : Number.parseFloat(String(layout?.height ?? el.style.height))
-      const rawX = typeof layout?.x === 'number' ? layout.x : 0
-      const rawY = typeof layout?.y === 'number' ? layout.y : 0
-      const scaledW = Number.isFinite(rawW) && rawW > 0 ? Math.min(width - 24, Math.max(64, Math.round(rawW * scale))) : null
-      const scaledH = Number.isFinite(rawH) && rawH > 0 ? Math.max(48, Math.round(rawH * scale)) : null
-      if (scaledW) el.style.width = `${scaledW}px`
-      if (scaledH) el.style.height = `${scaledH}px`
-      const maxX = Math.max(8, width - (scaledW ?? 120) - 8)
-      const clampedX = Math.max(8, Math.min(maxX, Math.round(rawX * scale)))
-      const clampedY = Math.max(8, Math.round(rawY * scale))
-      el.style.translate = `${clampedX}px ${clampedY}px`
-      el.style.rotate = ''
-      el.style.maxWidth = 'calc(100% - 16px)'
-      continue
-    }
     el.style.translate = ''
     el.style.rotate = ''
     const pxW = Number.parseFloat(el.style.width)
@@ -71,14 +58,18 @@ function applyMobileGeometryGuard(root: HTMLElement, snapshot: EditorSnapshot): 
       el.style.height = ''
     }
   }
+  applyMobileDynamicImageLayout(root, snapshot, width)
 }
 
 function reapplyGuestDom(): void {
   if (props.editorPreview || reapplyingGuestDom || !runtimeRoot.value || !activeGuestEditorSnapshot.value) return
   reapplyingGuestDom = true
+  const savedScrollY = window.scrollY
   try {
+    restoreMobileDynamicQueues(runtimeRoot.value)
     applyPublishedSnapshotDom(runtimeRoot.value, activeGuestEditorSnapshot.value)
     applyMobileGeometryGuard(runtimeRoot.value, activeGuestEditorSnapshot.value)
+    if (Math.abs(window.scrollY - savedScrollY) > 1) window.scrollTo(0, savedScrollY)
   } finally {
     reapplyingGuestDom = false
   }
@@ -94,11 +85,15 @@ if (parentDomReapply) {
 async function applyPublishedStyles(): Promise<void> {
   await nextTick()
   if (!props.editorPreview && runtimeRoot.value && activeGuestEditorSnapshot.value) {
+    const savedScrollY = window.scrollY
+    restoreMobileDynamicQueues(runtimeRoot.value)
     applyPublishedSnapshotDom(runtimeRoot.value, activeGuestEditorSnapshot.value)
     applyMobileGeometryGuard(runtimeRoot.value, activeGuestEditorSnapshot.value)
+    if (Math.abs(window.scrollY - savedScrollY) > 1) window.scrollTo(0, savedScrollY)
     const width = runtimeRoot.value.clientWidth || window.innerWidth
     appliedRuntimeBreakpoint = responsiveBreakpointForWidth(width)
     appliedMobileFlow = isCompactMobileViewport(width)
+    appliedCompactWidth = appliedMobileFlow ? width : 0
   }
 }
 
@@ -107,7 +102,10 @@ function handleRuntimeResize(): void {
   const width = runtimeRoot.value.clientWidth || window.innerWidth
   const next = responsiveBreakpointForWidth(width)
   const nextMobileFlow = isCompactMobileViewport(width)
-  if (next !== appliedRuntimeBreakpoint || nextMobileFlow !== appliedMobileFlow) void applyPublishedStyles()
+  const compactWidthChanged = nextMobileFlow && Math.abs(width - appliedCompactWidth) >= 8
+  if (next !== appliedRuntimeBreakpoint || nextMobileFlow !== appliedMobileFlow || compactWidthChanged) {
+    void applyPublishedStyles()
+  }
 }
 
 async function retryPublishedRuntime(): Promise<void> {

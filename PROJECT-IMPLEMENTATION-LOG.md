@@ -7610,3 +7610,174 @@ PASS
   - Live headless Chrome 17-cycle stress test (`d:\DITO\.tmp-verify-270\stress-navbar.mjs`, cleaned afterward): **PASS** (`17/17` — 12 rapid desktop flick-to-top cycles across `350..6000px`, real `mouseWheel` mid-flight cancel after clicking `#nav-about` before `1500ms` timer + post-timer check, `#about` light check, `#contact` dark check, and 3 mobile `390×844` rapid return-to-top cycles; `0` failures).
 - **Current Project Status**: Navbar theme/color state now deterministically resyncs to `#main` at top and on every section crossing across desktop and mobile.
 - **Next Required Step**: User restarts preview/dev and verifies smooth top-return behavior on their device.
+
+
+---
+
+## Request #271
+
+- **Date/Time**: 2026-12-11
+- **User Instruction**: Improve Native Mobile non-desktop layout across all Android screen sizes/ratios and all iOS iPhone series without affecting real Windows laptops, MacBooks, tablets, or Mobile Desktop Mode:
+  1. Main (`PortfolioSection`): raise hero image so it sits closer to / slightly overlapping the hero title instead of floating far at the bottom with a large gap.
+  2. About, College, SHS, and Main user-added dynamic images (`data-snapshot-instance-id`): stop extra images from floating next to/behind headings (`jokowi`, `HEII ANTEK ASENG`, etc.). If an extra image overlaps built-in frames on Desktop and still fits cleanly inside the mobile viewport without colliding with text, keep it overlaid at a proportionally scaled ratio; if it does not overlap or would extend outside the mobile screen, shift it into a clean vertical queue below the frames (preserving mutual overlap clusters between 2+ dynamic images at proportional scale).
+- **Execution Mode**: Targeted native-mobile-only implementation (`ponytail`) + permanent unit tests + 15-device headless Chrome verification + Visual QA + full stabilization regression suite.
+- **Work Completed**:
+  1. **Created `src/runtime/mobileDynamicLayout.ts`**:
+     - Implemented pure, unit-testable `planMobileSectionDynamicLayout()` + `resolveDesktopAnchorUnion()` + DOM applier `applyMobileDynamicImageLayout()` and lossless cleanup `restoreMobileDynamicQueues()`.
+     - Maps desktop 1440px dynamic image rects against each section's built-in anchor frames (with `snapshot.layout` overrides): keeps overlapping images proportionally scaled on the visual stage ONLY when strictly inside `[8px .. viewportWidth - 8px]` and clear of `.about-content` / `.college-content` / `.shs-content` / `.portfolio-title` (`textMobileRect`); moves non-overlapping or off-screen/text-colliding images into a centered `.mobile-dynamic-media-queue` below the section container, grouping mutually overlapping dynamic images into proportionally scaled `.mobile-dynamic-cluster` containers that preserve exact desktop overlap and z-order.
+  2. **Updated `src/sections/portfolio/PortfolioSection.vue`** (strictly inside `@media (max-width: 767px)` and `@media (hover: none) and (pointer: coarse) and (max-height: 500px)` with `:not(.is-touch-desktop)`):
+     - Vertically centered `.portfolio-layout` (`justify-content: center`) and placed `.profile-image-wrapper` in normal flow directly below `.portfolio-title` with slight upward overlap (`margin-top: clamp(-1.35rem, -3.5vw, -0.55rem)` portrait, `-0.75rem` short landscape), eliminating the giant empty gap on tall Android/iOS screens while remaining cleanly balanced on narrow `320×568` screens.
+  3. **Updated `src/pages/guest/HomePage.vue`**:
+     - Wired `restoreMobileDynamicQueues()` before `applyPublishedSnapshotDom()` and `applyMobileDynamicImageLayout()` inside `applyMobileGeometryGuard()` (strictly guarded by `!props.editorPreview && isCompactMobileViewport(width)`).
+     - Tracked `appliedCompactWidth` in `handleRuntimeResize()` so portrait/landscape rotation recalculates cluster scale cleanly.
+  4. **Updated `src/styles/main.css`**:
+     - Added mobile-non-desktop-only `.mobile-dynamic-media-queue` & `.mobile-dynamic-cluster` styles (including bottom clearance above `.about-scroll-arrow`) strictly under `html:not(.is-touch-desktop-mode)` inside the native mobile media query.
+  5. **Created `tests/mobile-dynamic-layout-unit.mjs`**:
+     - Permanent 6-scenario unit test covering 8 phone widths (`320, 344, 360, 375, 390, 412, 430, 440`): About edge overflow -> queue, College `{fire, flop}` mutual-overlap cluster -> queue, SHS in-bounds overlap -> stays overlaid proportionally, SHS off-screen overlap -> shifts to queue, SHS 2 standalone images -> vertical queue, and phone landscape `844×390` text collision -> queue.
+- **Files Created**:
+  - `src/runtime/mobileDynamicLayout.ts`
+  - `tests/mobile-dynamic-layout-unit.mjs`
+- **Files Modified**:
+  - `src/sections/portfolio/PortfolioSection.vue`
+  - `src/pages/guest/HomePage.vue`
+  - `src/styles/main.css`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Protected**: `src/pages/admin/*`, `src/stores/*`, `src/repositories/*`, `src/runtime/publishedRuntime.ts`, `src/runtime/dynamicInstanceRuntime.ts`, `src/composables/useTouchDesktopMode.ts`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Validation Performed**:
+  - `npm run build`: **PASS** (`2.32s`).
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (`22/22` guard + `9/9` unit cases).
+  - `node tests/mobile-dynamic-layout-unit.mjs`: **PASS** (`8` widths × `6` scenarios).
+  - Live headless Chrome 15-profile verification (`d:\DITO\.tmp-verify-271\verify-mobile-all.mjs`, cleaned afterward): **15/15 PASS** (0 failures, 0 errors):
+    - 11 Native Mobile Android + iOS ratios (`320×568` iPhone SE 1st Gen, `344×882` Galaxy Z Fold Cover, `360×640`, `360×800`, `375×667` iPhone SE 2/3, `375×812` iPhone mini/X, `390×844` iPhone 12–14, `412×915` mainstream Android 20:9, `430×932` iPhone 15 Plus/Pro Max, `440×956` iPhone 16 Pro Max, `844×390` Phone Landscape): `overflowX: 0`, Main image overlaps title cleanly (`mainGap: -11px..-15px`), About FLOP & College `{fire, flop}` clear of headings and strictly within viewport, SHS clean.
+    - 4 Protected non-mobile baselines (`MacBook 1440×900`, `VivoBook 1536×730`, `iPad Landscape 1024×768`, `Phone Desktop Mode 980×2178`): `queues: 0`, pixel-identical desktop coordinates (`aboutFlopTranslate: "664.359px 166.769px"`), `colDynInLayer: true`.
+  - Visual QA via read-only subagent across 8 screenshots (`main-390`, `main-320`, `about-390`, `about-390-bottom`, `college-390`, `college-390-bottom`, `shs-390`, `desktop-1440-verify`): confirmed Main centered & overlapping title cleanly, About `jokowi` clear & FLOP queued cleanly above scroll arrow, College heading clear of fire/FLOP & `{fire, FLOP}` cluster queued below polaroids at exact desktop `480×360` cover aspect ratio & DOM-centered within section inner width (visual left whitespace in fire graphic is inherent transparent padding inside the fire asset), SHS & Desktop 1440 intact.
+  - `tests/stabilization-runtime.mjs`: **PASS** (`60.1 fps`, `0` runtime/console/network errors, `0` horizontal overflow across Desktop & Mobile Guest + Admin routes).
+- **Current Project Status**: Native Mobile non-desktop hero framing and adaptive dynamic image layout completed, unit-tested, multi-device verified (`15/15 PASS`), visually audited, and regression-verified with zero impact on desktop/tablet/touch-desktop/admin.
+- **Next Required Step**: User restarts `npm run preview -- --port 5173` and inspects on their phone.
+
+
+---
+
+## Request #272
+
+- **Date/Time**: 2026-12-12
+- **User Instruction**: Redesign the Certificate section for Native Mobile non-desktop only (`ponytail` mode, zero impact on real laptops, MacBooks, tablets, or Mobile Desktop Mode):
+  1. Redesign card proportions & thumbnail positioning cleanly per certificate card.
+  2. Clamp long descriptions cleanly with `...` when collapsed and expand smoothly downward on click without viewport jump/shake on Android non-desktop.
+  3. Hide any extra user-added dynamic media placed outside the certificate card template (e.g., `FLOP.`) on mobile non-desktop.
+  4. Lock Certificate layout geometry on mobile non-desktop regardless of desktop position/rotation edits (locking layout only while keeping non-layout Admin visual styles such as colors, fonts, backgrounds, and shadows intact).
+- **Execution Mode**: Targeted native-mobile-only implementation (`ponytail`) + production build + 9-profile headless Chrome verification + 2-round Visual QA + full stabilization regression suite.
+- **Work Completed**:
+  1. **`src/sections/certificate/CertificateSection.vue`** (strictly inside `@media (max-width: 767px), ((hover: none) and (pointer: coarse) and (max-height: 500px))` with `:not(.is-touch-desktop)`):
+     - Eliminated double card/header padding and redesigned `.card-header` into a compact 3-column horizontal grid (`clamp(56px, 16vw, 66px) minmax(0, 1fr) 36px`): crisp rounded-square thumbnail left (scaled placeholder fits cleanly even at `320px`), date/title/description center, compact circular chevron right (collapsed card height reduced from `~380–550px` to `~94–122px`).
+     - Added 2-line ellipsis clamp (`-webkit-line-clamp: 2; max-height: 2.95em`) on collapsed `.info-description`, smoothly expanding downward (`max-height: 32rem`, keeping `display: -webkit-box` so transition never snaps) in sync with `.card-body` when clicked.
+     - Disabled touch hover lift (`transform: none`) and refined `toggleCard()` camera stabilization so it only triggers when an already-open card *above* the clicked card collapses (`hadOpenCardAbove`).
+     - Locked layout geometry (`translate: none !important; rotate: none !important; left/right/top/bottom: auto !important; width/max-width/text-align`) on `.title-wrapper`, `.certificate-title`, `.cards-stack`, `.certificate-card`, `.info-metadata`, `.info-title`, and `.info-description` without overriding non-layout Admin styles (`color`, `font-family`, `font-weight`, `font-style`, `background-color`, `text-shadow`, `box-shadow`).
+     - Round 1 -> Round 2 Visual QA fix: adjusted `.title-wrapper` horizontal padding (`0 0.5rem`) and `.certificate-title` fluid size (`clamp(1.35rem, 7.2vw, 2.35rem)`) so `CERTIFIKAT` fits on one clean line at both `320px` and `390px`.
+  2. **`src/runtime/mobileDynamicLayout.ts` & `src/styles/main.css`**:
+     - Added `MOBILE_HIDDEN_DYNAMIC_SECTIONS = new Set(['certificate'])` to hide extra dynamic instances outside Certificate cards on native mobile (and cleanly restore them via `restoreMobileDynamicQueues()` when returning to desktop/tablet/touch-desktop), reinforced by an instant mobile-only CSS rule in `src/styles/main.css` so `FLOP.` never flashes.
+     - Added `overflow-anchor: none;` under `html:not(.is-touch-desktop-mode)` on native mobile to stop Chrome Android scroll-anchoring from jumping `+375px..+419px` when a card expands near the bottom of the page.
+  3. **`src/pages/guest/HomePage.vue`**:
+     - Preserved `savedScrollY` synchronously across `restoreMobileDynamicQueues` -> `applyPublishedSnapshotDom` -> `applyMobileGeometryGuard` in `reapplyGuestDom()` and `applyPublishedStyles()`, preventing a `-646px..-876px` scroll-clamp jump triggered by synchronous reflow when toggling a Certificate card near the bottom of the page.
+  4. **`tests/mobile-dynamic-layout-unit.mjs`**:
+     - Added assertion confirming `MOBILE_HIDDEN_DYNAMIC_SECTIONS.has('certificate') === true`.
+- **Files Modified**:
+  - `src/sections/certificate/CertificateSection.vue`
+  - `src/runtime/mobileDynamicLayout.ts`
+  - `src/styles/main.css`
+  - `src/pages/guest/HomePage.vue`
+  - `tests/mobile-dynamic-layout-unit.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Protected**: `src/pages/admin/*`, `src/stores/*`, `src/repositories/*`, `src/runtime/publishedRuntime.ts`, `src/runtime/dynamicInstanceRuntime.ts`, `src/composables/useTouchDesktopMode.ts`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Validation Performed**:
+  - `npm run build`: **PASS** (`2.32s`).
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - `node tests/touch-desktop-mode-unit.mjs` (`22/22` + `9/9`) & `node tests/mobile-dynamic-layout-unit.mjs` (`8` widths × `6` scenarios): **PASS**.
+  - Live headless Chrome 9-profile verification (`d:\DITO\.tmp-verify-272\verify-cert.mjs`, cleaned afterward): **9/9 PASS** (`320×568`, `360×800`, `390×844`, `412×915`, `440×956`, `844×390` landscape, `MacBook 1440×900`, `VivoBook 1536×730`, `Phone Desktop Mode 980×2178`):
+    - On all 6 native mobile profiles: `overflowX: 0`, `visibleDyn: 0`, `scrollDelta: 0px` on expand, `cardTopDelta: 0px`, `titleDelta: 0px` & `cardDelta: 0px` under injected desktop translate/rotate shifts while custom non-layout color `rgb(180, 40, 60)` remained intact, collapsed card heights `94–122px`, full description revealed on expand.
+    - On all 3 protected desktop/touch-desktop profiles: `dynVisible: true`, `headerDisplay: "flex"`, `thumbW: 110px`, `0` errors.
+  - Visual QA via read-only subagent across 4 screenshots (`cert-390-collapsed.png`, `cert-390-expanded.png`, `cert-320.png`, `cert-desktop-1440.png`): **4/4 PASS**.
+  - `tests/stabilization-runtime.mjs`: **PASS** (`60.2 fps`, `0` runtime/console/network errors, `0` horizontal overflow across Desktop & Mobile Guest + Admin routes).
+- **Current Project Status**: Certificate mobile non-desktop redesign, zero-shake smooth expand, extra dynamic media hiding, and layout-only lock are complete and verified across desktop and mobile without regressions.
+- **Next Required Step**: User restarts `npm run preview -- --port 5173` and inspects Certificate on their phone.
+
+
+---
+
+## Request #273
+
+- **Date/Time**: 2026-12-12
+- **User Instruction**: Cancel the slight title overlap on Main (`PortfolioSection`) in mobile non-desktop; ensure all elements in Main sit cleanly BELOW the hero title (`HEHEHEEHE`) stacked sequentially row-by-row downward on mobile non-desktop (without affecting desktop).
+- **Execution Mode**: Minimal targeted update (`ponytail`) + production build + unit test + 5-profile headless Chrome & Visual QA verification.
+- **Work Completed**:
+  1. **`src/sections/portfolio/PortfolioSection.vue`** (strictly inside `@media (max-width: 767px)` and short touch landscape with `:not(.is-touch-desktop)`):
+     - Changed `.profile-image-wrapper` `margin-top` from negative overlap (`clamp(-1.35rem, -3.5vw, -0.55rem)` / `-0.75rem`) to positive vertical spacing (`clamp(1rem, 4vw, 1.75rem)` portrait, `0.85rem` landscape) so the hero photo always sits cleanly below `.portfolio-title`.
+  2. **`src/runtime/mobileDynamicLayout.ts`**:
+     - Removed `portfolio` from `SECTION_STAGE_CONFIG` (moving `portfolio: '.profile-image-wrapper'` into `FALLBACK_QUEUE_AFTER`) and added `MOBILE_SEQUENTIAL_ROW_SECTIONS = new Set(['portfolio'])` + `sequentialRows` option in `planMobileSectionDynamicLayout()` so any extra user-added dynamic elements in Main always stack sequentially 1-per-row downward below the hero photo (never overlapping the title or each other).
+  3. **`tests/mobile-dynamic-layout-unit.mjs`**:
+     - Added Scenario 7 verifying `sequentialRows: true` stacks multiple Main extra elements sequentially 1-per-row downward with zero overlay.
+- **Files Modified**:
+  - `src/sections/portfolio/PortfolioSection.vue`
+  - `src/runtime/mobileDynamicLayout.ts`
+  - `tests/mobile-dynamic-layout-unit.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Protected**: All desktop CSS, `src/pages/admin/*`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched).
+- **Validation Performed**:
+  - `npm run build`: **PASS** (`2.64s`).
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - `node tests/mobile-dynamic-layout-unit.mjs`: **PASS** (`8` widths × `7` scenarios).
+  - Live headless Chrome 5-profile check (`d:\DITO\.tmp-verify-273\verify-main.mjs`, cleaned afterward): **5/5 PASS** (`320×568` `gap: +16px`, `390×844` `gap: +16px`, `412×915` `gap: +16px`, `844×390` `gap: +14px`, `Desktop 1440×900` `gap: -84px` untouched).
+  - Visual QA via read-only subagent (`main-390.png`, `main-320.png`): **2/2 PASS**.
+- **Current Project Status**: Main section on mobile non-desktop stacks title, hero photo, and any additional dynamic elements strictly row-by-row downward with zero overlap; Desktop hero remains unchanged.
+- **Next Required Step**: User restarts `npm run preview -- --port 5173` and refreshes on their phone.
+
+
+---
+
+## Request #275
+
+- **Date/Time**: 2026-12-12
+- **User Instruction**: Read-only full-stack verification of Maintenance `Reset Published Site` (`reset_site_to_default`) across hardcoded defaults, runtime fallback, Admin caches, and live Supabase DB.
+- **Execution Mode**: Strictly read-only audit (`AGENTS.md §25` — zero edits to `src/*`, `supabase/*`, or live DB; zero destructive RPC execution).
+- **Sources Inspected**:
+  - Frontend & Runtime: `src/pages/admin/AdminMaintenance.vue`, `src/pages/admin/AdminEdit.vue`, `src/runtime/publishedRuntime.ts`, `src/runtime/defaultRuntimeSnapshot.ts`, `src/data/default/site.ts`, `src/data/default/certificates.ts`, `src/stores/site.ts`, `src/stores/certificates.ts`, `src/stores/photoAreaImages.ts`, `src/repositories/editorRevisionRepository.ts`, `src/repositories/contactLinksRepository.ts`.
+  - Migrations & Live Supabase DB (read-only SQL): `0030_harden_safe_reset_security_invoker.sql`, `0032_delete_published_revisions_on_reset.sql`, live `pg_proc` (`reset_site_to_default`, `reset_site_to_default_internal`, `get_active_published_snapshot`, `publish_editor_draft`), live `pg_constraint`, `pg_indexes`, `pg_trigger`, `public.site_revisions` (4 rows: draft #1 + published #2,#3,#4), `public.certificates` (1 row: `hohooho`), `public.contact_profiles` (1 row), `public.design_system_workspaces` (1 row), `public.media_assets` (12 rows), `public.messages` (5 rows), and `storage.objects` (`draft`: 10 files, `published`: 20 files).
+- **Validation Performed**:
+  - `node tests/default-guest-runtime.mjs`: **PASS** (`defaultSource: "default"`, `defaultEntities: 89`, `firstPublishedRevision: 1`, `publishRevisions: [1, 2, 3]`, zero errors).
+- **Key Audit Findings**:
+  1. **Guest site reset & DB safety: AMAN (100% works without SQL/FK/unique constraint errors)**:
+     - Live `public.reset_site_to_default()` -> `private.reset_site_to_default_internal()` cleanly clears `rollback_source_revision_id` before deleting archived revisions, deletes published revisions #2/#3/#4, clears `base_revision_number` on draft #1, and has no conflicting trigger or FK block.
+     - Subsequent `publish_editor_draft()` computes `next_published = max(revision_number) + 1` globally (`2`), avoiding unique `(revision_number, status)` collision with preserved draft #1.
+     - Guest (`/`, `/#/contact-detail`) cleanly falls back to immutable `loadDefaultRuntimeTemplate()` (`src/data/default/*` + `gambar1.webp` + `Sertif A`/`Sertif B`).
+  2. **Important items intentionally NOT wiped by Reset (per modal notice, important to know)**:
+     - `site_revisions` (`status = 'draft'`, Draft #1) preserved; `public.certificates` (`hohooho` + 2 images) preserved (Guest shows default `Sertif A`/`Sertif B` immediately after reset, while Admin `/admin/certificates` keeps `hohooho` and New Draft pulls `certificates.editableCards` at `AdminEdit.vue:1532`); `public.contact_profiles` (currently already default email/empty links), `public.media_assets` (12), `public.messages` (5), `public.design_system_workspaces` (1), and 20 `published/*` files in Storage bucket `portfolio-media` are preserved until cleaned manually.
+  3. **1 minor real edge-case gap spotted in `AdminEdit.vue:1500`**:
+     - `AdminEdit.vue:1500` uses `published?.revision.revision_number ?? persistedBackup.publishedRevisionNumber`. If an admin has an unsaved `sessionStorage` backup from before Reset in the same browser tab, resets in Maintenance, and immediately publishes from that restored session backup, stale `publishedRevisionNumber` (`4`) vs DB `null` can trigger a `PT409` publish conflict until discarded/refreshed.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Protected**: All `src/*`, `supabase/*`, `tests/*`, `design/*`, `md/*`, live DB (untouched).
+- **Current Project Status**: Full read-only Reset verification completed; safe to reset live Guest site to defaults, with exact scope of preserved tables and 1 minor `AdminEdit.vue` session-backup caveat documented.
+- **Next Required Step**: User decides whether to patch the minor `AdminEdit.vue:1500` stale `publishedRevisionNumber` edge case (and/or clean `published/*` storage after reset) or proceed directly with Reset.
+
+
+---
+
+## Request #276
+
+- **Date/Time**: 2026-12-12
+- **User Instruction**: Fix the `AdminEdit.vue` stale `sessionStorage` `publishedRevisionNumber` fallback identified in Request #275 using `ponytail` mode without breaking existing functionality.
+- **Execution Mode**: Minimal 2-line targeted fix (`ponytail`) + production build + typecheck + default-guest-runtime verification.
+- **Work Completed**:
+  - Updated `src/pages/admin/AdminEdit.vue` (`L1499-L1500`) inside the `canRestoreFromStorage` block:
+    - Changed `publishedRevisionNumber` from `published?.revision.revision_number ?? persistedBackup.publishedRevisionNumber` to `published?.revision.revision_number ?? null` so a Reset clearing all published revisions in DB never inherits a stale revision number from `sessionStorage`.
+    - Updated `baseRevisionNumber` to `published ? persistedBackup.baseRevisionNumber : (savedDraft?.revision.base_revision_number ?? null)` so it also mirrors DB's cleared `base_revision_number` after Reset while preserving normal conflict detection (`draftLockVersion` untouched).
+- **Files Modified**:
+  - `src/pages/admin/AdminEdit.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Files Protected**: All other `src/*`, `supabase/*`, `tests/*`, `design/*`, `md/*`, live DB (untouched).
+- **Validation Performed**:
+  - `npm run build`: **PASS** (`12.09s`).
+  - `npx vue-tsc --noEmit`: **PASS** (0 errors).
+  - `node tests/default-guest-runtime.mjs`: **PASS**.
+- **Current Project Status**: Stale `sessionStorage` post-Reset publish conflict gap closed cleanly with zero regression.
+- **Next Required Step**: User can safely run Maintenance Reset or continue editing/publishing.
