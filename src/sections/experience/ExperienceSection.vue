@@ -105,7 +105,7 @@
         Center vertical line + faint static dot + pulsing active dot.
         Active dot's `top` is driven by JS → it dips DOWN to greet incoming card.
       ── -->
-      <div class="timeline-rail" aria-hidden="true">
+      <div class="timeline-rail" data-entity-id="experience-timeline" aria-hidden="true">
         <div class="timeline-line"></div>
         <!-- Active pulsing dot: updated directly via DOM ref on scroll (zero Vue re-render) -->
         <div ref="dotRef" class="tl-active-dot" style="top: 50vh"></div>
@@ -519,9 +519,16 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
+:global([data-editor-mode="true"] .experience-section .timeline-rail) {
+  width: 24px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 .timeline-line {
   position: absolute;
-  left: 0;
+  left: 50%;
   top: calc(32 * var(--guest-vh-unit, 1vh));
   bottom: calc(24 * var(--guest-vh-unit, 1vh));
   width: 2px;
@@ -529,35 +536,36 @@ onUnmounted(() => {
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    #FFB399 5%,
-    #FFB399 95%,
+    var(--timeline-accent-color, #FFB399) 5%,
+    var(--timeline-accent-color, #FFB399) 95%,
     transparent 100%
   );
   opacity: 0.9;
+  transition: background 0.2s ease;
 }
 
 /* Pulsing active dot — JS sets top:XX vh or px */
 .tl-active-dot {
   position: absolute;
-  left: 0;
+  left: 50%;
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #D62828;
+  background: var(--timeline-dot-color, #D62828);
   border: 2.5px solid #FFF0BE;
   /* center horizontally on the line */
   transform: translate(-50%, -50%);
   z-index: 6;
   /* Smooth top transition so dot glides rather than jumps */
-  transition: top 0.08s linear;
+  transition: top 0.08s linear, background-color 0.2s ease;
   /* Pulsing ring */
   animation: dot-pulse 1.6s ease-out infinite;
 }
 
 @keyframes dot-pulse {
-  0%   { box-shadow: 0 0 0 0   rgba(214, 40, 40, 0.6); }
-  65%  { box-shadow: 0 0 0 12px rgba(214, 40, 40, 0);  }
-  100% { box-shadow: 0 0 0 0   rgba(214, 40, 40, 0);  }
+  0%   { box-shadow: 0 0 0 0   color-mix(in srgb, var(--timeline-dot-color, #D62828) 60%, transparent); }
+  65%  { box-shadow: 0 0 0 12px transparent; }
+  100% { box-shadow: 0 0 0 0   transparent; }
 }
 
 @media (min-width: 901px) {

@@ -199,9 +199,77 @@
 
   /* Hide extra user-added dynamic media outside Certificate cards on native mobile only */
   html:not(.is-touch-desktop-mode) [data-editor-section-id="certificate"] [data-snapshot-instance-layer],
-  html:not(.is-touch-desktop-mode) [data-editor-section-id="certificate"] [data-snapshot-instance-id] {
+  html:not(.is-touch-desktop-mode) [data-editor-section-id="certificate"] [data-snapshot-instance-id][data-snapshot-instance-type="image"] {
     display: none !important;
   }
+}
+
+/* Managed background decorations (Schema v3) */
+.snapshot-dynamic-decoration > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.snapshot-dynamic-decoration[data-decoration-motif-id="blur-blob"] {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.snapshot-dynamic-decoration[data-decoration-motif-id="thin-ring"] {
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.snapshot-dynamic-decoration[data-decoration-motif-id="soft-circle"] {
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+  border: 2px solid color-mix(in srgb, currentColor 42%, transparent);
+}
+
+/* Gate legacy hardcoded background decorations when Schema v3 managed decorations are active; v1/v2 snapshots keep legacy markup untouched. */
+[data-managed-decorations="true"] .portfolio-section .decorative-layer,
+[data-managed-decorations="true"].portfolio-section .decorative-layer,
+[data-managed-decorations="true"] .about-section .bg-decor,
+[data-managed-decorations="true"].about-section .bg-decor,
+[data-managed-decorations="true"] .about-section .front-decor,
+[data-managed-decorations="true"].about-section .front-decor,
+[data-managed-decorations="true"] .about-section .tape-top,
+[data-managed-decorations="true"].about-section .tape-top,
+[data-managed-decorations="true"] .education-global-decor,
+[data-managed-decorations="true"].education-global > .education-global-decor,
+[data-managed-decorations="true"] .college-section .tape-tl,
+[data-managed-decorations="true"].college-section .tape-tl,
+[data-managed-decorations="true"] .shs-section .shs-dot-grid,
+[data-managed-decorations="true"].shs-section .shs-dot-grid,
+[data-managed-decorations="true"] .shs-section .shs-organic,
+[data-managed-decorations="true"].shs-section .shs-organic,
+[data-managed-decorations="true"] .shs-section .shs-sparkles,
+[data-managed-decorations="true"].shs-section .shs-sparkles,
+[data-managed-decorations="true"] .experience-section .exp-decor,
+[data-managed-decorations="true"].experience-section .exp-decor,
+[data-managed-decorations="true"] .certificate-section .blob,
+[data-managed-decorations="true"].certificate-section .blob,
+[data-managed-decorations="true"] .certificate-section .dot-grid,
+[data-managed-decorations="true"].certificate-section .dot-grid,
+[data-managed-decorations="true"] .certificate-section .outline-decor,
+[data-managed-decorations="true"].certificate-section .outline-decor,
+[data-managed-decorations="true"] .certificate-section .title-sparkles,
+[data-managed-decorations="true"].certificate-section .title-sparkles,
+[data-managed-decorations="true"] .contact-section .contact-bg-pattern,
+[data-managed-decorations="true"].contact-section .contact-bg-pattern {
+  display: none !important;
+}
+
+/* Preserve vertical flow height of the two flow-based legacy decoration slots so text never jumps on v3 cutover. */
+[data-managed-decorations="true"] .about-section .title-swooshes,
+[data-managed-decorations="true"].about-section .title-swooshes,
+[data-managed-decorations="true"] .college-section .college-sparkles,
+[data-managed-decorations="true"].college-section .college-sparkles {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 /* Mobile browser "Desktop site" mode only (strictly inactive on laptops/desktops and /admin). */

@@ -3,9 +3,16 @@ import type {
   EditorSnapshot,
   SnapshotEntityReference
 } from '../types/editorSnapshot'
+import {
+  getDecorationMotif,
+  isDecorationMotifId,
+  type DecorationMotifId
+} from './decorationCatalog'
 
 export const MAX_DYNAMIC_INSTANCES_PER_SECTION = 50
 export const MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT = 500
+export const MAX_DECORATION_INSTANCES_PER_SECTION = 30
+export const MAX_DECORATION_INSTANCES_PER_SNAPSHOT = 300
 
 const nonIdentifierCharacters = /[^a-z0-9]+/gi
 
@@ -32,14 +39,39 @@ export function createDynamicImageInstance(
   createdAt = new Date().toISOString()
 ): EditorInstance {
   const sectionId = normalizeEditorSectionId(section)
-  const sectionInstances = snapshot.instances.filter((instance) => instance.sectionId === sectionId)
+  const sectionImages = snapshot.instances.filter((instance) => instance.type === 'image' && instance.sectionId === sectionId)
   return {
     instanceId,
     type: 'image',
     sectionId,
-    label: label?.trim() || `Image ${sectionInstances.length + 2}`,
-    order: sectionInstances.reduce((highest, instance) => Math.max(highest, instance.order), -1) + 1,
+    label: label?.trim() || `Image ${sectionImages.length + 2}`,
+    order: sectionImages.reduce((highest, instance) => Math.max(highest, instance.order), -1) + 1,
     source: { kind: 'media-assignment', assignmentEntityId: instanceId },
+    createdAt
+  }
+}
+
+export function createDynamicDecorationInstance(
+  snapshot: EditorSnapshot,
+  section: string,
+  motifId: DecorationMotifId,
+  label?: string,
+  instanceId = `${normalizeEditorSectionId(section)}-decor-${crypto.randomUUID()}`,
+  createdAt = new Date().toISOString()
+): EditorInstance {
+  if (!isDecorationMotifId(motifId)) {
+    throw new Error(`Unsupported decoration motif: ${String(motifId)}.`)
+  }
+  const sectionId = normalizeEditorSectionId(section)
+  const sectionDecorations = snapshot.instances.filter((instance) => instance.type === 'decoration' && instance.sectionId === sectionId)
+  const motif = getDecorationMotif(motifId)
+  return {
+    instanceId,
+    type: 'decoration',
+    sectionId,
+    label: label?.trim() || motif.label,
+    order: sectionDecorations.reduce((highest, instance) => Math.max(highest, instance.order), -1) + 1,
+    source: { kind: 'system-decoration', motifId },
     createdAt
   }
 }
@@ -48,7 +80,7 @@ export function editorInstanceEntityReference(instance: EditorInstance, snapshot
   return {
     entityId: instance.instanceId,
     section: editorSectionLabel(snapshot, instance.sectionId),
-    kind: 'media',
+    kind: instance.type === 'decoration' ? 'decoration' : 'media',
     label: instance.label
   }
 }
@@ -81,11 +113,33 @@ export function sectionInstanceCount(snapshot: EditorSnapshot, section: string):
   return snapshot.instances.filter((instance) => instance.type === 'image' && instance.sectionId === sectionId).length
 }
 
+export function sectionDecorationCount(snapshot: EditorSnapshot, section: string): number {
+  const sectionId = normalizeEditorSectionId(section)
+  return snapshot.instances.filter((instance) => instance.type === 'decoration' && instance.sectionId === sectionId).length
+}
+
+export function totalImageInstanceCount(snapshot: EditorSnapshot): number {
+  return snapshot.instances.filter((instance) => instance.type === 'image').length
+}
+
+export function totalDecorationInstanceCount(snapshot: EditorSnapshot): number {
+  return snapshot.instances.filter((instance) => instance.type === 'decoration').length
+}
+
 export function assertCanInsertEditorInstance(snapshot: EditorSnapshot, section: string): void {
-  if (snapshot.instances.length >= MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT) {
+  if (totalImageInstanceCount(snapshot) >= MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT) {
     throw new Error(`Maximum ${MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT} additional objects reached for this portfolio.`)
   }
   if (sectionInstanceCount(snapshot, section) >= MAX_DYNAMIC_INSTANCES_PER_SECTION) {
     throw new Error(`Maximum ${MAX_DYNAMIC_INSTANCES_PER_SECTION} images reached in this part of the page.`)
+  }
+}
+
+export function assertCanInsertDecorationInstance(snapshot: EditorSnapshot, section: string): void {
+  if (totalDecorationInstanceCount(snapshot) >= MAX_DECORATION_INSTANCES_PER_SNAPSHOT) {
+    throw new Error(`Maximum ${MAX_DECORATION_INSTANCES_PER_SNAPSHOT} decorative elements reached for this portfolio.`)
+  }
+  if (sectionDecorationCount(snapshot, section) >= MAX_DECORATION_INSTANCES_PER_SECTION) {
+    throw new Error(`Maximum ${MAX_DECORATION_INSTANCES_PER_SECTION} decorative elements reached in this section.`)
   }
 }

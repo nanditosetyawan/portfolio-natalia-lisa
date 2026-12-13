@@ -16,7 +16,7 @@ export interface RuntimeAdminEntity {
   id: string
   section: string
   label: string
-  kind: 'content' | 'text' | 'frame' | 'media' | 'navigation' | 'button' | 'container' | 'background' | 'icon'
+  kind: 'content' | 'text' | 'frame' | 'media' | 'navigation' | 'button' | 'container' | 'background' | 'divider' | 'icon'
   objectType?: EditorObjectType
   properties: RuntimeAdminProperty[]
   capabilities?: string[]
@@ -69,6 +69,7 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
       photoAreaId: current.content.profile.mediaUsageId,
       properties: contentProperties(current.content.profile as unknown as Record<string, unknown>, [['name', 'Name / alt', 'text']])
     })
+    entities.push({ id: 'portfolio-scroll-arrow', section: 'Portfolio', label: 'Scroll arrow', kind: 'divider', objectType: 'Divider', properties: [] })
 
     const about = current.content.about as unknown as Record<string, unknown>
     entities.push({ id: 'about-section-bg', section: 'About', label: 'About Background', kind: 'background', objectType: 'Background', properties: [] })
@@ -87,6 +88,8 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
       ux: { collectionPath: 'content.about.paragraphs' }
     }))
     entities.push({ id: current.content.about.cta.id, section: 'About', label: 'About CTA', kind: 'navigation', properties: contentProperties(current.content.about.cta as unknown as Record<string, unknown>, [['text', 'Text', 'text'], ['targetSectionId', 'Target section ID', 'text']]) })
+    entities.push({ id: 'about-p2-accent-bar', section: 'About', label: 'Paragraph 2 accent bar', kind: 'divider', objectType: 'Divider', properties: [] })
+    entities.push({ id: 'about-torn-edge', section: 'About', label: 'Torn paper edge', kind: 'divider', objectType: 'Divider', properties: [] })
 
     const aboutFrame = current.visual.about.frameMain as unknown as Record<string, unknown>
     entities.push({
@@ -108,7 +111,16 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
     entities.push({ id: current.content.education.id, section: 'Education', label: 'Education title', kind: 'text', properties: contentProperties(education, [['title', 'Title', 'text']]) })
     entities.push({ id: 'education-scroll-cue', section: 'Education', label: 'Scroll Down', kind: 'text', objectType: 'Text', properties: [] })
     entities.push({ id: 'college-section-bg', section: 'College', label: 'College Background', kind: 'background', objectType: 'Background', properties: [] })
-    entities.push({ id: 'college-deco-badge', section: 'College', label: 'College badge', kind: 'text', objectType: 'Text', properties: [] })
+    const collegeContent = current.content.college as unknown as Record<string, unknown>
+    if (collegeContent.badgeText === undefined) collegeContent.badgeText = 'COLLEGE'
+    entities.push({
+      id: 'college-deco-badge',
+      section: 'College',
+      label: 'College badge',
+      kind: 'text',
+      objectType: 'Text',
+      properties: contentProperties(collegeContent, [['badgeText', 'Text', 'text']])
+    })
     current.content.college.items.forEach((item) => {
       const owner = item as unknown as Record<string, unknown>
       entities.push({ id: item.id, section: 'College', label: `${item.school} group`, kind: 'container', objectType: 'Container', capabilities: ['position'], properties: [] })
@@ -118,7 +130,16 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
       entities.push({ id: `${item.id}-description`, section: 'College', label: `${item.school} description`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['description', 'Description', 'textarea']]) })
     })
     entities.push({ id: 'shs-section-bg', section: 'SHS', label: 'SHS Background', kind: 'background', objectType: 'Background', properties: [] })
-    entities.push({ id: 'shs-deco-badge', section: 'SHS', label: 'SHS badge', kind: 'text', objectType: 'Text', properties: [] })
+    const shsContent = current.content.shs as unknown as Record<string, unknown>
+    if (shsContent.badgeText === undefined) shsContent.badgeText = 'SHS'
+    entities.push({
+      id: 'shs-deco-badge',
+      section: 'SHS',
+      label: 'SHS badge',
+      kind: 'text',
+      objectType: 'Text',
+      properties: contentProperties(shsContent, [['badgeText', 'Text', 'text']])
+    })
     current.content.shs.items.forEach((item) => {
       const owner = item as unknown as Record<string, unknown>
       entities.push({ id: item.id, section: 'SHS', label: `${item.school} group`, kind: 'container', objectType: 'Container', capabilities: ['position'], properties: [] })
@@ -128,6 +149,7 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
       entities.push({ id: `${item.id}-description`, section: 'SHS', label: `${item.school} description`, kind: 'text', objectType: 'Text', properties: contentProperties(owner, [['description', 'Description', 'textarea']]) })
     })
     entities.push({ id: 'experience-section-bg', section: 'Experience', label: 'Experience Background', kind: 'background', objectType: 'Background', properties: [] })
+    entities.push({ id: 'experience-timeline', section: 'Experience', label: 'Timeline rail & dot', kind: 'divider', objectType: 'Divider', properties: [] })
     entities.push({ id: current.content.experience.id, section: 'Experience', label: 'Experience section title', kind: 'text', properties: contentProperties(current.content.experience as unknown as Record<string, unknown>, [['title', 'Title', 'text']]) })
     current.content.experience.items.forEach((item) => {
       const owner = item as unknown as Record<string, unknown>
@@ -147,6 +169,7 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
 
     entities.push({ id: 'certificate-section-bg', section: 'Certificate', label: 'Certificate Background', kind: 'background', objectType: 'Background', properties: [] })
     entities.push({ id: current.content.certificate.id, section: 'Certificate', label: 'Certificate section title', kind: 'text', properties: contentProperties(current.content.certificate as unknown as Record<string, unknown>, [['title', 'Title', 'text']]) })
+    entities.push({ id: 'certificate-title-divider', section: 'Certificate', label: 'Title divider line', kind: 'divider', objectType: 'Divider', properties: [] })
     const contact = current.content.contact as unknown as Record<string, unknown>
     entities.push({ id: 'contact-section-bg', section: 'Contact', label: 'Contact Background', kind: 'background', objectType: 'Background', properties: [] })
     entities.push({ id: current.content.contact.id, section: 'Contact', label: 'Contact', kind: 'content', properties: contentProperties(contact, [['line1', 'Line 1', 'text'], ['line2', 'Line 2', 'text']]) })

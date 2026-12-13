@@ -27,13 +27,14 @@ export function applyPublishedSnapshotDom(root: HTMLElement, snapshot: EditorSna
     applyResponsiveObjectProperties(root, snapshot, object, breakpoint)
   }
   for (const [order, instance] of (snapshot.instances ?? []).entries()) {
+    const isDecoration = instance.type === 'decoration'
     const object = createEditorObject({
       id: instance.instanceId,
       section: editorSectionLabel(snapshot, instance.sectionId),
       label: instance.label,
-      kind: 'media',
-      objectType: 'Image',
-      isMedia: true,
+      kind: isDecoration ? 'decoration' : 'media',
+      objectType: isDecoration ? 'Container' : 'Image',
+      isMedia: !isDecoration,
       ux: { dynamicInstance: true }
     }, order)
     applyResponsiveObjectProperties(root, snapshot, object, breakpoint)

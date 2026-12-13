@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, type ComponentPublicInstance } from 'vue'
 import { ArrowDown, ArrowRight, Sparkle } from 'lucide-vue-next'
 import PhotoArea from '../../components/PhotoArea.vue'
 import { usePhotoAreaImagesStore } from '../../stores/photoAreaImages'
@@ -25,6 +25,36 @@ const paragraphs = computed(() => site.aboutParagraphs)
 const foregroundSource = computed(() => site.mediaSourceForUsage('about-foreground-portrait'))
 const containerMinHeight = computed(() => unit(vConfig.value.container.minHeight || 'calc(100vh - 13.5rem)'))
 const photoAreaObjectPosition = (id: string, fallback: string) => site.current.photoAreas.find((area) => area.id === id)?.objectPosition ?? fallback
+
+// Keep Paragraph 2 left accent bar height smoothly synced as text wraps taller/shorter.
+const p2BarHeight = ref<string>('100%')
+let p2ResizeObserver: ResizeObserver | null = null
+let observedP2El: HTMLElement | null = null
+
+function setP2ParagraphEl(candidate: Element | ComponentPublicInstance | null): void {
+  const el = candidate instanceof HTMLElement ? candidate : null
+  if (el === observedP2El) return
+  p2ResizeObserver?.disconnect()
+  p2ResizeObserver = null
+  observedP2El = el
+  if (!el || typeof ResizeObserver === 'undefined') {
+    p2BarHeight.value = '100%'
+    return
+  }
+  const syncHeight = () => {
+    const measured = Math.round(el.offsetHeight)
+    if (measured > 0) p2BarHeight.value = `${measured}px`
+  }
+  syncHeight()
+  p2ResizeObserver = new ResizeObserver(syncHeight)
+  p2ResizeObserver.observe(el)
+}
+
+onBeforeUnmount(() => {
+  p2ResizeObserver?.disconnect()
+  p2ResizeObserver = null
+  observedP2El = null
+})
 </script>
 
 <template>
@@ -88,23 +118,47 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
           <svg class="swoosh swoosh-3" viewBox="0 0 72 16" width="72" height="16" fill="none" :stroke="vConfig.titleSwooshes.color" :stroke-width="vConfig.titleSwooshes.strokeWidth"><path d="M2 14 Q 36 -4 70 14"/></svg>
         </div>
 
-        <p
-          v-for="paragraph in paragraphs"
-          :key="paragraph.id"
-          class="about-paragraph"
-          :class="`p${paragraph.order + 1}`"
-          :data-entity-id="paragraph.id"
-          :style="{
-            color: vConfig.paragraph.color,
-            fontSize: vConfig.paragraph.fontSize,
-            fontWeight: vConfig.paragraph.fontWeight,
-            lineHeight: vConfig.paragraph.lineHeight,
-            maxWidth: vConfig.paragraph.maxWidth,
-            fontFamily: vConfig.paragraph.fontFamily
-          }"
-        >
-          {{ paragraph.body }}
-        </p>
+        <template v-for="paragraph in paragraphs" :key="paragraph.id">
+          <div v-if="paragraph.order === 1" class="about-p2-wrap">
+            <div
+              class="about-p2-accent-bar"
+              data-entity-id="about-p2-accent-bar"
+              aria-hidden="true"
+              :style="{ height: p2BarHeight }"
+            ></div>
+            <p
+              :ref="setP2ParagraphEl"
+              class="about-paragraph p2"
+              :data-entity-id="paragraph.id"
+              :style="{
+                color: vConfig.paragraph.color,
+                fontSize: vConfig.paragraph.fontSize,
+                fontWeight: vConfig.paragraph.fontWeight,
+                lineHeight: vConfig.paragraph.lineHeight,
+                maxWidth: vConfig.paragraph.maxWidth,
+                fontFamily: vConfig.paragraph.fontFamily
+              }"
+            >
+              {{ paragraph.body }}
+            </p>
+          </div>
+          <p
+            v-else
+            class="about-paragraph"
+            :class="`p${paragraph.order + 1}`"
+            :data-entity-id="paragraph.id"
+            :style="{
+              color: vConfig.paragraph.color,
+              fontSize: vConfig.paragraph.fontSize,
+              fontWeight: vConfig.paragraph.fontWeight,
+              lineHeight: vConfig.paragraph.lineHeight,
+              maxWidth: vConfig.paragraph.maxWidth,
+              fontFamily: vConfig.paragraph.fontFamily
+            }"
+          >
+            {{ paragraph.body }}
+          </p>
+        </template>
 
         <a
           :href="`#${about.cta.targetSectionId}`"
@@ -289,6 +343,9 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
       }">
       <ArrowDown :size="20" :stroke-width="2" />
     </a>
+
+    <!-- Torn paper bottom edge (fixed color-only accent) -->
+    <div class="about-torn-edge" data-entity-id="about-torn-edge" aria-hidden="true"></div>
   </section>
 </template>
 
@@ -303,16 +360,16 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
 }
 
 /* ===== Torn paper bottom edge ===== */
-.about-section::after {
-  content: '';
+.about-torn-edge {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   height: 48px;
-  background: #FFFDF3;
+  background-color: #FFFDF3;
   z-index: 7;
   pointer-events: none;
+  transition: background-color 0.2s ease;
   clip-path: polygon(
     0 100%, 0 62%, 2% 38%, 4% 62%, 7% 26%, 10% 56%, 13% 22%, 16% 52%,
     20% 30%, 23% 58%, 27% 24%, 30% 54%, 33% 28%, 36% 60%, 40% 26%, 43% 56%,
@@ -321,6 +378,11 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
     98% 32%, 100% 56%, 100% 100%
   );
   filter: drop-shadow(0 3px 3px rgba(141, 54, 58, 0.08));
+}
+
+:global([data-editor-mode="true"] .about-section .about-torn-edge) {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 /* ===== Subtle background decoration ===== */
@@ -410,10 +472,40 @@ const photoAreaObjectPosition = (id: string, fallback: string) => site.current.p
   margin: 0 0 1.1rem;
 }
 
+.about-p2-wrap {
+  position: relative;
+  margin: 0 0 1.75rem;
+}
+
+.about-p2-accent-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
+  border-radius: 2px;
+  background-color: #FF9A86;
+  pointer-events: none;
+  transition: height 0.26s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+:global([data-editor-mode="true"] .about-section .about-p2-accent-bar) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+:global([data-editor-mode="true"] .about-section .about-p2-accent-bar::after) {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 14px;
+}
+
 .p2 {
-  border-left: 3px solid #FF9A86;
+  border-left: none;
   padding-left: 1rem;
-  margin-bottom: 1.75rem;
+  margin: 0;
 }
 
 .learn-more-btn {

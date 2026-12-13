@@ -1,5 +1,6 @@
 import type { EditorValue } from '../types/editor'
 import type {
+  BackgroundSettings,
   EditorInstance,
   EditorSnapshot,
   LayoutSettings,
@@ -8,10 +9,17 @@ import type {
   SnapshotMediaReference
 } from '../types/editorSnapshot'
 import {
+  assertCanInsertDecorationInstance,
   assertCanInsertEditorInstance,
+  createDynamicDecorationInstance,
   createDynamicImageInstance,
   findEditorInstance
 } from './editorInstances'
+import {
+  getDecorationMotif,
+  isDecorationMotifId,
+  type DecorationMotifId
+} from './decorationCatalog'
 import { cloneResponsiveObjectChanges, removeResponsiveObjectChanges } from './responsiveLayout'
 
 export interface InstanceMutationChange {
@@ -25,6 +33,16 @@ export interface InsertImageInstanceInput {
   label?: string
   layout: LayoutSettings
   objectPosition?: string
+  instanceId?: string
+  createdAt?: string
+}
+
+export interface InsertDecorationInstanceInput {
+  section: string
+  motifId: DecorationMotifId
+  label?: string
+  layout?: Partial<LayoutSettings>
+  background?: Partial<BackgroundSettings>
   instanceId?: string
   createdAt?: string
 }
@@ -109,6 +127,92 @@ export function insertImageInstanceChanges(snapshot: EditorSnapshot, input: Inse
   }
 }
 
+export function insertDecorationInstanceChanges(snapshot: EditorSnapshot, input: InsertDecorationInstanceInput): InstanceMutationResult {
+  if (!isDecorationMotifId(input.motifId)) {
+    throw new Error(`Unsupported decoration motif: ${String(input.motifId)}.`)
+  }
+  assertCanInsertDecorationInstance(snapshot, input.section)
+  const motif = getDecorationMotif(input.motifId)
+  const instance = createDynamicDecorationInstance(
+    snapshot,
+    input.section,
+    input.motifId,
+    input.label,
+    input.instanceId,
+    input.createdAt
+  )
+  const nextLayout: LayoutSettings = {
+    x: 120,
+    y: 120,
+    width: motif.defaultWidth,
+    height: motif.defaultHeight,
+    rotation: motif.defaultRotation ?? 0,
+    zIndex: 1,
+    visibility: 'visible',
+    ...clone(input.layout ?? {}),
+    positionMode: 'absolute'
+  }
+  const nextBackground: BackgroundSettings = {
+    color: motif.defaultColor,
+    opacity: motif.defaultOpacity,
+    ...(motif.defaultBlur !== undefined ? { blur: motif.defaultBlur } : {}),
+    ...clone(input.background ?? {})
+  }
+  const changes: InstanceMutationChange[] = [
+    { propertyPath: 'instances', nextValue: [...clone(snapshot.instances), instance] as unknown as EditorValue },
+    { propertyPath: `layout.${instance.instanceId}`, nextValue: nextLayout as unknown as EditorValue },
+    { propertyPath: `backgrounds.${instance.instanceId}`, nextValue: nextBackground as unknown as EditorValue }
+  ]
+  if (snapshot.compatibility.schemaVersion < 3) {
+    changes.push({ propertyPath: 'compatibility.schemaVersion', nextValue: 3 })
+  }
+  return { instance, changes }
+}
+
+export function duplicateDecorationInstanceChanges(
+  snapshot: EditorSnapshot,
+  sourceObjectId: string,
+  offset = 24
+): InstanceMutationResult | null {
+  const source = findEditorInstance(snapshot, sourceObjectId)
+  if (!source || source.type !== 'decoration' || source.source.kind !== 'system-decoration') return null
+  if (!isDecorationMotifId(source.source.motifId)) return null
+  assertCanInsertDecorationInstance(snapshot, source.sectionId)
+  const instance = createDynamicDecorationInstance(
+    snapshot,
+    source.sectionId,
+    source.source.motifId,
+    `${source.label} Copy`
+  )
+  const motif = getDecorationMotif(source.source.motifId)
+  const sourceLayout = clone(snapshot.layout[sourceObjectId] ?? {
+    positionMode: 'absolute',
+    x: 120,
+    y: 120,
+    width: motif.defaultWidth,
+    height: motif.defaultHeight,
+    rotation: motif.defaultRotation ?? 0,
+    zIndex: 1,
+    visibility: 'visible'
+  })
+  const nextLayout: LayoutSettings = {
+    ...sourceLayout,
+    positionMode: 'absolute',
+    x: offsetGeometry(sourceLayout.x, offset),
+    y: offsetGeometry(sourceLayout.y, offset)
+  }
+  const changes: InstanceMutationChange[] = [
+    { propertyPath: 'instances', nextValue: [...clone(snapshot.instances), instance] as unknown as EditorValue },
+    { propertyPath: `layout.${instance.instanceId}`, nextValue: nextLayout as unknown as EditorValue }
+  ]
+  for (const domain of ['backgrounds', 'animations'] as const) {
+    const value = snapshot[domain][sourceObjectId]
+    if (value !== undefined) changes.push({ propertyPath: `${domain}.${instance.instanceId}`, nextValue: clone(value) as unknown as EditorValue })
+  }
+  changes.push(...cloneResponsiveObjectChanges(snapshot, sourceObjectId, instance.instanceId))
+  return { instance, changes }
+}
+
 export function duplicateImageInstanceChanges(
   snapshot: EditorSnapshot,
   sourceObjectId: string,
@@ -182,20 +286,23 @@ export function duplicateImageInstancesChanges(
 export function deleteEditorInstanceChanges(snapshot: EditorSnapshot, instanceId: string): InstanceMutationChange[] {
   const instance = findEditorInstance(snapshot, instanceId)
   if (!instance) return []
-  const removedAssignment = snapshot.media.assignments.find((candidate) => candidate.entityId === instance.source.assignmentEntityId)
-  const assignments = snapshot.media.assignments.filter((candidate) => candidate.entityId !== instance.source.assignmentEntityId)
-  const assetStillUsed = removedAssignment
-    ? assignments.some((candidate) => candidate.assetId === removedAssignment.assetId)
-      || Object.values(snapshot.backgrounds).some((background) => background.imageAssetId === removedAssignment.assetId)
-    : true
   const changes: InstanceMutationChange[] = [
-    { propertyPath: 'instances', nextValue: snapshot.instances.filter((candidate) => candidate.instanceId !== instanceId) as unknown as EditorValue },
-    { propertyPath: 'media.assignments', nextValue: assignments as unknown as EditorValue }
+    { propertyPath: 'instances', nextValue: snapshot.instances.filter((candidate) => candidate.instanceId !== instanceId) as unknown as EditorValue }
   ]
-  if (removedAssignment && !assetStillUsed) changes.push({
-    propertyPath: 'media.references',
-    nextValue: snapshot.media.references.filter((reference) => reference.assetId !== removedAssignment.assetId) as unknown as EditorValue
-  })
+  if (instance.source.kind === 'media-assignment') {
+    const assignmentEntityId = instance.source.assignmentEntityId
+    const removedAssignment = snapshot.media.assignments.find((candidate) => candidate.entityId === assignmentEntityId)
+    const assignments = snapshot.media.assignments.filter((candidate) => candidate.entityId !== assignmentEntityId)
+    const assetStillUsed = removedAssignment
+      ? assignments.some((candidate) => candidate.assetId === removedAssignment.assetId)
+        || Object.values(snapshot.backgrounds).some((background) => background.imageAssetId === removedAssignment.assetId)
+      : true
+    changes.push({ propertyPath: 'media.assignments', nextValue: assignments as unknown as EditorValue })
+    if (removedAssignment && !assetStillUsed) changes.push({
+      propertyPath: 'media.references',
+      nextValue: snapshot.media.references.filter((reference) => reference.assetId !== removedAssignment.assetId) as unknown as EditorValue
+    })
+  }
   for (const domain of ['typography', 'layout', 'backgrounds', 'buttons', 'animations'] as const) {
     if (snapshot[domain][instanceId] !== undefined) changes.push({ propertyPath: `${domain}.${instanceId}`, nextValue: undefined })
   }
@@ -219,9 +326,9 @@ export function deleteEditorInstancesChanges(snapshot: EditorSnapshot, instanceI
 export function reorderEditorInstanceChanges(snapshot: EditorSnapshot, sourceId: string, targetId: string): InstanceMutationChange[] {
   const source = findEditorInstance(snapshot, sourceId)
   const target = findEditorInstance(snapshot, targetId)
-  if (!source || !target || source.sectionId !== target.sectionId || sourceId === targetId) return []
+  if (!source || !target || source.sectionId !== target.sectionId || source.type !== target.type || sourceId === targetId) return []
   const section = snapshot.instances
-    .filter((instance) => instance.sectionId === source.sectionId)
+    .filter((instance) => instance.sectionId === source.sectionId && instance.type === source.type)
     .sort((left, right) => left.order - right.order)
   const sourceIndex = section.findIndex((instance) => instance.instanceId === sourceId)
   const targetIndex = section.findIndex((instance) => instance.instanceId === targetId)
@@ -232,7 +339,7 @@ export function reorderEditorInstanceChanges(snapshot: EditorSnapshot, sourceId:
   const orderById = new Map(section.map((instance, order) => [instance.instanceId, order]))
   return [{
     propertyPath: 'instances',
-    nextValue: snapshot.instances.map((instance) => instance.sectionId === source.sectionId
+    nextValue: snapshot.instances.map((instance) => instance.sectionId === source.sectionId && instance.type === source.type
       ? { ...instance, order: orderById.get(instance.instanceId) ?? instance.order }
       : instance) as unknown as EditorValue
   }]

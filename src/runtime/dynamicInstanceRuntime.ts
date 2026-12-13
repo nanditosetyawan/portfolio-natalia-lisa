@@ -5,6 +5,7 @@ import type {
   SnapshotMediaReference
 } from '../types/editorSnapshot'
 import { resolveMediaSource } from '../repositories/mediaRepository'
+import { findDecorationMotif } from '../editor/decorationCatalog'
 
 export interface DynamicInstanceRuntimeOptions {
   resolveMediaUrl?: (assetId: string, reference: SnapshotMediaReference) => string
@@ -34,6 +35,7 @@ export interface DynamicInstanceRenderResult {
 
 const renderers = new Map<EditorInstanceType, DynamicInstanceRenderer>()
 const dynamicLayerAttribute = 'snapshotInstanceLayer'
+const decorationLayerAttribute = 'snapshotDecorationLayer'
 
 export function registerDynamicInstanceRenderer(renderer: DynamicInstanceRenderer): void {
   if (renderers.has(renderer.type)) throw new Error(`Dynamic instance renderer already registered: ${renderer.type}`)
@@ -52,10 +54,36 @@ function sectionRoot(root: HTMLElement, sectionId: string): HTMLElement | null {
 
 function sectionBaseZIndex(section: HTMLElement): number {
   return [...section.querySelectorAll<HTMLElement>('*')].reduce((highest, element) => {
-    if (element.closest('[data-snapshot-instance-layer]')) return highest
+    if (element.closest('[data-snapshot-instance-layer], [data-snapshot-decoration-layer]')) return highest
     const value = Number.parseInt(getComputedStyle(element).zIndex, 10)
     return Number.isFinite(value) ? Math.max(highest, value) : highest
   }, 0)
+}
+
+function decorationLayer(section: HTMLElement, sectionId: string): HTMLElement {
+  // Keep Experience decorations inside the sticky viewport so they stay frozen while cards scroll and outer overflow stays visible.
+  const host = sectionId === 'experience'
+    ? (section.querySelector<HTMLElement>('.exp-sticky-viewport') ?? section)
+    : section
+  const existing = [...host.children].find((element): element is HTMLElement =>
+    element instanceof HTMLElement && element.dataset[decorationLayerAttribute] === sectionId
+  )
+  if (existing) {
+    existing.style.zIndex = ''
+    return existing
+  }
+
+  // Keep z-index auto so individual decorations (default zIndex 1; tape/sparkles 4-6) share the section stacking context while overflow: hidden clips edge blobs.
+  const layer = document.createElement('div')
+  layer.className = 'snapshot-decoration-layer'
+  layer.dataset[decorationLayerAttribute] = sectionId
+  layer.setAttribute('aria-hidden', 'true')
+  layer.style.position = 'absolute'
+  layer.style.inset = '0'
+  layer.style.overflow = 'hidden'
+  layer.style.pointerEvents = 'none'
+  host.prepend(layer)
+  return layer
 }
 
 function dynamicLayer(section: HTMLElement, sectionId: string): HTMLElement {
@@ -99,7 +127,9 @@ function imageRenderer(): DynamicInstanceRenderer {
     },
     update: ({ element, instance, snapshot, options }) => {
       if (!(element instanceof HTMLImageElement)) return
-      const assignment = snapshot.media.assignments.find((candidate) => candidate.entityId === instance.source.assignmentEntityId)
+      if (instance.source.kind !== 'media-assignment') return
+      const { assignmentEntityId } = instance.source
+      const assignment = snapshot.media.assignments.find((candidate) => candidate.entityId === assignmentEntityId)
       const reference = assignment
         ? snapshot.media.references.find((candidate) => candidate.assetId === assignment.assetId)
         : undefined
@@ -127,7 +157,62 @@ function imageRenderer(): DynamicInstanceRenderer {
   }
 }
 
+function decorationRenderer(): DynamicInstanceRenderer {
+  return {
+    type: 'decoration',
+    tagName: 'DIV',
+    create: (instance) => {
+      const node = document.createElement('div')
+      node.className = 'snapshot-dynamic-instance snapshot-dynamic-decoration'
+      node.dataset.snapshotInstanceId = instance.instanceId
+      node.setAttribute('aria-hidden', 'true')
+      node.setAttribute('role', 'presentation')
+      node.style.position = 'absolute'
+      node.style.inset = '0 auto auto 0'
+      node.style.boxSizing = 'border-box'
+      node.style.pointerEvents = 'none'
+      return node
+    },
+    update: ({ element, instance, snapshot }) => {
+      if (instance.source.kind !== 'system-decoration') return
+      const motif = findDecorationMotif(instance.source.motifId)
+      if (!motif) return
+      element.dataset.entityId = instance.instanceId
+      element.dataset.decorationMotifId = motif.id
+      element.dataset.decorationRenderKind = motif.renderKind
+      if (motif.renderKind === 'svg' && motif.svgRaw) {
+        if (element.dataset.renderedMotifId !== motif.id) {
+          element.innerHTML = motif.svgRaw
+          element.dataset.renderedMotifId = motif.id
+        }
+      } else if (element.dataset.renderedMotifId !== motif.id) {
+        element.innerHTML = ''
+        element.dataset.renderedMotifId = motif.id
+      }
+      const bg = snapshot.backgrounds[instance.instanceId]
+      const layout = snapshot.layout[instance.instanceId]
+      element.style.color = bg?.color ?? motif.defaultColor
+      element.style.backgroundColor = ''
+      element.style.opacity = String(bg?.opacity ?? motif.defaultOpacity)
+      const blur = typeof bg?.blur === 'number' && Number.isFinite(bg.blur) ? bg.blur : motif.defaultBlur
+      element.style.filter = blur && blur > 0 ? `blur(${blur}px)` : ''
+      if (layout?.width !== undefined) element.style.width = typeof layout.width === 'number' ? `${layout.width}px` : String(layout.width)
+      if (layout?.height !== undefined) element.style.height = typeof layout.height === 'number' ? `${layout.height}px` : String(layout.height)
+    }
+  }
+}
+
 registerDynamicInstanceRenderer(imageRenderer())
+registerDynamicInstanceRenderer(decorationRenderer())
+
+function syncManagedDecorationFlag(root: HTMLElement, managed: boolean): void {
+  const apply = (el: HTMLElement) => {
+    if (managed) el.dataset.managedDecorations = 'true'
+    else delete el.dataset.managedDecorations
+  }
+  apply(root)
+  root.querySelectorAll<HTMLElement>('[data-editor-section-id], .education-global').forEach(apply)
+}
 
 /**
  * Reconciles DOM from the canonical instance manifest. The DOM nodes are a
@@ -139,13 +224,19 @@ export function renderDynamicInstances(
   options: DynamicInstanceRuntimeOptions = {}
 ): DynamicInstanceRenderResult {
   const result: DynamicInstanceRenderResult = { created: [], updated: [], removed: [], missingSections: [] }
+  syncManagedDecorationFlag(root, snapshot.compatibility.schemaVersion >= 3)
   const existing = new Map(
     [...root.querySelectorAll<HTMLElement>('[data-snapshot-instance-id]')]
       .flatMap((element) => element.dataset.snapshotInstanceId ? [[element.dataset.snapshotInstanceId, element] as const] : [])
   )
   const retained = new Set<string>()
-  const layers = new Map<string, HTMLElement>()
-  const ordered = [...(snapshot.instances ?? [])].sort((left, right) => left.sectionId.localeCompare(right.sectionId) || left.order - right.order)
+  const imageLayers = new Map<string, HTMLElement>()
+  const decorationLayers = new Map<string, HTMLElement>()
+  const ordered = [...(snapshot.instances ?? [])].sort(
+    (left, right) => left.sectionId.localeCompare(right.sectionId)
+      || left.type.localeCompare(right.type)
+      || left.order - right.order
+  )
 
   for (const instance of ordered) {
     const renderer = renderers.get(instance.type)
@@ -155,8 +246,11 @@ export function renderDynamicInstances(
       result.missingSections.push(instance.sectionId)
       continue
     }
-    const targetLayer = layers.get(instance.sectionId) ?? dynamicLayer(targetSection, instance.sectionId)
-    layers.set(instance.sectionId, targetLayer)
+    const targetLayer = instance.type === 'decoration'
+      ? (decorationLayers.get(instance.sectionId) ?? decorationLayer(targetSection, instance.sectionId))
+      : (imageLayers.get(instance.sectionId) ?? dynamicLayer(targetSection, instance.sectionId))
+    if (instance.type === 'decoration') decorationLayers.set(instance.sectionId, targetLayer)
+    else imageLayers.set(instance.sectionId, targetLayer)
     let element = existing.get(instance.instanceId)
     if (element?.tagName !== renderer.tagName) {
       element?.remove()
@@ -170,7 +264,9 @@ export function renderDynamicInstances(
     element.dataset.snapshotInstanceType = instance.type
     element.dataset.snapshotInstanceSection = instance.sectionId
     const explicitZ = snapshot.layout[instance.instanceId]?.zIndex
-    element.style.zIndex = String(explicitZ ?? sectionBaseZIndex(targetSection) + instance.order + 1)
+    element.style.zIndex = instance.type === 'decoration'
+      ? String(explicitZ ?? 1)
+      : String(explicitZ ?? sectionBaseZIndex(targetSection) + instance.order + 1)
     renderer.update({ root, element, instance, snapshot, options })
     targetLayer.append(element)
     retained.add(instance.instanceId)
@@ -181,7 +277,7 @@ export function renderDynamicInstances(
     element.remove()
     result.removed.push(instanceId)
   }
-  for (const layer of root.querySelectorAll<HTMLElement>('[data-snapshot-instance-layer]')) {
+  for (const layer of root.querySelectorAll<HTMLElement>('[data-snapshot-instance-layer], [data-snapshot-decoration-layer]')) {
     if (!layer.querySelector('[data-snapshot-instance-id]')) layer.remove()
   }
   return result

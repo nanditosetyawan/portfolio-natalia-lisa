@@ -81,7 +81,26 @@ export function useEditorObjectRegistry(snapshot?: ComputedRef<EditorSnapshot>):
     }
 
     if (snapshot) {
-      for (const instance of [...snapshot.value.instances].sort((left, right) => left.sectionId.localeCompare(right.sectionId) || left.order - right.order)) {
+      for (const instance of [...snapshot.value.instances].sort((left, right) => left.sectionId.localeCompare(right.sectionId) || left.type.localeCompare(right.type) || left.order - right.order)) {
+        if (instance.type === 'decoration') {
+          const object = createEditorObject({
+            id: instance.instanceId,
+            section: editorSectionLabel(snapshot.value, instance.sectionId),
+            label: instance.label,
+            kind: 'decoration',
+            objectType: 'Container',
+            capabilities: ['background', 'position', 'rotate', 'effects', 'media-dimensions', 'advanced'],
+            isMedia: false,
+            ux: {
+              dynamicInstance: true,
+              excludedCapabilities: ['container', 'media-insert', 'layout', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+              excludedProperties: ['effects.shadow', 'effects.border', 'effects.radius', 'media.width', 'media.height', 'media.lockAspectRatio'],
+              visibleProperties: ['runtime.backgroundColor']
+            }
+          }, order++)
+          objects.set(object.id, { ...object, properties: [] })
+          continue
+        }
         const object = createEditorObject({
           id: instance.instanceId,
           section: editorSectionLabel(snapshot.value, instance.sectionId),

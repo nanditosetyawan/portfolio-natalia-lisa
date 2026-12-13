@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Award, ClipboardCopy, ClipboardPaste, ExternalLink, Eye, EyeOff, Layers, Lock, Palette, RotateCw, Unlock } from 'lucide-vue-next'
+import { Award, ClipboardCopy, ClipboardPaste, ExternalLink, Eye, EyeOff, Layers, Lock, Palette, RotateCw, Sparkles, Unlock } from 'lucide-vue-next'
 import HomePage from '../guest/HomePage.vue'
 import ContactDetail from '../guest/ContactDetail.vue'
 import type { RuntimeAdminProperty } from '../../composables/useAdminEntityRegistry'
@@ -30,6 +30,7 @@ import PropertyInputControl from './components/property-controls/PropertyInputCo
 import EditorObjectNavigator from './components/EditorObjectNavigator.vue'
 import AssetPickerModal from './components/AssetPickerModal.vue'
 import DesignSystemPanel from './components/DesignSystemPanel.vue'
+import ElementsPickerPanel, { type ElementsSectionOption } from './components/ElementsPickerPanel.vue'
 import { useEditorStore } from '../../stores/editor'
 import { useMediaLibraryStore } from '../../stores/mediaLibrary'
 import { useDesignSystemStore } from '../../stores/designSystem'
@@ -72,7 +73,9 @@ import {
 import {
   deleteEditorInstanceChanges,
   deleteEditorInstancesChanges,
+  duplicateDecorationInstanceChanges,
   duplicateImageInstancesChanges,
+  insertDecorationInstanceChanges,
   insertImageInstanceChanges,
   reorderEditorInstanceChanges,
   type DuplicateImageInstanceInput
@@ -82,9 +85,13 @@ import {
   findEditorInstance,
   findSnapshotObjectReference,
   isDynamicInstance,
+  MAX_DECORATION_INSTANCES_PER_SECTION,
   MAX_DYNAMIC_INSTANCES_PER_SECTION,
-  normalizeEditorSectionId
+  normalizeEditorSectionId,
+  sectionDecorationCount
 } from '../../editor/editorInstances'
+import { getDecorationMotif, type DecorationMotifId } from '../../editor/decorationCatalog'
+import { upgradeSnapshotToManagedDecorations } from '../../editor/editorSnapshot'
 import {
   formatInspectorValue,
   inspectorFontOptions,
@@ -315,6 +322,7 @@ const assetPickerMode = ref<AssetPickerMode>('insert')
 const assetPickerTargetObjectId = ref<string | null>(null)
 const assetPickerInsertionContext = ref<MediaInsertionContext | null>(null)
 const showDesignSystem = ref(false)
+const showElementsPanel = ref(false)
 const animationClipboard = ref<AnimationSettings | null>(null)
 const reducedMotionActive = ref(false)
 const pendingLibrary = ref<LibraryRouteName | null>(null)
@@ -548,8 +556,9 @@ function photoAreaForEntity(entity: EditorRuntimeObject | undefined) {
   const fixed = photoRegistry.find(entity.photoAreaId)
   if (fixed) return fixed
   const instance = findEditorInstance(editor.draftSnapshot, entity.id)
-  if (!instance) return undefined
-  const assignment = editor.draftSnapshot.media.assignments.find((candidate) => candidate.entityId === instance.source.assignmentEntityId)
+  if (!instance || instance.source.kind !== 'media-assignment') return undefined
+  const { assignmentEntityId } = instance.source
+  const assignment = editor.draftSnapshot.media.assignments.find((candidate) => candidate.entityId === assignmentEntityId)
   const reference = assignment ? editor.draftSnapshot.media.references.find((candidate) => candidate.assetId === assignment.assetId) : undefined
   return {
     id: instance.instanceId,
@@ -586,10 +595,86 @@ const canDuplicateSelection = computed(() => selectedRuntimeObjects.value.some((
   !object.ux?.excludedProperties?.includes('media.duplicateReference')
   && (
     Boolean(object.ux?.collectionPath)
+    || object.kind === 'decoration'
     || (object.type === 'Image' && editor.draftSnapshot.media.assignments.some((assignment) => assignment.entityId === object.photoAreaId))
   )
   && !editor.objectState(object.id).locked
 )))
+
+const DECORATION_TARGET_SECTIONS: ReadonlyArray<readonly [string, string]> = [
+  ['portfolio', 'Portfolio'],
+  ['about', 'About'],
+  ['education', 'Education'],
+  ['college', 'College'],
+  ['shs', 'SHS'],
+  ['experience', 'Experience'],
+  ['certificate', 'Certificate'],
+  ['contact', 'Contact'],
+  ['contact-detail', 'Contact Detail'],
+  ['text-me', 'Text Me']
+]
+
+const elementsSectionOptions = computed<ElementsSectionOption[]>(() => (
+  DECORATION_TARGET_SECTIONS.map(([id, label]) => ({
+    id,
+    label,
+    count: sectionDecorationCount(editor.draftSnapshot, id)
+  }))
+))
+
+const activeElementsSectionId = computed(() => {
+  const selectedSec = selectedEntity.value ? normalizeEditorSectionId(selectedEntity.value.section) : ''
+  if (DECORATION_TARGET_SECTIONS.some(([id]) => id === selectedSec)) return selectedSec
+  return ''
+})
+
+function toggleElementsPanel(): void {
+  showElementsPanel.value = !showElementsPanel.value
+  if (showElementsPanel.value) showDesignSystem.value = false
+}
+
+function openDesignSystemPanel(): void {
+  showDesignSystem.value = true
+  showElementsPanel.value = false
+}
+
+async function insertDecorationFromPicker(payload: { sectionId: string; motifId: DecorationMotifId }): Promise<void> {
+  const { sectionId, motifId } = payload
+  const count = sectionDecorationCount(editor.draftSnapshot, sectionId)
+  if (count >= MAX_DECORATION_INSTANCES_PER_SECTION) {
+    saveStatus.value = `Maximum ${MAX_DECORATION_INSTANCES_PER_SECTION} decorative elements reached in this section.`
+    return
+  }
+  const motif = getDecorationMotif(motifId)
+  const isDarkSection = sectionId === 'portfolio' || sectionId === 'contact' || sectionId === 'contact-detail'
+  const darkColorNeedsLightContrast = ['#8d363a', '#d62828', '#7a8b5c'].includes(motif.defaultColor.toLowerCase())
+  const x = 140 + (count % 8) * 26
+  const y = 140 + (count % 6) * 26
+  try {
+    const result = insertDecorationInstanceChanges(editor.draftSnapshot, {
+      section: sectionId,
+      motifId,
+      layout: { x, y, width: motif.defaultWidth, height: motif.defaultHeight, rotation: motif.defaultRotation ?? 0, zIndex: 1 },
+      background: {
+        color: isDarkSection && darkColorNeedsLightContrast ? '#FFF0C0' : motif.defaultColor,
+        opacity: isDarkSection && motif.defaultOpacity < 0.25 ? 0.35 : motif.defaultOpacity,
+        ...(motif.defaultBlur !== undefined ? { blur: motif.defaultBlur } : {})
+      }
+    })
+    if (!editor.setProperties(result.instance.instanceId, result.changes, {
+      objectIds: [result.instance.instanceId],
+      interaction: 'insert-decoration'
+    }, 'INSERT_INSTANCE')) return
+    markEditorChanged()
+    await nextTick()
+    editor.registerObjects(editorEntities.value)
+    reconcileEditorInstances([result.instance.instanceId])
+    selectRegisteredObject(result.instance.instanceId)
+    saveStatus.value = `Added ${result.instance.label} (${count + 1}/${MAX_DECORATION_INSTANCES_PER_SECTION}).`
+  } catch (error) {
+    saveStatus.value = error instanceof Error ? error.message : 'Decorative element could not be added.'
+  }
+}
 const canDeleteSelection = computed(() => selectedRuntimeObjects.value.some((object) => !editor.objectState(object.id).locked && !object.ux?.disableDelete))
 const propertySearch = computed({
   get: () => editor.draftSnapshot.session.propertySearch,
@@ -1491,7 +1576,7 @@ async function initializeEditor(): Promise<void> {
           offlineBlobDataUrls.set(assetId, dataUrl)
         }
         editor.restoreWorkspace({
-          snapshot: persistedBackup.snapshot,
+          snapshot: upgradeSnapshotToManagedDecorations(persistedBackup.snapshot),
           revision: {
             draftRevisionId: persistedBackup.draftRevisionId,
             draftRevisionNumber: persistedBackup.draftRevisionNumber,
@@ -1513,7 +1598,7 @@ async function initializeEditor(): Promise<void> {
       } else {
         if (persistedBackup) clearPersistedUnsavedWorkspace()
         if (savedDraft) {
-          editor.initialize(savedDraft.revision.snapshot, {
+          editor.initialize(upgradeSnapshotToManagedDecorations(savedDraft.revision.snapshot), {
             draftRevisionId: savedDraft.revision.id,
             draftRevisionNumber: savedDraft.revision.revision_number,
             draftLockVersion: savedDraft.revision.lock_version,
@@ -1525,7 +1610,7 @@ async function initializeEditor(): Promise<void> {
           editor.draftMediaReferences = savedDraft.mediaReferences
           draftScope.value = savedDraft.revision.id
         } else {
-          editor.initialize(publishedSnapshot, {
+          editor.initialize(upgradeSnapshotToManagedDecorations(publishedSnapshot), {
             publishedRevisionNumber: published?.revision.revision_number ?? null,
             baseRevisionNumber: published?.revision.revision_number ?? null
           })
@@ -3094,7 +3179,7 @@ function beginCanvasPan(event: PointerEvent): void {
 const canResizeSelectedMedia = computed(() => {
   if (!editorReady.value || editor.selectedObjectIds.length !== 1 || !selectedEntity.value || selectedObjectLocked.value || selectedObjectHidden.value) return false
   const entity = selectedEntity.value
-  const isMediaOrFrame = entity.type === 'Image' || entity.kind === 'frame'
+  const isMediaOrFrame = entity.type === 'Image' || entity.kind === 'frame' || entity.kind === 'decoration'
   return isMediaOrFrame && entity.capabilities.includes('media-dimensions')
 })
 
@@ -3443,9 +3528,25 @@ function endHandleRotate(): void {
   updateSelectedOutline()
 }
 
+function resolvePreviewHitTarget(event: { target: EventTarget | null; clientX: number; clientY: number }): HTMLElement | null {
+  const direct = (event.target as Element | null)?.closest<HTMLElement>('[data-editor-object-id]') ?? null
+  const directId = direct?.dataset.editorObjectId
+  const directObj = directId ? editor.objects.find((candidate) => candidate.id === directId) : undefined
+  // Foreground elements always retain click/drag priority over background decorations.
+  if (direct && directObj && directObj.type !== 'Background') return direct
+  if (typeof document.elementsFromPoint === 'function') {
+    for (const candidate of document.elementsFromPoint(event.clientX, event.clientY)) {
+      if (!(candidate instanceof Element)) continue
+      const decorEl = candidate.closest<HTMLElement>('[data-snapshot-instance-type="decoration"][data-editor-object-id]')
+      if (decorEl && previewRuntime.value?.contains(decorEl)) return decorEl
+    }
+  }
+  return direct
+}
+
 function beginPreviewPointer(event: PointerEvent): void {
   if ((event.target as HTMLElement).closest('[contenteditable="true"]')) return
-  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
+  const target = resolvePreviewHitTarget(event)
   const objectId = target?.dataset.editorObjectId
   if (!target || !objectId) {
     beginSelectionBox(event)
@@ -3600,7 +3701,7 @@ function clearSelection(): void {
 
 function selectPreviewEntity(event: MouseEvent): void {
   if (selectionBoxMoved) return
-  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
+  const target = resolvePreviewHitTarget(event)
   const entityId = target?.dataset.editorObjectId
   if (!entityId || !target) {
     clearSelection()
@@ -3630,7 +3731,7 @@ function handleCanvasScrollClick(event: MouseEvent): void {
   if (canvasScroll.value && event.target === canvasScroll.value) {
     if (event.offsetX > canvasScroll.value.clientWidth || event.offsetY > canvasScroll.value.clientHeight) return
   }
-  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
+  const target = resolvePreviewHitTarget(event)
   if (!target) clearSelection()
 }
 
@@ -3983,13 +4084,13 @@ async function duplicateSelectedObjects(): Promise<void> {
   saveStatus.value = 'Duplicating selected objects...'
   const sources = selectedRuntimeObjects.value.filter((object) => {
     if (editor.objectState(object.id).locked || object.ux?.excludedProperties?.includes('media.duplicateReference')) return false
-    if (object.ux?.collectionPath) return true
+    if (object.ux?.collectionPath || object.kind === 'decoration') return true
     return object.type === 'Image'
       && Boolean(object.photoAreaId)
       && editor.draftSnapshot.media.assignments.some((assignment) => assignment.entityId === object.photoAreaId)
   })
   if (!sources.length || !editor.selectedObjectId) {
-    saveStatus.value = 'Duplicate is available for media instances and repeatable objects declared by object metadata.'
+    saveStatus.value = 'Duplicate is available for media instances, decorative elements, and repeatable objects.'
     return
   }
   const imageInputs = sources.flatMap<DuplicateImageInstanceInput>((object) => {
@@ -4003,18 +4104,49 @@ async function duplicateSelectedObjects(): Promise<void> {
       fallbackLayout
     }] : []
   })
+  const decorationSourceIds = sources.filter((object) => object.kind === 'decoration').map((object) => object.id)
   let instanceDuplicates: ReturnType<typeof duplicateImageInstancesChanges>
+  const decorationDuplicateIds: string[] = []
+  const decorationChangesMap = new Map<string, EditorValue>()
   try {
     instanceDuplicates = duplicateImageInstancesChanges(editor.draftSnapshot, imageInputs)
+    if (decorationSourceIds.length) {
+      const working = cloneEditorData(editor.draftSnapshot)
+      const applyLocal = (path: string, val: EditorValue) => {
+        const parts = path.split('.')
+        let parent = working as unknown as Record<string, unknown>
+        for (const part of parts.slice(0, -1)) {
+          if (!parent[part] || typeof parent[part] !== 'object' || Array.isArray(parent[part])) parent[part] = {}
+          parent = parent[part] as Record<string, unknown>
+        }
+        const leaf = parts.at(-1)
+        if (!leaf) return
+        if (val === undefined) delete parent[leaf]
+        else parent[leaf] = cloneEditorData(val)
+      }
+      for (const ch of instanceDuplicates.changes) applyLocal(ch.propertyPath, ch.nextValue)
+      for (const sourceId of decorationSourceIds) {
+        const dup = duplicateDecorationInstanceChanges(working, sourceId, 24)
+        if (!dup) continue
+        decorationDuplicateIds.push(dup.instance.instanceId)
+        for (const ch of dup.changes) {
+          applyLocal(ch.propertyPath, ch.nextValue)
+          decorationChangesMap.set(ch.propertyPath, cloneEditorData(ch.nextValue))
+        }
+      }
+    }
   } catch (error) {
-    saveStatus.value = error instanceof Error ? error.message : 'The selected image could not be duplicated.'
+    saveStatus.value = error instanceof Error ? error.message : 'The selected object could not be duplicated.'
     return
   }
   const reserved = new Set(editor.objects.map((object) => object.id))
   const pairs: Array<{ sourceId: string; duplicateId: string }> = []
-  const changes: Array<{ propertyPath: string; nextValue: EditorValue }> = [...instanceDuplicates.changes]
+  const mergedInstanceChanges = new Map<string, EditorValue>()
+  for (const ch of instanceDuplicates.changes) mergedInstanceChanges.set(ch.propertyPath, ch.nextValue)
+  for (const [path, val] of decorationChangesMap) mergedInstanceChanges.set(path, val)
+  const changes: Array<{ propertyPath: string; nextValue: EditorValue }> = [...mergedInstanceChanges].map(([propertyPath, nextValue]) => ({ propertyPath, nextValue }))
   const byPath = new Map<string, EditorObject[]>()
-  for (const source of sources.filter((object) => object.type !== 'Image')) {
+  for (const source of sources.filter((object) => object.type !== 'Image' && object.kind !== 'decoration')) {
     const path = source.ux?.collectionPath
     if (path) byPath.set(path, [...(byPath.get(path) ?? []), source])
   }
@@ -4042,12 +4174,13 @@ async function duplicateSelectedObjects(): Promise<void> {
     }
   }
   for (const pair of pairs) changes.push(...cloneResponsiveObjectChanges(editor.draftSnapshot, pair.sourceId, pair.duplicateId))
-  const duplicateIds = [...instanceDuplicates.instances.map((instance) => instance.instanceId), ...pairs.map((pair) => pair.duplicateId)]
+  const duplicateIds = [...instanceDuplicates.instances.map((instance) => instance.instanceId), ...decorationDuplicateIds, ...pairs.map((pair) => pair.duplicateId)]
+  const hasInstanceDuplicates = instanceDuplicates.instances.length > 0 || decorationDuplicateIds.length > 0
   if (!duplicateIds.length || !editor.setProperties(editor.selectedObjectId, changes, {
     objectIds: [...sources.map((object) => object.id), ...duplicateIds],
     duplicatedObjectIds: duplicateIds,
-    interaction: instanceDuplicates.instances.length ? 'duplicate-instance' : 'duplicate-object'
-  }, instanceDuplicates.instances.length ? 'DUPLICATE_INSTANCE' : 'DUPLICATE_OBJECT')) {
+    interaction: hasInstanceDuplicates ? 'duplicate-instance' : 'duplicate-object'
+  }, hasInstanceDuplicates ? 'DUPLICATE_INSTANCE' : 'DUPLICATE_OBJECT')) {
     saveStatus.value = 'No metadata-declared object could be duplicated.'
     return
   }
@@ -4068,12 +4201,20 @@ async function duplicateSelectedObjects(): Promise<void> {
 async function deleteSelectedObjects(): Promise<void> {
   const sources = selectedRuntimeObjects.value.filter((object) => !editor.objectState(object.id).locked && !object.ux?.disableDelete)
   if (!sources.length || !editor.selectedObjectId) return
-  const dynamicDeleteIds = sources.filter((object) => object.ux?.dynamicInstance).map((object) => object.id)
+  const dynamicSources = sources.filter((object) => object.ux?.dynamicInstance)
+  const dynamicDeleteIds = dynamicSources.map((object) => object.id)
   if (dynamicDeleteIds.length) {
+    const onlyDecorations = dynamicSources.every((object) => object.kind === 'decoration')
     const accepted = await productFeedback.confirm({
-      title: `Delete ${dynamicDeleteIds.length === 1 ? 'this image' : 'these images'}?`,
-      message: 'Only the page instance will be deleted. Media Library assets remain available.',
-      confirmLabel: dynamicDeleteIds.length === 1 ? 'Delete Image' : 'Delete Images',
+      title: onlyDecorations
+        ? `Delete ${dynamicDeleteIds.length === 1 ? 'this element' : 'these elements'}?`
+        : `Delete ${dynamicDeleteIds.length === 1 ? 'this image' : 'these images'}?`,
+      message: onlyDecorations
+        ? 'The decorative element will be removed from this section. You can undo with Ctrl+Z or re-add it anytime from Elements.'
+        : 'Only the page instance will be deleted. Media Library assets remain available.',
+      confirmLabel: onlyDecorations
+        ? (dynamicDeleteIds.length === 1 ? 'Delete Element' : 'Delete Elements')
+        : (dynamicDeleteIds.length === 1 ? 'Delete Image' : 'Delete Images'),
       cancelLabel: 'Cancel',
       tone: 'danger'
     })
@@ -4399,7 +4540,7 @@ function moveSelectionLayer(direction: 'front' | 'back'): void {
 }
 
 function openPreviewContextMenu(event: MouseEvent): void {
-  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
+  const target = resolvePreviewHitTarget(event)
   const entityId = target?.dataset.editorObjectId
   if (entityId && !editor.selectedObjectIds.includes(entityId)) selectEntity(entityId, target)
   const bounds = canvasContainer.value?.getBoundingClientRect()
@@ -4412,6 +4553,8 @@ function closeContextMenuOnOutside(event: PointerEvent): void {
 }
 
 function editableTextTarget(target: HTMLElement, boundary: HTMLElement): HTMLElement | null {
+  const explicit = boundary.querySelector<HTMLElement>('[data-inline-editable-text]')
+  if (explicit) return explicit
   if (!['IMG', 'SVG', 'PATH', 'INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) && !target.querySelector('svg') && target.textContent?.trim()) return target
   return boundary.querySelector<HTMLElement>('h1,h2,h3,h4,h5,h6,p,a,button,span')
 }
@@ -5049,7 +5192,8 @@ function cancelLibrarySwitch(): void {
           </select>
         </label>
         <button type="button" class="open-source-button" aria-label="Open draft or favorite" @click="showOpenModal = true">+</button>
-        <button type="button" class="open-design-button" aria-label="Open Design System" @click="showDesignSystem = true"><Palette :size="15" /></button>
+        <button type="button" class="open-design-button" aria-label="Open Design System" title="Design System" @click="openDesignSystemPanel"><Palette :size="15" /></button>
+        <button type="button" class="open-elements-button" :class="{ active: showElementsPanel }" aria-label="Open Decorative Elements" title="Decorative Elements" data-open-elements-button="true" @click="toggleElementsPanel"><Sparkles :size="15" /><span>Elements</span></button>
       </div>
       <div v-if="selectedObjectCount > 1" class="selection-toolbar" role="toolbar" aria-label="Multi-selection alignment">
         <span>{{ selectedObjectCount }} objects</span>
@@ -5161,6 +5305,14 @@ function cancelLibrarySwitch(): void {
       :current-asset-id="assetPickerMode === 'replace' ? selectedMediaAssignment?.assetId : null"
       @close="closeMediaAssetPicker"
       @apply="void applyPickerAsset($event)"
+    />
+
+    <ElementsPickerPanel
+      :open="showElementsPanel"
+      :active-section-id="activeElementsSectionId"
+      :sections="elementsSectionOptions"
+      @close="showElementsPanel = false"
+      @insert="void insertDecorationFromPicker($event)"
     />
 
     <DesignSystemPanel
@@ -5323,6 +5475,7 @@ function cancelLibrarySwitch(): void {
 .breakpoint-toolbar { display: flex; align-items: center; padding: .2rem; border: 1px solid rgba(232,222,208,.95); border-radius: 999px; background: rgba(255,255,255,.94); box-shadow: 0 .25rem .8rem rgba(73,54,47,.06); }.breakpoint-toolbar button { min-width: 2.35rem; height: 1.55rem; border: 0; border-radius: 999px; padding: 0 .38rem; background: transparent; color: #8a756b; font: 800 .56rem/1 system-ui; cursor: pointer; }.breakpoint-toolbar button:hover { color: #8d363a; background: #fff5eb; }.breakpoint-toolbar button.active { background: #a95664; color: #fff; box-shadow: 0 .2rem .5rem rgba(141,54,58,.22); }
 .open-source-button { width: 2rem; height: 2rem; border: 1px solid #e8ded0; border-radius: 50%; background: #fff5eb; color: #8d363a; font-size: 1.4rem; line-height: 1; cursor: pointer; }
 .open-design-button { display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid #e8ded0; border-radius: 50%; background: #fff5eb; color: #8d363a; cursor: pointer; }
+.open-elements-button { display: inline-flex; align-items: center; gap: .32rem; height: 2rem; padding: 0 .68rem; border: 1px solid #e8ded0; border-radius: 999px; background: #fff5eb; color: #8d363a; font-size: .72rem; font-weight: 700; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }.open-elements-button:hover { background: #f9eadb; border-color: #d6b69d; }.open-elements-button.active { background: #8d363a; border-color: #8d363a; color: #fffaf4; }
 .selection-toolbar { position: absolute; z-index: 1001; top: 3.15rem; left: .75rem; right: .75rem; display: flex; align-items: center; gap: .3rem; width: max-content; max-width: calc(100% - 1.5rem); padding: .38rem .45rem; overflow-x: auto; border: 1px solid rgba(232,222,208,.96); border-radius: 12px; background: rgba(255,253,247,.96); box-shadow: 0 .45rem 1.25rem rgba(73,54,47,.11); color: #5a3e35; scrollbar-width: thin; }.selection-toolbar > span { padding: 0 .35rem; white-space: nowrap; color: #8d5960; font-size: .68rem; font-weight: 800; }.selection-toolbar button { flex: 0 0 auto; min-width: 1.85rem; height: 1.85rem; border: 1px solid rgba(73,54,47,.13); border-radius: 7px; background: #fff8ef; color: #684e45; font-size: .62rem; font-weight: 900; cursor: pointer; }.selection-toolbar button:hover:not(:disabled) { border-color: #c98a8f; background: #fff1e8; color: #8d363a; }.selection-toolbar button:disabled { cursor: not-allowed; opacity: .4; }.selection-spacing { display: flex; align-items: center; gap: .3rem; padding-left: .3rem; color: #80675d; font-size: .6rem; font-weight: 800; }.selection-spacing :deep(.property-input) { width: 4.8rem; }.selection-spacing :deep(input) { border-color: rgba(73,54,47,.17); padding: .34rem .4rem; background: #fff; color: inherit; font: 700 .65rem system-ui; }.selection-spacing :deep(.numeric-scrub) { width: 1.4rem; }
 .editor-recovery { position: absolute; z-index: 1002; inset: 4rem auto auto 50%; transform: translateX(-50%); width: min(90%,440px); padding: 1rem; border: 1px solid #d99898; border-radius: 16px; background: #fffaf4; color: #8d363a; box-shadow: 0 1rem 2rem rgba(73,54,47,.15); }
 .editor-recovery p { margin: 0 0 .35rem; }.editor-recovery small { display: block; margin-bottom: .75rem; }.editor-recovery button { border: 1px solid #e8ded0; border-radius: 10px; padding: .6rem 1rem; background: #fff5eb; color: #5a3e35; cursor: pointer; }
@@ -5344,6 +5497,7 @@ function cancelLibrarySwitch(): void {
 .editor-rotate-icon { width: var(--rotate-icon-size, 15px); height: var(--rotate-icon-size, 15px); }
 .editor-rotate-badge { position: absolute; top: calc(100% + var(--rotate-handle-offset, 26px) + var(--rotate-handle-size, 28px) + 6px); left: 50%; padding: 2px 7px; border-radius: 999px; background: #3f2b25; color: #fffaf4; font: 700 12px/1.2 system-ui,sans-serif; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
 .editor-preview-runtime :deep([data-editor-object-id]) { cursor: pointer; outline-offset: 3px; user-select: none; }
+.editor-preview-runtime :deep(.snapshot-dynamic-decoration) { pointer-events: auto !important; cursor: pointer; }
 .editor-preview-runtime :deep([data-editor-object-id]:hover) { outline: 1px dashed rgba(184,91,105,.55); }
 .editor-preview-runtime :deep(.editor-preview-selected) { outline: 1.5px solid rgba(184,91,105,.78) !important; outline-offset: 3px !important; }.editor-preview-runtime :deep(.editor-preview-selected--primary) { outline-width: 3px !important; outline-color: rgba(184,91,105,.98) !important; outline-offset: 4px !important; }
 .editor-preview-runtime :deep(.editor-media-drop-target) { outline: 4px solid rgba(172,78,94,.98) !important; outline-offset: 6px !important; border-radius: 9px; background: rgba(255,244,236,.12) !important; box-shadow: 0 0 0 5px rgba(255,255,255,.72),0 0 0 9px rgba(172,78,94,.18); }

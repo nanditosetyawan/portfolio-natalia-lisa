@@ -29,6 +29,12 @@ const sectionBackgroundUxPolicy: EditorObjectUxMetadata = {
   disableDelete: true
 }
 
+const accentColorOnlyUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: ['divider', 'position', 'rotate', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+  visibleProperties: ['runtime.backgroundColor'],
+  disableDelete: true
+}
+
 const certificateCardUxPolicy: EditorObjectUxMetadata = {
   excludedCapabilities: ['container', 'position', 'media-insert', 'layout', 'effects', 'rotate', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
   excludedProperties: ['position.width', 'position.height'],
@@ -103,7 +109,10 @@ function resolveFixedUxPolicy(id: string, section?: string, objectType?: EditorO
 /** Centralized UX policy for fixed section backgrounds and ContactDetail & Text Me entities. */
 export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
   'portfolio-section-bg': sectionBackgroundUxPolicy,
+  'portfolio-scroll-arrow': accentColorOnlyUxPolicy,
   'about-section-bg': sectionBackgroundUxPolicy,
+  'about-p2-accent-bar': accentColorOnlyUxPolicy,
+  'about-torn-edge': accentColorOnlyUxPolicy,
   'education-section-bg': sectionBackgroundUxPolicy,
   'education-toga-icon': {
     excludedCapabilities: ['content', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
@@ -117,18 +126,20 @@ export const contactDetailUxPolicies: Record<string, EditorObjectUxMetadata> = {
   },
   'college-section-bg': sectionBackgroundUxPolicy,
   'college-deco-badge': {
-    excludedCapabilities: ['content', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedCapabilities: ['media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     excludedProperties: ['runtime.textAlign'],
     disableDelete: true
   },
   'shs-section-bg': sectionBackgroundUxPolicy,
   'shs-deco-badge': {
-    excludedCapabilities: ['content', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+    excludedCapabilities: ['media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     excludedProperties: ['runtime.textAlign'],
     disableDelete: true
   },
   'experience-section-bg': sectionBackgroundUxPolicy,
+  'experience-timeline': accentColorOnlyUxPolicy,
   'certificate-section-bg': sectionBackgroundUxPolicy,
+  'certificate-title-divider': accentColorOnlyUxPolicy,
   'certificate-behavior': {
     excludedCapabilities: ['typography', 'font-hover', 'media-insert', 'layout', 'position', 'rotate', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
     disableDelete: true
@@ -318,7 +329,9 @@ export function createEditorObject(candidate: EditorObjectCandidate, order: numb
   const socialIconCapabilities = isContactSocialIconEntityId(candidate.id) || candidate.id === 'contact-detail-welcome-group' ? ['social-icons'] : []
   const messageFieldCapabilities = isContactMessageFieldEntityId(candidate.id) ? ['message-field'] : []
   const capabilities = [...new Set([...typeRegistration.capabilities, ...photoFrameCapabilities, ...socialIconCapabilities, ...messageFieldCapabilities, ...(candidate.capabilities ?? [])])]
-  const fixedPolicy = resolveFixedUxPolicy(candidate.id, candidate.section, objectType)
+  const fixedPolicy = candidate.kind === 'decoration' || candidate.ux?.dynamicInstance
+    ? undefined
+    : resolveFixedUxPolicy(candidate.id, candidate.section, objectType)
   const mergedUx: EditorObjectUxMetadata | undefined = fixedPolicy
     ? {
       ...fixedPolicy,

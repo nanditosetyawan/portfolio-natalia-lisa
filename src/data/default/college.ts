@@ -9,10 +9,12 @@ export interface CollegeItem {
 }
 
 export interface DefaultCollege {
+  badgeText?: string
   items: CollegeItem[]
 }
 
 export const defaultCollege: DefaultCollege = {
+  badgeText: 'COLLEGE',
   items: [
     {
       id: 'college-1',

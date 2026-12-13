@@ -278,7 +278,7 @@ export function restoreMobileDynamicQueues(root: HTMLElement): void {
           child instanceof HTMLElement && child.dataset.snapshotInstanceLayer === sectionId
         )
       : null
-    for (const img of queue.querySelectorAll<HTMLElement>('[data-snapshot-instance-id]')) {
+    for (const img of queue.querySelectorAll<HTMLElement>('[data-snapshot-instance-id][data-snapshot-instance-type="image"]')) {
       img.style.position = 'absolute'
       img.style.inset = '0 auto auto 0'
       img.style.maxWidth = 'none'
@@ -335,14 +335,14 @@ export function applyMobileDynamicImageLayout(
     if (!sectionId) continue
 
     if (MOBILE_HIDDEN_DYNAMIC_SECTIONS.has(sectionId)) {
-      for (const el of section.querySelectorAll<HTMLElement>('[data-snapshot-instance-layer], [data-snapshot-instance-id]')) {
+      for (const el of section.querySelectorAll<HTMLElement>('[data-snapshot-instance-layer], [data-snapshot-instance-id][data-snapshot-instance-type="image"]')) {
         el.style.display = 'none'
         el.dataset.mobileHiddenDynamic = 'true'
       }
       continue
     }
 
-    const candidates = [...section.querySelectorAll<HTMLElement>('[data-snapshot-instance-id]')]
+    const candidates = [...section.querySelectorAll<HTMLElement>('[data-snapshot-instance-id][data-snapshot-instance-type="image"]')]
       .filter((el) => {
         const id = el.dataset.snapshotInstanceId
         return Boolean(id && !snapshot.layout[responsiveSnapshotEntityId('mobile', id)])

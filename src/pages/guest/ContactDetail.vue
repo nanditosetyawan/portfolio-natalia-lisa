@@ -662,6 +662,8 @@ const handleSubmit = async () => {
 }
 
 .contact2-container {
+  position: relative;
+  z-index: 2;
   max-width: 1200px;
   width: 100%;
   display: flex;
@@ -819,6 +821,8 @@ const handleSubmit = async () => {
 }
 
 .message-container {
+  position: relative;
+  z-index: 2;
   max-width: 1200px;
   width: 100%;
   display: flex;

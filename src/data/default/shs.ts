@@ -9,10 +9,12 @@ export interface SHSItem {
 }
 
 export interface DefaultSHS {
+  badgeText?: string
   items: SHSItem[]
 }
 
 export const defaultSHS: DefaultSHS = {
+  badgeText: 'SHS',
   items: [
     {
       id: 'shs-1',

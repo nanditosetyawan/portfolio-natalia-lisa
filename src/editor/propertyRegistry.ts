@@ -375,8 +375,8 @@ const entries: PropertyRegistryEntry[] = [
   defineProperty({ propertyKey: 'position.width', category: 'layout', categoryLabel: 'BOX PARAGRAF', categoryOrder: 30, label: 'Width', control: 'text', type: 'string', order: 80, rowKey: 'position-size', commandType: 'SET_PROPERTY', capability: 'position', propertyPath: 'width', databaseMapping: snapshot('layout.{entityId}.width'), defaultValue: '', validation: validCssLength(true, true), previewUpdater: stylePreview('width', cssLength), styleKey: 'layout.width' }),
   defineProperty({ propertyKey: 'position.height', category: 'layout', categoryLabel: 'BOX PARAGRAF', categoryOrder: 30, label: 'Height', control: 'text', type: 'string', order: 90, rowKey: 'position-size', commandType: 'SET_PROPERTY', capability: 'position', propertyPath: 'height', databaseMapping: snapshot('layout.{entityId}.height'), defaultValue: '', validation: validCssLength(true, true), previewUpdater: stylePreview('height', cssLength), styleKey: 'layout.height' }),
   defineProperty({ propertyKey: 'position.rotation', category: 'layout', categoryLabel: 'BOX PARAGRAF', categoryOrder: 30, label: 'Rotation', control: 'number', type: 'number', order: 100, commandType: 'SET_PROPERTY', capability: 'position', propertyPath: 'rotation', databaseMapping: snapshot('layout.{entityId}.rotation'), defaultValue: 0, validation: validRotation, visibilityRule: ({ entity }) => entity.capabilities.includes('rotate'), minimum: -36000, maximum: 36000, step: 1, previewUpdater: stylePreview('rotate', cssRotation), styleKey: 'layout.rotation' }),
-  defineProperty({ propertyKey: 'layer.bringFront', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, label: 'Bring Front', control: 'button', type: 'metadata', order: 95, rowKey: 'layer-order', commandType: 'REORDER', capability: 'position', propertyPath: 'zIndex', databaseMapping: action('bring-front'), defaultValue: '', validation: validMetadata, visibilityRule: ({ entity }) => ['Text', 'Image', 'Icon'].includes(entity.objectType) || entity.entityId === 'contact-cta', helperText: 'Move one layer forward.', searchTerms: ['z-index', 'layer', 'front', 'depan', 'order'], copyable: false }),
-  defineProperty({ propertyKey: 'layer.sendBack', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, label: 'Send Back', control: 'button', type: 'metadata', order: 96, rowKey: 'layer-order', commandType: 'REORDER', capability: 'position', propertyPath: 'zIndex', databaseMapping: action('send-back'), defaultValue: '', validation: validMetadata, visibilityRule: ({ entity }) => ['Text', 'Image', 'Icon'].includes(entity.objectType) || entity.entityId === 'contact-cta', helperText: 'Move one layer back.', searchTerms: ['z-index', 'layer', 'back', 'belakang', 'order'], copyable: false }),
+  defineProperty({ propertyKey: 'layer.bringFront', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, label: 'Bring Front', control: 'button', type: 'metadata', order: 95, rowKey: 'layer-order', commandType: 'REORDER', capability: 'position', propertyPath: 'zIndex', databaseMapping: action('bring-front'), defaultValue: '', validation: validMetadata, visibilityRule: ({ entity }) => ['Text', 'Image', 'Icon'].includes(entity.objectType) || entity.entityId === 'contact-cta' || entity.kind === 'decoration', helperText: 'Move one layer forward.', searchTerms: ['z-index', 'layer', 'front', 'depan', 'order'], copyable: false }),
+  defineProperty({ propertyKey: 'layer.sendBack', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, label: 'Send Back', control: 'button', type: 'metadata', order: 96, rowKey: 'layer-order', commandType: 'REORDER', capability: 'position', propertyPath: 'zIndex', databaseMapping: action('send-back'), defaultValue: '', validation: validMetadata, visibilityRule: ({ entity }) => ['Text', 'Image', 'Icon'].includes(entity.objectType) || entity.entityId === 'contact-cta' || entity.kind === 'decoration', helperText: 'Move one layer back.', searchTerms: ['z-index', 'layer', 'back', 'belakang', 'order'], copyable: false }),
   defineProperty({ propertyKey: 'social.color', category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, categoryDefaultOpen: true, label: 'Icon color', control: 'color', type: 'color', order: 10, commandType: 'SET_PROPERTY', capability: 'social-icons', propertyPath: 'color', databaseMapping: snapshot('backgrounds.{entityId}.color'), defaultValue: '#FAF9F5', validation: validColor, visibilityRule: ({ entity }) => isContactSocialIconEntityId(entity.entityId), previewUpdater: stylePreview('--social-icon-bg'), styleKey: 'background.color', searchTerms: ['icon', 'color', 'warna', 'social'] }),
   defineProperty({ propertyKey: 'social.size', category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, categoryDefaultOpen: true, label: 'Icon size', control: 'text', type: 'string', order: 20, commandType: 'SET_PROPERTY', capability: 'social-icons', propertyPath: 'fontSize', databaseMapping: snapshot('typography.{entityId}.fontSize'), defaultValue: '44px', validation: validCssLength(false, true), visibilityRule: ({ entity }) => isContactSocialIconEntityId(entity.entityId), previewUpdater: stylePreview('--social-icon-size', cssLength), styleKey: 'typography.fontSize', searchTerms: ['icon', 'size', 'ukuran', 'social'] }),
   defineProperty({ propertyKey: 'field.backgroundColor', category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, categoryDefaultOpen: true, label: 'Field color', control: 'color', type: 'color', order: 75, rowKey: 'field-colors', commandType: 'SET_PROPERTY', capability: 'message-field', propertyPath: 'color', databaseMapping: snapshot('backgrounds.{entityId}.color'), defaultValue: '#FAF9F5', validation: validColor, previewUpdater: stylePreview('--contact-field-bg'), styleKey: 'background.color', searchTerms: ['field', 'background', 'color', 'warna', 'input'] }),
@@ -431,13 +431,34 @@ const entries: PropertyRegistryEntry[] = [
   defineProperty({ propertyKey: 'runtime.textAlign', category: 'layout', label: 'Text align', control: 'select', type: 'enum', order: 902, commandType: 'SET_PROPERTY', capability: 'typography', propertyPath: 'textAlign', databaseMapping: snapshot('typography.{entityId}.textAlign'), defaultValue: 'left', validation: validEnum(['left', 'center', 'right', 'justify']), previewUpdater: stylePreview('text-align'), visibilityRule: hidden, styleKey: 'typography.textAlign' }),
   defineProperty({ propertyKey: 'runtime.positionMode', category: 'position', label: 'Position mode', control: 'select', type: 'enum', order: 903, commandType: 'SET_PROPERTY', capability: 'position', propertyPath: 'positionMode', databaseMapping: snapshot('layout.{entityId}.positionMode'), defaultValue: 'flow', validation: validEnum(['flow', 'absolute']), previewUpdater: stylePreview('position', (value) => value === 'absolute' ? 'absolute' : ''), visibilityRule: hidden, styleKey: 'layout.positionMode' }),
   defineProperty({ propertyKey: 'runtime.zIndex', category: 'position', label: 'Layer order', control: 'number', type: 'number', order: 904, commandType: 'SET_PROPERTY', capability: 'position', propertyPath: 'zIndex', databaseMapping: snapshot('layout.{entityId}.zIndex'), defaultValue: 0, validation: validNumber(-10000, 10000), previewUpdater: zIndexPreview, visibilityRule: hidden, styleKey: 'layout.zIndex' }),
-  defineProperty({ propertyKey: 'runtime.backgroundColor', category: 'effects', label: 'Background color', control: 'color', type: 'color', order: 905, commandType: 'SET_PROPERTY', capability: 'background', propertyPath: 'color', databaseMapping: snapshot('backgrounds.{entityId}.color'), defaultValue: 'transparent', validation: validColor, previewUpdater: {
-    styles: ['background-color', '--contact-field-bg'],
+  defineProperty({ propertyKey: 'runtime.backgroundColor', category: 'effects', label: 'Color', control: 'color', type: 'color', order: 905, commandType: 'SET_PROPERTY', capability: 'background', propertyPath: 'color', databaseMapping: snapshot('backgrounds.{entityId}.color'), defaultValue: 'transparent', validation: validColor, previewUpdater: {
+    styles: ['background-color', 'color', '--contact-field-bg', '--timeline-accent-color', '--timeline-dot-color', '--divider-accent-color'],
     update: ({ element, entityId, setStyle }, value) => {
       const color = value === undefined || value === null ? '' : String(value)
+      if (element?.dataset.snapshotInstanceType === 'decoration') {
+        setStyle('background-color', '')
+        setStyle('color', color)
+        return
+      }
       if (entityId === 'contact-detail-message-fields') {
         setStyle('background-color', '')
         setStyle('--contact-field-bg', color)
+        return
+      }
+      if (entityId === 'portfolio-scroll-arrow') {
+        setStyle('background-color', '')
+        setStyle('color', color)
+        return
+      }
+      if (entityId === 'experience-timeline') {
+        setStyle('background-color', '')
+        setStyle('--timeline-accent-color', color)
+        setStyle('--timeline-dot-color', color)
+        return
+      }
+      if (entityId === 'certificate-title-divider') {
+        setStyle('background-color', '')
+        setStyle('--divider-accent-color', color)
         return
       }
       setStyle('--contact-field-bg', '')

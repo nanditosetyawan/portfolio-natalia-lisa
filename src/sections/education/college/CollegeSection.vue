@@ -50,7 +50,7 @@ const selectedFrameId = computed(() => {
         fontFamily: vConfig.decoText.fontFamily
       }"
     >
-      <span>C</span><span>O</span><span>L</span><span>L</span><span>E</span><span>G</span><span>E</span>
+      <span class="badge-text" data-inline-editable-text>{{ site.current.content.college.badgeText ?? 'COLLEGE' }}</span>
       <div class="deco-lines" aria-hidden="true">
         <span></span><span></span><span></span>
       </div>
@@ -314,7 +314,7 @@ const selectedFrameId = computed(() => {
 
 .college-deco-text {
   position: absolute;
-  z-index: 4;
+  z-index: 8;
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: flex-start;
@@ -325,6 +325,7 @@ const selectedFrameId = computed(() => {
   line-height: 0.85;
   font-family: 'Inter', system-ui, sans-serif;
   text-shadow: 2px 2px 0 rgba(141, 54, 58, 0.15);
+  white-space: nowrap;
   user-select: none;
   transition: color 0.2s ease;
 }
@@ -345,6 +346,7 @@ const selectedFrameId = computed(() => {
   gap: 0.06em;
   margin-top: 0.06em;
   margin-left: 0.06em;
+  pointer-events: none;
 }
 
 .college-deco-text .deco-lines span {

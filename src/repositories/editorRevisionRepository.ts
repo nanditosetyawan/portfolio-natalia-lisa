@@ -611,7 +611,7 @@ export class SupabaseEditorPublishRepository implements EditorPublishRepository 
       if (error instanceof PublishValidationError) throw error
       const message = error instanceof Error ? error.message : 'Publish failed.'
       if (/changed|older Published revision|40001|409/i.test(message)) throw new PublishConflictError(message)
-      if (/Snapshot|media|image|required|invalid|missing|MIME|Draft revision/i.test(message)) throw new PublishValidationError([message])
+      if (/Snapshot|media|image|required|invalid|missing|MIME|Draft revision|instance|decorative|section exceeds/i.test(message)) throw new PublishValidationError([message])
       throw error
     }
   }

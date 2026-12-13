@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
             </svg>
           </div>
         </h2>
-        <div class="title-line-divider" aria-hidden="true" :style="{
+        <div class="title-line-divider" data-entity-id="certificate-title-divider" aria-hidden="true" :style="{
           display: vConfig.titleLineDivider.display,
           alignItems: vConfig.titleLineDivider.alignItems,
           justifyContent: vConfig.titleLineDivider.justifyContent,
@@ -419,7 +419,7 @@ onBeforeUnmount(() => {
           <div class="line-segment" :style="{
             flexGrow: vConfig.lineSegment.flexGrow,
             height: vConfig.lineSegment.height,
-            backgroundColor: vConfig.lineSegment.backgroundColor,
+            backgroundColor: `var(--divider-accent-color, ${vConfig.lineSegment.backgroundColor})`,
             opacity: vConfig.lineSegment.opacity
           }"></div>
           <div class="line-gap" :style="{
@@ -429,7 +429,7 @@ onBeforeUnmount(() => {
           <div class="line-segment" :style="{
             flexGrow: vConfig.lineSegment.flexGrow,
             height: vConfig.lineSegment.height,
-            backgroundColor: vConfig.lineSegment.backgroundColor,
+            backgroundColor: `var(--divider-accent-color, ${vConfig.lineSegment.backgroundColor})`,
             opacity: vConfig.lineSegment.opacity
           }"></div>
         </div>
@@ -793,11 +793,16 @@ onBeforeUnmount(() => {
   width: 240px;
   margin: 0 auto;
 }
+:global([data-editor-mode="true"] .certificate-section .title-line-divider) {
+  padding: 8px 0;
+  cursor: pointer;
+}
 .line-segment {
   flex-grow: 1;
   height: 1.5px;
-  background-color: #F28C38; /* Accent orange/brown */
+  background-color: var(--divider-accent-color, #F28C38); /* Accent orange/brown */
   opacity: 0.85;
+  transition: background-color 0.2s ease;
 }
 .line-gap {
   width: 36px;

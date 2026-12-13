@@ -1,6 +1,6 @@
 import { cloneCertificateCard, defaultCertificates } from '../data/default/certificates'
 import { createDefaultSiteSnapshot } from '../data/default/site'
-import { createEditorSnapshot, validateEditorSnapshot } from '../editor/editorSnapshot'
+import { createEditorSnapshot, upgradeSnapshotToManagedDecorations, validateEditorSnapshot } from '../editor/editorSnapshot'
 import type { EditorSnapshot, SnapshotEntityReference } from '../types/editorSnapshot'
 
 export const DEFAULT_RUNTIME_TEMPLATE_VERSION = 1 as const
@@ -58,7 +58,8 @@ function buildCanonicalDefaultSnapshot(): EditorSnapshot {
   addEntity(entities, 'certificate-behavior', 'Certificate', 'content', 'Slideshow behavior')
   snapshot.entities = [...entities.values()]
 
-  const validation = validateEditorSnapshot(snapshot)
+  const upgraded = upgradeSnapshotToManagedDecorations(snapshot)
+  const validation = validateEditorSnapshot(upgraded)
   if (!validation.valid || !validation.value) {
     throw new Error(`Built-in Default Runtime Snapshot is invalid: ${validation.errors.join(' ')}`)
   }

@@ -158,7 +158,7 @@ const wrapperTransform = computed(() => {
       </div>
 
       <!-- Scroll Arrow -->
-      <a href="#about" class="scroll-arrow" aria-label="Scroll to About section" :style="{ bottom: vConfig.scrollArrow.bottom, left: vConfig.scrollArrow.left, color: vConfig.scrollArrow.color }">
+      <a href="#about" class="scroll-arrow" data-entity-id="portfolio-scroll-arrow" aria-label="Scroll to About section" :style="{ bottom: vConfig.scrollArrow.bottom, left: vConfig.scrollArrow.left, color: vConfig.scrollArrow.color }">
         <ArrowDown :size="Number(vConfig.scrollArrow.size)" :stroke-width="1.5" />
       </a>
     </main>
@@ -248,12 +248,13 @@ const wrapperTransform = computed(() => {
 /* Scroll Arrow */
 .scroll-arrow {
   position: absolute;
+  z-index: 15;
   text-decoration: none;
   display: flex;
   align-items: center;
   justify-content: center;
   animation: bounce 2s ease-in-out infinite;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, color 0.2s ease;
 }
 
   .scroll-arrow:hover {

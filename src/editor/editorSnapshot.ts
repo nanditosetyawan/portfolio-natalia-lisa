@@ -5,6 +5,7 @@ import type { MediaUsage, PhotoAreaEntity } from '../types/site'
 import { validateRegisteredProperties } from './propertyRegistry'
 import { validateEncodedAnimationName } from './animationRegistry'
 import {
+  EDITOR_SNAPSHOT_LEGACY_SCHEMA_VERSION,
   EDITOR_SNAPSHOT_MINIMUM_SUPPORTED_VERSION,
   EDITOR_SNAPSHOT_READER_VERSION,
   EDITOR_SNAPSHOT_SCHEMA_VERSION,
@@ -13,10 +14,13 @@ import {
   type SnapshotValidationResult
 } from '../types/editorSnapshot'
 import {
+  MAX_DECORATION_INSTANCES_PER_SECTION,
+  MAX_DECORATION_INSTANCES_PER_SNAPSHOT,
   MAX_DYNAMIC_INSTANCES_PER_SECTION,
   MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT,
   normalizeEditorSectionId
 } from './editorInstances'
+import { buildDefaultDecorationSeeds, isDecorationMotifId } from './decorationCatalog'
 
 const clone = <T>(value: T): T => {
   try { return structuredClone(value) }
@@ -53,10 +57,13 @@ function entityReferences(snapshot: SiteSnapshot): SnapshotEntityReference[] {
       label: 'Profile'
     })
   }
+  references.push({ entityId: 'portfolio-scroll-arrow', section: 'Portfolio', kind: 'divider', label: 'Scroll arrow' })
   references.push({ entityId: 'about-section-bg', section: 'About', kind: 'background', label: 'About Background' })
   add(snapshot.content.about, 'About', 'content', 'About')
   snapshot.content.about.paragraphs.forEach((item) => add(item, 'About', 'content', 'Paragraph'))
   references.push(
+    { entityId: 'about-p2-accent-bar', section: 'About', kind: 'divider', label: 'Paragraph 2 accent bar' },
+    { entityId: 'about-torn-edge', section: 'About', kind: 'divider', label: 'Torn paper edge' },
     { entityId: 'about-foreground-portrait', section: 'About', kind: 'media', label: 'About portrait' },
     { entityId: 'about-frame-main', section: 'About', kind: 'media', label: 'Main frame' },
     { entityId: 'about-frame-back-2', section: 'About', kind: 'media', label: 'Back 2' }
@@ -75,12 +82,15 @@ function entityReferences(snapshot: SiteSnapshot): SnapshotEntityReference[] {
     references.push({ entityId: `${item.id}-description`, section: 'College', kind: 'text', label: `${item.school} description` })
   })
   references.push({ entityId: 'shs-section-bg', section: 'SHS', kind: 'background', label: 'SHS Background' })
+  references.push({ entityId: 'shs-deco-badge', section: 'SHS', kind: 'text', label: 'SHS badge' })
   snapshot.content.shs.items.forEach((item) => add(item, 'SHS', 'content', 'SHS'))
   references.push({ entityId: 'experience-section-bg', section: 'Experience', kind: 'background', label: 'Experience Background' })
+  references.push({ entityId: 'experience-timeline', section: 'Experience', kind: 'divider', label: 'Timeline rail & dot' })
   add(snapshot.content.experience, 'Experience', 'content', 'Experience')
   snapshot.content.experience.items.forEach((item) => add(item, 'Experience', 'content', 'Experience'))
   references.push({ entityId: 'certificate-section-bg', section: 'Certificate', kind: 'background', label: 'Certificate Background' })
   add(snapshot.content.certificate, 'Certificate', 'content', 'Certificate')
+  references.push({ entityId: 'certificate-title-divider', section: 'Certificate', kind: 'divider', label: 'Title divider line' })
   references.push({ entityId: 'contact-section-bg', section: 'Contact', kind: 'background', label: 'Contact Background' })
   add(snapshot.content.contact, 'Contact', 'content', 'Contact')
   const d = snapshot.content.contact.detail
@@ -111,7 +121,12 @@ function entityReferences(snapshot: SiteSnapshot): SnapshotEntityReference[] {
 export function createEditorSnapshot(snapshot: SiteSnapshot, revision: Partial<EditorSnapshot['revision']> = {}): EditorSnapshot {
   const references = entityReferences(snapshot)
   const created: EditorSnapshot = {
-    compatibility: { schemaVersion: EDITOR_SNAPSHOT_SCHEMA_VERSION, minimumReaderVersion: EDITOR_SNAPSHOT_MINIMUM_SUPPORTED_VERSION, maximumWriterVersion: EDITOR_SNAPSHOT_READER_VERSION },
+    // Emit v2 until Phase 4 activates managed decoration runtime rendering.
+    compatibility: {
+      schemaVersion: EDITOR_SNAPSHOT_LEGACY_SCHEMA_VERSION,
+      minimumReaderVersion: EDITOR_SNAPSHOT_MINIMUM_SUPPORTED_VERSION,
+      maximumWriterVersion: EDITOR_SNAPSHOT_LEGACY_SCHEMA_VERSION
+    },
     revision: { baseRevisionNumber: revision.baseRevisionNumber ?? null, draftRevisionNumber: revision.draftRevisionNumber ?? null },
     entities: references,
     instances: [],
@@ -133,6 +148,39 @@ export function createEditorSnapshot(snapshot: SiteSnapshot, revision: Partial<E
   }
   normalizeContactDetailSnapshot(created as unknown as Record<string, unknown>)
   return created
+}
+
+/**
+ * Non-destructively upgrades a v1/v2 snapshot to Schema v3 by seeding the 69
+ * default editable decorations once. Already-v3 snapshots are returned untouched
+ * (even when the admin has intentionally deleted all decorations down to 0).
+ */
+export function upgradeSnapshotToManagedDecorations(
+  snapshot: EditorSnapshot,
+  createdAt?: string
+): EditorSnapshot {
+  const next = clone(snapshot)
+  if (next.compatibility.schemaVersion >= EDITOR_SNAPSHOT_SCHEMA_VERSION) return next
+  const seeds = buildDefaultDecorationSeeds(createdAt)
+  const existingIds = new Set(next.instances.map((instance) => instance.instanceId))
+  for (const instance of seeds.instances) {
+    if (!existingIds.has(instance.instanceId)) {
+      next.instances.push(instance)
+      existingIds.add(instance.instanceId)
+    }
+    if (!next.layout[instance.instanceId]) {
+      next.layout[instance.instanceId] = seeds.layout[instance.instanceId]!
+    }
+    if (!next.backgrounds[instance.instanceId]) {
+      next.backgrounds[instance.instanceId] = seeds.backgrounds[instance.instanceId]!
+    }
+  }
+  next.compatibility = {
+    schemaVersion: EDITOR_SNAPSHOT_SCHEMA_VERSION,
+    minimumReaderVersion: EDITOR_SNAPSHOT_MINIMUM_SUPPORTED_VERSION,
+    maximumWriterVersion: EDITOR_SNAPSHOT_READER_VERSION
+  }
+  return next
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -225,12 +273,14 @@ export function validateEditorSnapshot(input: unknown): SnapshotValidationResult
   if (sourceSchemaVersion === 1 && !Array.isArray(normalized.instances)) normalized.instances = []
   if (!Array.isArray(normalized.instances)) errors.push('instances must be an array.')
   else {
-    if (normalized.instances.length > MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT) errors.push(`instances exceeds the maximum of ${MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT}.`)
     const fixedIds = new Set(Array.isArray(normalized.entities)
       ? normalized.entities.flatMap((entity) => isRecord(entity) && typeof entity.entityId === 'string' ? [entity.entityId] : [])
       : [])
     const instanceIds = new Set<string>()
-    const sectionCounts = new Map<string, number>()
+    const imageSectionCounts = new Map<string, number>()
+    const decorationSectionCounts = new Map<string, number>()
+    let totalImageInstances = 0
+    let totalDecorationInstances = 0
     normalized.instances.forEach((instance, index) => {
       if (!isRecord(instance)) {
         errors.push(`instances[${index}] is invalid.`)
@@ -238,25 +288,53 @@ export function validateEditorSnapshot(input: unknown): SnapshotValidationResult
       }
       const instanceId = typeof instance.instanceId === 'string' ? instance.instanceId : ''
       const sectionId = typeof instance.sectionId === 'string' ? normalizeEditorSectionId(instance.sectionId) : ''
-      if (!ENTITY_ID_PATTERN.test(instanceId)
-        || instance.type !== 'image'
-        || !ENTITY_ID_PATTERN.test(sectionId)
-        || !validString(instance.label, 128)
-        || typeof instance.order !== 'number'
-        || !Number.isInteger(instance.order)
-        || instance.order < 0
-        || instance.order > 100000
-        || !validString(instance.createdAt, 64)
-        || !Number.isFinite(Date.parse(String(instance.createdAt)))
-        || !isRecord(instance.source)
-        || instance.source.kind !== 'media-assignment'
-        || instance.source.assignmentEntityId !== instanceId) errors.push(`instances[${index}] is invalid.`)
+      const baseValid = ENTITY_ID_PATTERN.test(instanceId)
+        && (instance.type === 'image' || instance.type === 'decoration')
+        && ENTITY_ID_PATTERN.test(sectionId)
+        && validString(instance.label, 128)
+        && typeof instance.order === 'number'
+        && Number.isInteger(instance.order)
+        && instance.order >= 0
+        && instance.order <= 100000
+        && validString(instance.createdAt, 64)
+        && Number.isFinite(Date.parse(String(instance.createdAt)))
+        && isRecord(instance.source)
+
+      if (!baseValid) {
+        errors.push(`instances[${index}] is invalid.`)
+      } else if (instance.type === 'image') {
+        const source = instance.source as Record<string, unknown>
+        if (source.kind !== 'media-assignment' || source.assignmentEntityId !== instanceId) {
+          errors.push(`instances[${index}] is invalid.`)
+        }
+        totalImageInstances += 1
+        if (sectionId) imageSectionCounts.set(sectionId, (imageSectionCounts.get(sectionId) ?? 0) + 1)
+      } else {
+        const source = instance.source as Record<string, unknown>
+        const sourceKeysValid = Object.keys(source).every((key) => key === 'kind' || key === 'motifId')
+        if (sourceSchemaVersion !== null && sourceSchemaVersion < EDITOR_SNAPSHOT_SCHEMA_VERSION) {
+          errors.push(`instances[${index}] decoration requires schemaVersion ${EDITOR_SNAPSHOT_SCHEMA_VERSION}.`)
+        }
+        if (source.kind !== 'system-decoration' || !sourceKeysValid || !isDecorationMotifId(source.motifId)) {
+          errors.push(`instances[${index}] decoration source is invalid.`)
+        }
+        totalDecorationInstances += 1
+        if (sectionId) decorationSectionCounts.set(sectionId, (decorationSectionCounts.get(sectionId) ?? 0) + 1)
+      }
       if (fixedIds.has(instanceId) || instanceIds.has(instanceId)) errors.push(`instances[${index}].instanceId is not unique.`)
       instanceIds.add(instanceId)
-      if (sectionId) sectionCounts.set(sectionId, (sectionCounts.get(sectionId) ?? 0) + 1)
     })
-    for (const [sectionId, count] of sectionCounts) {
+    if (totalImageInstances > MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT) {
+      errors.push(`instances exceeds the maximum of ${MAX_DYNAMIC_INSTANCES_PER_SNAPSHOT}.`)
+    }
+    if (totalDecorationInstances > MAX_DECORATION_INSTANCES_PER_SNAPSHOT) {
+      errors.push(`decoration instances exceed the maximum of ${MAX_DECORATION_INSTANCES_PER_SNAPSHOT}.`)
+    }
+    for (const [sectionId, count] of imageSectionCounts) {
       if (count > MAX_DYNAMIC_INSTANCES_PER_SECTION) errors.push(`instances for ${sectionId} exceed the maximum of ${MAX_DYNAMIC_INSTANCES_PER_SECTION}.`)
+    }
+    for (const [sectionId, count] of decorationSectionCounts) {
+      if (count > MAX_DECORATION_INSTANCES_PER_SECTION) errors.push(`decoration instances for ${sectionId} exceed the maximum of ${MAX_DECORATION_INSTANCES_PER_SECTION}.`)
     }
   }
   if (!isRecord(normalized.content)) errors.push('content is required.')
@@ -338,16 +416,19 @@ export function validateEditorSnapshot(input: unknown): SnapshotValidationResult
         : [])
       const sectionOrders = new Map<string, Set<number>>()
       normalized.instances.forEach((instance, index) => {
-        if (!isRecord(instance) || typeof instance.instanceId !== 'string' || instance.type !== 'image') return
+        if (!isRecord(instance) || typeof instance.instanceId !== 'string' || (instance.type !== 'image' && instance.type !== 'decoration')) return
         const sectionId = typeof instance.sectionId === 'string' ? normalizeEditorSectionId(instance.sectionId) : ''
         if (!knownSections.has(sectionId)) errors.push(`instances[${index}] references unknown section ${sectionId}.`)
-        const orders = sectionOrders.get(sectionId) ?? new Set<number>()
+        const orderBucketKey = `${sectionId}:${instance.type}`
+        const orders = sectionOrders.get(orderBucketKey) ?? new Set<number>()
         if (typeof instance.order === 'number' && orders.has(instance.order)) errors.push(`instances[${index}].order is not unique within ${sectionId}.`)
         if (typeof instance.order === 'number') orders.add(instance.order)
-        sectionOrders.set(sectionId, orders)
-        const assignment = assignments.get(instance.instanceId)
-        if (!assignment) errors.push(`instances[${index}] has no media assignment.`)
-        else if (typeof assignment.assetId !== 'string' || !references.has(assignment.assetId)) errors.push(`instances[${index}] references a missing media asset.`)
+        sectionOrders.set(orderBucketKey, orders)
+        if (instance.type === 'image') {
+          const assignment = assignments.get(instance.instanceId)
+          if (!assignment) errors.push(`instances[${index}] has no media assignment.`)
+          else if (typeof assignment.assetId !== 'string' || !references.has(assignment.assetId)) errors.push(`instances[${index}] references a missing media asset.`)
+        }
         const layout = isRecord(normalized.layout) ? normalized.layout[instance.instanceId] : undefined
         if (!isRecord(layout)
           || layout.positionMode !== 'absolute'
@@ -390,10 +471,15 @@ export function validateEditorSnapshot(input: unknown): SnapshotValidationResult
     }
   }
   if (!errors.length && isRecord(normalized.compatibility)) {
+    const resolvedSchemaVersion = sourceSchemaVersion === EDITOR_SNAPSHOT_SCHEMA_VERSION
+      ? EDITOR_SNAPSHOT_SCHEMA_VERSION
+      : EDITOR_SNAPSHOT_LEGACY_SCHEMA_VERSION
     normalized.compatibility = {
-      schemaVersion: EDITOR_SNAPSHOT_SCHEMA_VERSION,
+      schemaVersion: resolvedSchemaVersion,
       minimumReaderVersion: EDITOR_SNAPSHOT_MINIMUM_SUPPORTED_VERSION,
-      maximumWriterVersion: EDITOR_SNAPSHOT_READER_VERSION
+      maximumWriterVersion: resolvedSchemaVersion === EDITOR_SNAPSHOT_SCHEMA_VERSION
+        ? EDITOR_SNAPSHOT_READER_VERSION
+        : EDITOR_SNAPSHOT_LEGACY_SCHEMA_VERSION
     }
   }
   return errors.length ? { valid: false, errors } : { valid: true, errors: [], value: clone(normalized as unknown as EditorSnapshot) }
@@ -449,14 +535,23 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     }
   }
 
-  // Backfill entities array with any missing ContactDetail and section background entity references
+  // Backfill independent badgeText defaults on legacy college/shs snapshots non-destructively
+  if (isRecord(normalized.content.college) && typeof normalized.content.college.badgeText !== 'string') {
+    normalized.content.college.badgeText = 'COLLEGE'
+  }
+  if (isRecord(normalized.content.shs) && typeof normalized.content.shs.badgeText !== 'string') {
+    normalized.content.shs.badgeText = 'SHS'
+  }
+
+  // Backfill entities array with any missing ContactDetail, accent, and section background entity references
   const contactDetailEntityIds = [
-    'portfolio-section-bg', 'about-section-bg', 'about-foreground-portrait', 'about-frame-main', 'about-frame-back-2',
+    'portfolio-section-bg', 'portfolio-scroll-arrow',
+    'about-section-bg', 'about-p2-accent-bar', 'about-torn-edge', 'about-foreground-portrait', 'about-frame-main', 'about-frame-back-2',
     'education-section-bg', 'education-toga-icon', 'education-scroll-cue',
     'college-section-bg', 'college-deco-badge', 'college-frame-back', 'college-frame-front',
     'shs-section-bg', 'shs-deco-badge', 'shs-frame-back', 'shs-frame-front',
-    'experience-section-bg', 'experience-frame-klinik-1', 'experience-frame-klinik-2', 'experience-frame-klinik-3', 'experience-frame-klinik-4',
-    'certificate-section-bg', 'certificate-card', 'certificate-card-title', 'certificate-card-date', 'certificate-card-description', 'contact-section-bg',
+    'experience-section-bg', 'experience-timeline', 'experience-frame-klinik-1', 'experience-frame-klinik-2', 'experience-frame-klinik-3', 'experience-frame-klinik-4',
+    'certificate-section-bg', 'certificate-title-divider', 'certificate-card', 'certificate-card-title', 'certificate-card-date', 'certificate-card-description', 'contact-section-bg',
     'contact-detail-section', 'contact-detail-photo-main', 'contact-detail-welcome-group',
     'contact-detail-title', 'contact-detail-subtitle', 'contact-detail-description',
     'contact-detail-wa', 'contact-detail-linkedin', 'contact-detail-cv',
@@ -465,7 +560,10 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
   ]
   const entityMeta: Record<string, { section: string; kind: string; label: string }> = {
     'portfolio-section-bg': { section: 'Portfolio', kind: 'background', label: 'Portfolio Background' },
+    'portfolio-scroll-arrow': { section: 'Portfolio', kind: 'divider', label: 'Scroll arrow' },
     'about-section-bg': { section: 'About', kind: 'background', label: 'About Background' },
+    'about-p2-accent-bar': { section: 'About', kind: 'divider', label: 'Paragraph 2 accent bar' },
+    'about-torn-edge': { section: 'About', kind: 'divider', label: 'Torn paper edge' },
     'about-foreground-portrait': { section: 'About', kind: 'media', label: 'About portrait' },
     'about-frame-main': { section: 'About', kind: 'media', label: 'Main frame' },
     'about-frame-back-2': { section: 'About', kind: 'media', label: 'Back 2' },
@@ -481,11 +579,13 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'shs-frame-back': { section: 'SHS', kind: 'media', label: 'Back' },
     'shs-frame-front': { section: 'SHS', kind: 'media', label: 'Front' },
     'experience-section-bg': { section: 'Experience', kind: 'background', label: 'Experience Background' },
+    'experience-timeline': { section: 'Experience', kind: 'divider', label: 'Timeline rail & dot' },
     'experience-frame-klinik-1': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 1 frame' },
     'experience-frame-klinik-2': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 2 frame' },
     'experience-frame-klinik-3': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 3 frame' },
     'experience-frame-klinik-4': { section: 'Experience', kind: 'media', label: 'Praktik Klinik 4 frame' },
     'certificate-section-bg': { section: 'Certificate', kind: 'background', label: 'Certificate Background' },
+    'certificate-title-divider': { section: 'Certificate', kind: 'divider', label: 'Title divider line' },
     'certificate-card': { section: 'Certificate', kind: 'container', label: 'Certificate Card' },
     'certificate-card-title': { section: 'Certificate', kind: 'text', label: 'Certificate Title' },
     'certificate-card-date': { section: 'Certificate', kind: 'text', label: 'Certificate Date' },

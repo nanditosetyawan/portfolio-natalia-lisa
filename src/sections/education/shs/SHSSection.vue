@@ -143,7 +143,7 @@ const selectedFrameId = computed(() => {
           fontFamily: vConfig.decoText.fontFamily
         }"
       >
-        <span>S</span><span>H</span><span>S</span>
+        <span class="badge-text" data-inline-editable-text>{{ site.current.content.shs.badgeText ?? 'SHS' }}</span>
         <div class="deco-sparkles" aria-hidden="true">
           <span></span><span></span><span></span>
         </div>
@@ -201,12 +201,6 @@ const selectedFrameId = computed(() => {
             <Calendar class="shs-calendar-icon" :stroke-width="1.8" />
             <!-- shortcut: fallback .family untuk snapshot lama, hapus setelah semua revisi terbit ulang -->
             <span class="shs-calendar-text">{{ item.period }}</span>
-          </div>
-
-          <div class="shs-separator" aria-hidden="true">
-            <span class="sep-line"></span>
-            <span class="sep-dot"></span>
-            <span class="sep-line"></span>
           </div>
 
           <p
@@ -386,7 +380,7 @@ const selectedFrameId = computed(() => {
 /* ===== Decorative large SHS text ===== */
 .shs-deco-text {
   position: absolute;
-  z-index: 6;
+  z-index: 8;
   display: flex;
   align-items: flex-start;
   gap: 0;
@@ -490,28 +484,6 @@ const selectedFrameId = computed(() => {
   font-style: inherit;
   letter-spacing: inherit;
   text-shadow: inherit;
-}
-
-.shs-separator {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
-}
-
-.sep-line {
-  flex: 1;
-  height: 1.5px;
-  background: rgba(141, 54, 58, 0.25);
-  max-width: 40px;
-}
-
-.sep-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #8D363A;
-  opacity: 0.5;
 }
 
 .shs-desc {
