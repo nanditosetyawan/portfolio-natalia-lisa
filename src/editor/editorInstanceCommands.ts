@@ -178,13 +178,14 @@ export function duplicateDecorationInstanceChanges(
   if (!source || source.type !== 'decoration' || source.source.kind !== 'system-decoration') return null
   if (!isDecorationMotifId(source.source.motifId)) return null
   assertCanInsertDecorationInstance(snapshot, source.sectionId)
+  const motif = getDecorationMotif(source.source.motifId)
+  const baseLabel = source.label.replace(/\s+Copy$/i, '').trim() || motif.label
   const instance = createDynamicDecorationInstance(
     snapshot,
     source.sectionId,
     source.source.motifId,
-    `${source.label} Copy`
+    `${baseLabel.slice(0, 123)} Copy`
   )
-  const motif = getDecorationMotif(source.source.motifId)
   const sourceLayout = clone(snapshot.layout[sourceObjectId] ?? {
     positionMode: 'absolute',
     x: 120,
@@ -225,7 +226,8 @@ export function duplicateImageInstanceChanges(
   const assignment = snapshot.media.assignments.find((candidate) => candidate.entityId === sourceAssignmentEntityId)
   if (!assignment) return null
   assertCanInsertEditorInstance(snapshot, sourceSection)
-  const instance = createDynamicImageInstance(snapshot, sourceSection, `${sourceLabel} Copy`)
+  const baseLabel = sourceLabel.replace(/\s+Copy$/i, '').trim() || 'Image'
+  const instance = createDynamicImageInstance(snapshot, sourceSection, `${baseLabel.slice(0, 123)} Copy`)
   const sourceLayout = clone(snapshot.layout[sourceObjectId] ?? fallbackLayout)
   const nextLayout: LayoutSettings = {
     ...sourceLayout,

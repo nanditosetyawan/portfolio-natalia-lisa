@@ -1,7 +1,7 @@
 import { applyRegisteredSnapshotProperties } from '../editor/propertyRuntime'
 import type { EditorSnapshot } from '../types/editorSnapshot'
 import { applyAnimationRuntime } from './animationRuntime'
-import { renderDynamicInstances } from './dynamicInstanceRuntime'
+import { renderDynamicInstances, syncDecorationLayers } from './dynamicInstanceRuntime'
 import { createEditorObject } from '../editor/objectRegistry'
 import { applyResponsiveObjectProperties, responsiveBreakpointForWidth, restoreResponsiveSnapshotProperties } from '../editor/responsiveLayout'
 import { editorSectionLabel } from '../editor/editorInstances'
@@ -39,5 +39,6 @@ export function applyPublishedSnapshotDom(root: HTMLElement, snapshot: EditorSna
     }, order)
     applyResponsiveObjectProperties(root, snapshot, object, breakpoint)
   }
+  syncDecorationLayers(root)
   applyAnimationRuntime(root, snapshot, { autoplayEntrance: true, respectReducedMotion: true })
 }

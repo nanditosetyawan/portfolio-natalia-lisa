@@ -378,23 +378,25 @@ registerMany([
   ['layer.bringFront', {
     label: 'Bring Front', rowKey: 'layer-order', classification: 'USER-FRIENDLY',
     friendlyUi: 'Move one layer forward.',
-    hiddenForTypes: ['Container', 'Background', 'Divider'],
+    hiddenForTypes: ['Background', 'Divider'],
     typeOverrides: [
       { objectTypes: ['Text'], category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 95, rowKey: 'layer-order' },
       { objectTypes: ['Button'], category: 'button', categoryLabel: 'BUTTON', categoryOrder: 10, order: 115, rowKey: 'layer-order' },
       { objectTypes: ['Icon'], category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 50, rowKey: 'layer-order' },
-      { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 125, rowKey: 'layer-order' }
+      { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 125, rowKey: 'layer-order' },
+      { objectTypes: ['Container'], category: 'effects', categoryLabel: 'EFFECTS', categoryOrder: 40, order: 95, rowKey: 'layer-order' }
     ]
   }],
   ['layer.sendBack', {
     label: 'Send Back', rowKey: 'layer-order', classification: 'USER-FRIENDLY',
     friendlyUi: 'Move one layer back.',
-    hiddenForTypes: ['Container', 'Background', 'Divider'],
+    hiddenForTypes: ['Background', 'Divider'],
     typeOverrides: [
       { objectTypes: ['Text'], category: 'font', categoryLabel: 'TYPOGRAPHY', categoryOrder: 10, order: 96, rowKey: 'layer-order' },
       { objectTypes: ['Button'], category: 'button', categoryLabel: 'BUTTON', categoryOrder: 10, order: 116, rowKey: 'layer-order' },
       { objectTypes: ['Icon'], category: 'icon', categoryLabel: 'ICON', categoryOrder: 10, order: 51, rowKey: 'layer-order' },
-      { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 126, rowKey: 'layer-order' }
+      { objectTypes: ['Image'], category: 'media', categoryLabel: 'MEDIA', categoryOrder: 20, order: 126, rowKey: 'layer-order' },
+      { objectTypes: ['Container'], category: 'effects', categoryLabel: 'EFFECTS', categoryOrder: 40, order: 96, rowKey: 'layer-order' }
     ]
   }],
   ['social.color', {

@@ -60,6 +60,102 @@ function sectionBaseZIndex(section: HTMLElement): number {
   }, 0)
 }
 
+// Decoration x/y/width/height are authored on the 1440px laptop canvas. On fluid desktop/tablet/
+// touch-desktop widths (>= 768px, outside Admin Editor) each decoration's center is mapped by
+// (hostWidth/1440, hostHeight/refHeight) while size uses min(sx, sy) so SVGs never stretch and
+// no CSS zoom/transform is placed on the layer (preserving Bring Front / Send Back z-index interleaving).
+const DECORATION_DESIGN_WIDTH = 1440
+const DECORATION_MIN_SCALED_WIDTH = 768
+const DECORATION_MAX_SCALE_X = 1.35
+const DECORATION_MAX_SCALE_Y = 1.2
+const DECORATION_SECTION_REF_HEIGHT: Record<string, number> = {
+  portfolio: 900,
+  about: 972,
+  education: 948,
+  college: 900,
+  shs: 1100,
+  experience: 900,
+  certificate: 976,
+  contact: 1080,
+  'contact-detail': 900,
+  'text-me': 900
+}
+const decorationScaleObservers = new WeakMap<HTMLElement, ResizeObserver>()
+
+function parsePixelMetric(value: number | string | undefined, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const match = value.trim().match(/^(-?\d+(?:\.\d+)?)(?:px)?$/i)
+    if (match) return Number(match[1])
+  }
+  return fallback
+}
+
+function syncDecorationScale(layer: HTMLElement): void {
+  if (layer.closest('[data-editor-mode="true"]')) return
+  const host = layer.parentElement
+  if (!host) return
+  const width = host.offsetWidth
+  const height = host.offsetHeight
+  const sectionId = layer.dataset[decorationLayerAttribute] ?? ''
+  const compactTouch = typeof window !== 'undefined'
+    && window.matchMedia?.('(pointer: coarse)').matches === true
+    && window.innerHeight <= 500
+    && !document.documentElement.classList.contains('is-touch-desktop-mode')
+  const shouldScale = width >= DECORATION_MIN_SCALED_WIDTH && height > 0 && !compactTouch
+  const sx = shouldScale ? Math.min(DECORATION_MAX_SCALE_X, width / DECORATION_DESIGN_WIDTH) : 1
+  const isNaturalFlowExperience = sectionId === 'experience'
+    && Boolean(host.closest('.experience-section.is-touch-natural-flow'))
+  const refH = DECORATION_SECTION_REF_HEIGHT[sectionId] ?? 900
+  const sy = shouldScale && !isNaturalFlowExperience
+    ? Math.min(DECORATION_MAX_SCALE_Y, height / refH)
+    : 1
+  const sizeScale = Math.min(sx, sy)
+  const isIdentity = Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002
+
+  for (const child of layer.children) {
+    if (!(child instanceof HTMLElement) || child.dataset.snapshotInstanceType !== 'decoration') continue
+    const baseX = Number(child.dataset.decorBaseX)
+    const baseY = Number(child.dataset.decorBaseY)
+    const baseW = Number(child.dataset.decorBaseW)
+    const baseH = Number(child.dataset.decorBaseH)
+    if (!Number.isFinite(baseX) || !Number.isFinite(baseY) || !Number.isFinite(baseW) || !Number.isFinite(baseH)) continue
+    if (isIdentity) {
+      child.style.width = `${baseW}px`
+      child.style.height = `${baseH}px`
+      child.style.translate = `${baseX}px ${baseY}px`
+    } else {
+      const nextW = baseW * sizeScale
+      const nextH = baseH * sizeScale
+      const nextX = (baseX + baseW / 2) * sx - nextW / 2
+      const nextY = (baseY + baseH / 2) * sy - nextH / 2
+      child.style.width = `${Number(nextW.toFixed(2))}px`
+      child.style.height = `${Number(nextH.toFixed(2))}px`
+      child.style.translate = `${Number(nextX.toFixed(2))}px ${Number(nextY.toFixed(2))}px`
+    }
+  }
+}
+
+export function syncDecorationLayers(root: HTMLElement): void {
+  if (root.closest('[data-editor-mode="true"]') || root.dataset.editorMode === 'true') return
+  for (const layer of root.querySelectorAll<HTMLElement>('[data-snapshot-decoration-layer]')) {
+    syncDecorationScale(layer)
+  }
+}
+
+function watchDecorationScale(layer: HTMLElement): void {
+  if (layer.closest('[data-editor-mode="true"]')) return
+  if (decorationScaleObservers.has(layer) || typeof ResizeObserver === 'undefined' || !layer.parentElement) return
+  const observer = new ResizeObserver(() => syncDecorationScale(layer))
+  observer.observe(layer.parentElement)
+  decorationScaleObservers.set(layer, observer)
+}
+
+function unwatchDecorationScale(layer: HTMLElement): void {
+  decorationScaleObservers.get(layer)?.disconnect()
+  decorationScaleObservers.delete(layer)
+}
+
 function decorationLayer(section: HTMLElement, sectionId: string): HTMLElement {
   // Keep Experience decorations inside the sticky viewport so they stay frozen while cards scroll and outer overflow stays visible.
   const host = sectionId === 'experience'
@@ -70,6 +166,7 @@ function decorationLayer(section: HTMLElement, sectionId: string): HTMLElement {
   )
   if (existing) {
     existing.style.zIndex = ''
+    watchDecorationScale(existing)
     return existing
   }
 
@@ -83,6 +180,7 @@ function decorationLayer(section: HTMLElement, sectionId: string): HTMLElement {
   layer.style.overflow = 'hidden'
   layer.style.pointerEvents = 'none'
   host.prepend(layer)
+  watchDecorationScale(layer)
   return layer
 }
 
@@ -198,6 +296,10 @@ function decorationRenderer(): DynamicInstanceRenderer {
       element.style.filter = blur && blur > 0 ? `blur(${blur}px)` : ''
       if (layout?.width !== undefined) element.style.width = typeof layout.width === 'number' ? `${layout.width}px` : String(layout.width)
       if (layout?.height !== undefined) element.style.height = typeof layout.height === 'number' ? `${layout.height}px` : String(layout.height)
+      element.dataset.decorBaseX = String(parsePixelMetric(layout?.x, 0))
+      element.dataset.decorBaseY = String(parsePixelMetric(layout?.y, 0))
+      element.dataset.decorBaseW = String(parsePixelMetric(layout?.width, motif.defaultWidth))
+      element.dataset.decorBaseH = String(parsePixelMetric(layout?.height, motif.defaultHeight))
     }
   }
 }
@@ -278,7 +380,10 @@ export function renderDynamicInstances(
     result.removed.push(instanceId)
   }
   for (const layer of root.querySelectorAll<HTMLElement>('[data-snapshot-instance-layer], [data-snapshot-decoration-layer]')) {
-    if (!layer.querySelector('[data-snapshot-instance-id]')) layer.remove()
+    if (!layer.querySelector('[data-snapshot-instance-id]')) {
+      unwatchDecorationScale(layer)
+      layer.remove()
+    }
   }
   return result
 }

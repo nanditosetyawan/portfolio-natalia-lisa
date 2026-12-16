@@ -8194,3 +8194,171 @@ PASS
 - **Files Protected**: All source code, `supabase/migrations/*`, live Supabase DB, `design/*`, `md/*` (untouched).
 - **Current Project Status**: **ALL 8 PHASES COMPLETE & SIGNED OFF** — Background Decoration System (Schema v3: 23 built-in system motifs, 69 defaults, `Elements` picker up to `30/section` & `300` global across all 10 sections with `0` Storage cost), independently editable `COLLEGE`/`SHS` badges, `.shs-separator` removal, 5 fixed color-only accents (including responsive `ResizeObserver` About P2 bar), lossless v1/v2 rollback, and full `0001..0041` SQL migration portability are production-ready.
 - **Next Required Step**: Ready for live Admin Editor usage & Publish v3, or any optional follow-up polish requested by the user.
+
+
+---
+
+## Request #289
+
+- **Date/Time**: 2026-12-14
+- **User Instruction**: Question on how to create the public `portfolio-media` Storage bucket and whether it can be automated so it is not missed during fresh-account restore.
+- **Execution Mode**: Read-only Inspection & Advisory (no code/DB/migration modifications).
+- **Inspection Performed**: Checked `supabase/migrations/0011_portfolio_storage_policies.sql`, `0020_keep_portfolio_media_public.sql`, checked absence of `supabase/config.toml`, and verified live `storage.buckets` row (`id = 'portfolio-media'`, `public = true`, `file_size_limit = null`, `allowed_mime_types = null`).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Next Required Step**: Wait for user choice between Option A (`0042_ensure_portfolio_media_bucket.sql` idempotent SQL migration), Option B (Storage API setup script / `supabase/config.toml`), or keeping manual Dashboard creation.
+
+
+---
+
+## Request #290
+
+- **Date/Time**: 2026-12-14
+- **User Instruction**: Keep `portfolio-media` bucket creation manual (skip `0042` SQL migration) and update `README.md` with a complete step-by-step tutorial from 0 to ready-to-use (including fresh Supabase account setup, bucket creation, `0001..0041` migrations, `.env`, first admin bootstrap, first publish, backup/restore, production build/deploy, and validation commands).
+- **Execution Mode**: Documentation Update (`ponytail` full mode; 0 code/DB changes).
+- **Work Completed**:
+  - Updated `README.md` with a complete Indonesian 0-to-ready guide verified directly against `.env.example`, `src/lib/supabaseRest.ts`, `src/router/index.ts`, `src/stores/auth.ts`, `src/pages/admin/AdminBootstrap.vue`, `supabase/migrations/0011`, `0012`, `0023`, and `0041`.
+  - Documented exact manual `portfolio-media` (`Public = ON`) bucket setup, Supabase CLI & SQL Editor migration procedures (`0001..0041` + `0023` line 16 portability note), first Admin bootstrap via Auto Confirm User + `/#/admin/login` (and `/#/admin/bootstrap` alternative), Schema v3 `Elements` / badge / accent usage, `/#/admin/maintenance` Export/Import/Reset restore workflow, HTTPS production deployment, and permanent validation commands.
+- **Files Modified**:
+  - `README.md`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Validation Performed**: `git diff --check README.md`: **PASS** (0 whitespace/format issues).
+- **Current Project Status**: All 8 blueprint phases signed off and `README.md` fully updated with the complete 0-to-ready setup & migration restore guide.
+
+
+---
+
+## Request #291
+
+- **Date/Time**: 2026-12-16
+- **User Instruction**: Enable `Bring Front` / `Send Back` on decorative elements so overlapping elements can move safely forward/backward in layer order; upgrade the `Elements` popup window (`ElementsPickerPanel.vue`) to highest z-index, draggable in all directions, and resizable from all 4 edges (top/right/bottom/left); redesign the `Elements` window UI using `antislop` (`DURING` mode), `antislop-ui`, `antislop-human`, and `antislop-copywriting` (remove `13 / 30` quota text/pill and redesign the Target Section container & dropdown).
+- **Execution Mode**: Implementation + Live E2E & Visual QA (`ponytail` full + `antislop` DURING).
+- **Work Completed**:
+  1. **Decoration Layer Ordering (`Bring Front` / `Send Back`)**:
+     - `src/editor/inspectorPresentation.ts`: removed `'Container'` from `hiddenForTypes` on `layer.bringFront` and `layer.sendBack` and added `Container` overrides under `LAYOUT` (`order: 105 / 106`, `rowKey: 'layer-order'`), exposing both actions strictly for decorations (`propertyRegistry.ts` continues filtering out fixed non-decoration containers).
+     - `src/pages/admin/AdminEdit.vue`: updated `effectiveDomZIndex()` to resolve stacking-context `z-index` from positioned section wrappers (`.college-content`, `.shs-content`, `.exp-stage`, `.contact2-container`, `.message-container`) when a child has `z-index: auto`, and updated `moveSelectionLayer('back')` to try `tryRippleDownward` before `tryRippleUpward` so sending behind ancestor-stacked blocks reliably lowers the element instead of failing silently.
+  2. **Redesigned Floating `Elements` Window (`src/pages/admin/components/ElementsPickerPanel.vue`)**:
+     - Teleported to `body` at `z-index: 4100` (clears `.preview-toolbar`, `.editor-status-bar`, `.editor-context-menu`, `.editor-resize-overlay`, and `.modal-backdrop`).
+     - Added pointer-capture header dragging with 2x3 grip icon, double-click geometry reset, and viewport clamping on drag/resize/open/window resize.
+     - Added 4-edge + 4-corner resize handles (`n`, `e`, `s`, `w`, `nw`, `ne`, `sw`, `se`) with anchored opposite-edge math (`min 300x340`, fluid `auto-fill` motif grid reflowing 3 to 5+ columns) and subtle bottom-right diagonal cue.
+     - Removed `13 / 30` badge, `(13/30)` option suffix, `Sparkles` header icon, and tech-jargon subtitle; kept the 30/section guard silently enforced (status banner + disabled cards shown only at 30/30).
+     - Built a custom accessible `Section` dropdown (`role="combobox"` + `role="listbox"`, full keyboard `ArrowDown`/`ArrowUp`/`Home`/`End`/`Enter`/`Space`/`Escape` support, outside-click close, all 10 sections cleanly visible without clipping).
+     - Shortened visible tab labels (`All`, `Medical`, `Academic`, `Accents`, `Shapes` with full `aria-label`/`title`), added thin warm custom scrollbars, and normalized thumbnail SVG strokes (`vector-effect: non-scaling-stroke; stroke-width: 1.65px; stroke-opacity: 0.95`) so thin-viewBox motifs clear WCAG graphic contrast cleanly.
+- **Files Modified**:
+  - `src/editor/inspectorPresentation.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/pages/admin/components/ElementsPickerPanel.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Database & Migrations**: 0 DB/SQL changes (`layout.<id>.zIndex` already persisted by Schema v3 & `0041`).
+- **Validation Performed**:
+  - `antislop-human` `contrast-check.py`: 6/6 foreground/background pairs **PASS** (7.10:1 to 14.47:1).
+  - `npx vue-tsc --noEmit`: **PASS**.
+  - `npm run build`: **PASS** (`built in 10.04s`).
+  - `node tests/decoration-instances-unit.mjs`: **PASS** (152 assertions).
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (22 guard + 9 unit cases).
+  - `node tests/mobile-dynamic-layout-unit.mjs`: **PASS** (8 widths x 9 scenarios).
+  - Headless Chromium E2E (`scratch/verify-elements-ux.mjs`): **PASS** (0 runtime errors; verified `zIndex: 4100`, topmost hit-test, 0 quota text, custom dropdown click/keyboard/Escape, 5 tabs, `Portfolio` `Bring Front` `1 -> 11` & `Send Back` `11 -> 9` across `z: 10`, `College` `Bring Front` `1 -> 4` & `Send Back` `4 -> 2` across `.college-content z: 3`, drag move, all 4-edge resizes + 5-col reflow, silent 30/30 limit guard, close & Escape).
+  - Read-only Visual QA audit across 3 screenshots (`default`, `dropdown`, `resized`): Initial audit flagged 4 visual flaws (tab clipping, thin SVG thumbnail contrast, dropdown height, Windows scrollbar) -> fixed -> Re-verification **PASS** across all 3 screenshots.
+- **Current Project Status**: Decoration layer ordering (`Bring Front` / `Send Back`) and redesigned topmost draggable/resizable `Elements` floating window verified and production-ready.
+- **Next Required Step**: Ready for live Admin Editor testing or further user requests.
+
+
+---
+
+## Request #292
+
+- **Date/Time**: 2026-12-16
+- **User Instruction**: Fix stretched filter tab spacing when the `Elements` popup is widened; remove `BOX PARAGRAF` from decorative elements' Inspector (let canvas bounding box/resize handle sizing freely); spawn newly added decorations on the side opposite the floating `Elements` popup at the topmost `z-index` of the target section so they appear immediately visible; remove the redundant `Tablet` canvas toggle from Admin Editor without affecting Desktop (`1440px`) or automatic tablet scaling (`useTouchDesktopMode.ts`).
+- **Execution Mode**: Implementation + E2E & Visual QA (`ponytail` full + `antislop` DURING).
+- **Work Completed**:
+  1. **Compact Filter Tabs & Popup Position Emission (`src/pages/admin/components/ElementsPickerPanel.vue`)**:
+     - Changed `.elements-tabs` from `justify-content: space-between` to `justify-content: flex-start; gap: 0.3rem;` so all 5 filter tabs (`All`, `Medical`, `Academic`, `Accents`, `Shapes`) stay tightly grouped even when the popup is widened to `548px+`.
+     - Added `panelCenterX` to the `insert` emit payload so `AdminEdit.vue` knows which side of the canvas the popup currently sits on.
+  2. **Remove `BOX PARAGRAF` from Decorative Elements (`src/editor/inspectorPresentation.ts`, `src/pages/admin/AdminEdit.vue`)**:
+     - Moved `layer.bringFront` and `layer.sendBack` `Container` overrides into `EFFECTS` (`categoryOrder: 40`, `order: 95/96`).
+     - Added `DECORATION_HIDDEN_INSPECTOR_KEYS` (`position.x`, `position.y`, `position.width`, `position.height`, `position.rotation`) inside `presentationForProperty()` strictly when `isDecoration === true`, hiding the `BOX PARAGRAF` tab/fields from the Inspector without touching `excludedProperties`, runtime `propertyRuntime.ts`, or direct canvas drag / 4-corner resize / rotate handles. Selected decorations now show only `EFFECTS` (`Opacity`, `Blur`, `Bring Front`, `Send Back`) and `COLOUR`.
+  3. **Opposite-Side & Topmost-Z Decoration Spawn (`src/pages/admin/AdminEdit.vue`)**:
+     - Updated `insertDecorationFromPicker()` to compare `panelCenterX` against `canvasContainer` midpoint: popup on left spawns new element on the right side (`~72%` section width, staggered), popup on right spawns on the left side (`~24%` section width, staggered).
+     - Computed `topZ = clampZIndex(Math.max(1, sectionMaxZ) + 1)` across both `sectionZIndexBounds(sectionId).max` and real DOM `z-index` (< 1000) inside `[data-editor-section-id="${sectionId}"]` so newly inserted elements always appear immediately on top.
+  4. **Remove Redundant Tablet Switcher Control (`src/pages/admin/AdminEdit.vue`)**:
+     - Removed `.breakpoint-toolbar` (`Desktop | Tablet` toggle), `userCanvasPresets`, `handleCanvasPresetKeydown`, and related dead CSS, locking `activeCanvasPresetId` to `'desktop-1440'` (including when restoring `sessionStorage` unsaved backups). Left `useTouchDesktopMode.ts`, `responsiveLayout.ts`, guest Desktop, and automatic tablet scaling completely untouched.
+- **Files Modified**:
+  - `src/pages/admin/components/ElementsPickerPanel.vue`
+  - `src/editor/inspectorPresentation.ts`
+  - `src/pages/admin/AdminEdit.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Database & Migrations**: 0 DB/SQL changes.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: **PASS**.
+  - `npm run build`: **PASS** (`built in 3.63s`).
+  - `node tests/decoration-instances-unit.mjs`: **PASS** (152 assertions).
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (22 guard + 9 unit cases; automatic tablet scaling untouched).
+  - `node tests/mobile-dynamic-layout-unit.mjs`: **PASS** (8 widths x 9 scenarios).
+  - Headless Chromium E2E (`scratch/verify-elements-ux.mjs`): **PASS** (0 runtime errors; verified Tablet toggle removed, `1440px` stage intact, popup left -> right spawn `x: 958` at `z: 21`, `BOX PARAGRAF` gone & only `["EFFECTS", "COLOUR"]` tabs, `Send Back 21 -> 19` & `Bring Front 19 -> 21`, 4 resize handles + rotate handle intact, widened `548px` popup tabs `maxTabGap: 5px`, popup right -> left spawn `x: 339` at `z: 22`).
+  - Independent Visual QA Auditor (`elements-v2-left-spawn-right.png`, `elements-v2-wide-right-spawn-left.png`): **PASS**.
+- **Current Project Status**: All 4 UX refinements verified and production-ready with zero regressions to Desktop, automatic tablet mode, or native mobile.
+- **Next Required Step**: Ready for live Admin Editor usage or further requests.
+
+
+---
+
+## Request #293
+
+- **Date/Time**: 2026-12-17
+- **User Instruction**: Make the `Elements` popup's target `Section` automatically follow whichever section is currently opened/scrolled into view in the live preview (instead of staying stuck on `Portfolio`/`Main`), and ensure adding a decoration in long sections like `Experience` spawns the element at the currently visible scroll position in the preview so the user sees it appear immediately.
+- **Execution Mode**: Implementation + Live E2E & Visual QA (`ponytail` full).
+- **Work Completed**:
+  1. **Reactive Visible Section Tracking (`src/pages/admin/AdminEdit.vue`, `src/pages/admin/components/ElementsPickerPanel.vue`)**:
+     - Added `visiblePreviewSectionId`, `syncVisiblePreviewSection()`, and rAF-throttled `scheduleVisiblePreviewSectionSync()` triggered on `.canvas-scroll` scroll (`persistPreviewScroll`), panel open (`toggleElementsPanel`), and initial editor mount (cleaned up in `onBeforeUnmount`).
+     - Updated `activeElementsSectionId` to prioritize `visiblePreviewSectionId` across all 10 `DECORATION_TARGET_SECTIONS` (`portfolio`, `about`, `education`, `college`, `shs`, `experience`, `certificate`, `contact`, `contact-detail`, `text-me`).
+     - Added `watch(() => props.activeSectionId)` in `ElementsPickerPanel.vue` so the section dropdown follows preview scrolling automatically while preserving manual dropdown picks until the user scrolls to a different section.
+  2. **Viewport-Aware Vertical Spawn (`src/pages/admin/AdminEdit.vue`)**:
+     - Updated `insertDecorationFromPicker()` to target the actual decoration layer host (`.exp-sticky-viewport` for `experience`, `[data-editor-section-id]` for all other sections), project the visible `.canvas-scroll` vertical slice into local unscaled section coordinates (`previewScale`), and spawn the new element centered vertically in the currently viewed slice (with gentle cascade stagger, opposite-side horizontal placement, and topmost `zIndex`).
+- **Files Modified**:
+  - `src/pages/admin/AdminEdit.vue`
+  - `src/pages/admin/components/ElementsPickerPanel.vue`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Database & Migrations**: 0 DB/SQL changes.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: **PASS**.
+  - `npm run build`: **PASS** (`built in 4.67s`).
+  - `node tests/decoration-instances-unit.mjs`: **PASS** (152 assertions).
+  - Headless Chromium E2E (`scratch/verify-elements-scroll-sync.mjs`): **PASS** (0 runtime errors; verified opening popup at `Education` starts on `Education`, live scroll sync across all 10/10 sections, manual dropdown pick preserved on micro-scroll & followed on next section scroll, `Experience` top spawn `y: 579` visible & deep Card 4 spawn `x: 997, y: 1805, z: 12` squarely inside viewport `315..381` within `72..865`).
+  - Headless Chromium E2E regression (`scratch/verify-elements-ux.mjs`): **PASS** (0 runtime errors).
+  - Visual QA Auditor (`elements-experience-deep-spawn.png`): **PASS**.
+- **Current Project Status**: Target `Section` auto-tracking and viewport-aware decoration spawning verified across all 10 sections including tall `Experience`.
+- **Next Required Step**: Ready for live Admin Editor testing or further requests.
+
+
+---
+
+## Request #295
+
+- **Date/Time**: 2026-12-17
+- **User Instruction**: Continue from ensuring newly added decorative elements stay accurately positioned (no drift, matching real laptop layout) across MacBook, Tablet, and Phone Desktop Mode, answer how they behave on Android non-desktop, and ensure complete cleanup from the interrupted prior turn.
+- **Execution Mode**: Cleanup + Cross-Device Scaling Implementation + 15-Viewport Verification & Visual QA (`ponytail` full).
+- **Cleanup Performed**:
+  - Removed stray `d:/DITO/.tmp-verify-decor`, `d:/DITO/.tmp-decor-shots`, `d:/DITO/.tmp-decor-xdev`, and leftover `%TEMP%` Chrome test profiles (freed ~788 MB on `C:`), and restored tracked `artifacts/phase-030a-*.png` files via `git checkout`.
+  - Replaced the interrupted turn's `layer.style.zoom` experiment in `src/runtime/dynamicInstanceRuntime.ts` (which Visual QA proved caused vertical drift on MacBook `1512x860`, iPad Landscape `1180x820`, and Phone Desktop `1440x730` because `zoom` scaled Y by width instead of section height).
+- **Work Completed**:
+  - `src/runtime/dynamicInstanceRuntime.ts`: Implemented standard-CSS center-anchored independent X/Y scaling (`syncDecorationScale`, `syncDecorationLayers`) for guest desktop/tablet/touch-desktop viewports (`>= 768px`, excluding `[data-editor-mode="true"]` and compact touch landscape):
+    - Maps each decoration center by `(hostWidth / 1440, hostHeight / refSectionHeight)` (`sx <= 1.35`, `sy <= 1.2`, with `sy = 1` on `.experience-section.is-touch-natural-flow`), while scaling width/height uniformly by `Math.min(sx, sy)` so SVG aspect ratios never stretch.
+    - Applies zero `zoom` and zero `transform` on `[data-snapshot-decoration-layer]` (`z-index: auto`), preserving `Bring Front` / `Send Back` interleaving and cross-browser Safari/Chrome/Firefox parity.
+    - Stores authored pixel geometry (`decorBaseX/Y/W/H`) during `decorationRenderer.update()` and updates automatically via `ResizeObserver` on each section host.
+  - `src/runtime/publishedSnapshotDom.ts`: Invoked `syncDecorationLayers(root)` immediately after `applyRegisteredSnapshotProperties` and `applyResponsiveObjectProperties` so guest renders apply exact cross-device coordinates on first paint and resize.
+- **Files Modified**:
+  - `src/runtime/dynamicInstanceRuntime.ts`
+  - `src/runtime/publishedSnapshotDom.ts`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Database & Migrations**: 0 DB/SQL changes (read-only audit confirmed live Revision #2 published with Schema v3 & 81 decorations).
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: **PASS**.
+  - `npm run build`: **PASS** (`built in 2.61s`).
+  - `node tests/decoration-instances-unit.mjs`: **PASS** (152 assertions).
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (22 guard + 9 unit cases).
+  - `node tests/mobile-dynamic-layout-unit.mjs`: **PASS** (8 widths x 9 scenarios).
+  - `scratch/audit-independence-and-db.mjs`: **PASS** (97 total instances, 0 cross-element bleed, 0 DB violations, 0 runtime errors).
+  - `scratch/verify-decor-cross-device.mjs` (15 viewports against live published Revision #2 with 81 decorations): **PASS** (`0` runtime errors; **0px** normalized X drift, **0px** Portfolio Y drift, **0** elements outside section, `layerZ: auto`, `layerTransform: none` across all 13 Laptop/MacBook/Tablet/iPad/Phone-Desktop profiles: `1440x900`, `1470x832`, `1512x860`, `1728x1000`, `1366x768`, `1280x720`, `1920x960`, `768x1024`, `820x1180`, `1024x768`, `1180x820`, `1366x1024`, `980x2178`).
+  - Independent Visual QA Auditor (`decor-laptop-1440.png`, `decor-macbook-1512.png`, `decor-ipad-1180.png`, `decor-phone-desktop-980.png`): Initial CSS `zoom` pass flagged vertical drift on MacBook/iPad/Phone Desktop -> replaced with independent center-anchored X/Y scaling -> Re-verification **PASS** across all 4 device captures.
+  - Android Non-Desktop (`390x844`, `412x915`) inspected visually (`decor-android-390.png`) without modifying mobile yet, ready to present clear options to user.
+- **Current Project Status**: Decorative elements are verified accurate and drift-free across Laptop, MacBook, Tablet/iPad, and Phone Desktop Mode; awaiting user preference for Android non-desktop decoration handling.
+- **Next Required Step**: Confirm user's preferred behavior for decorations on Android/iOS non-desktop (`<= 767px`), or proceed to commit/deploy.

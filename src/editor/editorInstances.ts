@@ -44,7 +44,7 @@ export function createDynamicImageInstance(
     instanceId,
     type: 'image',
     sectionId,
-    label: label?.trim() || `Image ${sectionImages.length + 2}`,
+    label: (label?.trim() || `Image ${sectionImages.length + 2}`).slice(0, 128),
     order: sectionImages.reduce((highest, instance) => Math.max(highest, instance.order), -1) + 1,
     source: { kind: 'media-assignment', assignmentEntityId: instanceId },
     createdAt
@@ -69,7 +69,7 @@ export function createDynamicDecorationInstance(
     instanceId,
     type: 'decoration',
     sectionId,
-    label: label?.trim() || motif.label,
+    label: (label?.trim() || motif.label).slice(0, 128),
     order: sectionDecorations.reduce((highest, instance) => Math.max(highest, instance.order), -1) + 1,
     source: { kind: 'system-decoration', motifId },
     createdAt
