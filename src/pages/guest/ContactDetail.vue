@@ -307,7 +307,7 @@ import {
 import { applyPublishedSnapshotDom } from '../../runtime/publishedSnapshotDom'
 import { provideSnapshotDomReapply, SNAPSHOT_DOM_REAPPLY_KEY } from '../../editor/propertyRuntime'
 import { useSiteStore } from '../../stores/site'
-import { provideTouchDesktopMode } from '../../composables/useTouchDesktopMode'
+import { provideTouchDesktopMode, resolveBreakpointWidth } from '../../composables/useTouchDesktopMode'
 
 const props = defineProps<{ editorPreview?: boolean }>()
 
@@ -352,7 +352,7 @@ function projectGuestDom(): void {
   reapplyingGuestDom = true
   try {
     applyPublishedSnapshotDom(runtimeRoot.value, activeGuestEditorSnapshot.value)
-    const width = runtimeRoot.value.clientWidth || window.innerWidth
+    const width = resolveBreakpointWidth(runtimeRoot.value)
     appliedRuntimeBreakpoint = responsiveBreakpointForWidth(width)
     appliedStackedViewport = width <= 768
     if (appliedStackedViewport) {
@@ -387,7 +387,7 @@ async function applyPublishedStyles(): Promise<void> {
 
 function handleRuntimeResize(): void {
   if (props.editorPreview || !runtimeRoot.value || !activeGuestEditorSnapshot.value) return
-  const width = runtimeRoot.value.clientWidth || window.innerWidth
+  const width = resolveBreakpointWidth(runtimeRoot.value)
   const next = responsiveBreakpointForWidth(width)
   const stacked = width <= 768
   if (next !== appliedRuntimeBreakpoint || stacked !== appliedStackedViewport) void applyPublishedStyles()

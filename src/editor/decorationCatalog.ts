@@ -144,6 +144,8 @@ export function findDecorationMotif(motifId: string): DecorationMotifDefinition 
   return isDecorationMotifId(motifId) ? catalogById.get(motifId) : undefined
 }
 
+export const DEFAULT_INSERT_DECORATION_COLOR = '#FF9A86'
+export const DEFAULT_INSERT_DECORATION_OPACITY = 1
 export const DEFAULT_DECORATION_SEED_CREATED_AT = '2026-01-01T00:00:00.000Z'
 
 /**

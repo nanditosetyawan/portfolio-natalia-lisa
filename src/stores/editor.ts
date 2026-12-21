@@ -434,7 +434,7 @@ export const useEditorStore = defineStore('editor', {
       const normalized = name.trim()
       const index = this.draftSnapshot.entities.findIndex((entity) => entity.entityId === objectId)
       const instanceIndex = this.draftSnapshot.instances.findIndex((instance) => instance.instanceId === objectId)
-      if (!normalized || (index < 0 && instanceIndex < 0)) return false
+      if (!normalized || normalized.length > 128 || (index < 0 && instanceIndex < 0)) return false
       const path = instanceIndex >= 0 ? `instances.${instanceIndex}.label` : `entities.${index}.label`
       const applied = this.setProperty(objectId, path, normalized, 'RENAME')
       if (applied) this.syncObjectLabels()

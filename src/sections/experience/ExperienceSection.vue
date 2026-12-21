@@ -28,7 +28,7 @@
       ── In Admin Edit preview, renders as natural stacked flow for      ──
       ── native 60fps scrolling with zero clipping or sticky jitter.     ──
     -->
-    <div class="exp-sticky-viewport">
+    <div ref="stickyViewportRef" class="exp-sticky-viewport">
 
       <!-- ── Background decorations — FROZEN, inside sticky ── -->
       <div class="exp-decor" aria-hidden="true">
@@ -213,6 +213,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, type CSSProperties, type ComponentPublicInstance } from 'vue'
 import type { ExperienceFrameId } from '../../data/default/experience'
 import PhotoArea from '../../components/PhotoArea.vue'
+import { applyExperienceStickyDecorations, clearExperienceStickyDecorations } from '../../runtime/dynamicInstanceRuntime'
 import { usePhotoAreaImagesStore } from '../../stores/photoAreaImages'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
@@ -271,6 +272,7 @@ const placeholderStyle = (frameId: ExperienceFrameId) => {
 // no useSnapshotDomReapply() thrashing).
 // ──────────────────────────────────────────────
 const sectionRef = ref<HTMLElement | null>(null)
+const stickyViewportRef = ref<HTMLElement | null>(null)
 const dotRef = ref<HTMLElement | null>(null)
 const cardRefs: Array<HTMLElement | null> = []
 const isDesktop = ref(false)
@@ -290,6 +292,7 @@ function applyScrollPositions(force = false): void {
     for (const card of cardRefs) {
       if (card && card.style.transform) card.style.transform = ''
     }
+    if (sectionRef.value) clearExperienceStickyDecorations(sectionRef.value)
     return
   }
   const section = sectionRef.value
@@ -311,6 +314,20 @@ function applyScrollPositions(force = false): void {
     const dotTop = progress >= count - 1 ? 50 : 50 + 14 * Math.sin(Math.PI * t)
     dotRef.value.style.top = `${dotTop}vh`
   }
+  const sticky = stickyViewportRef.value
+  const stickyHeight = sticky?.offsetHeight || window.innerHeight
+  const firstCard = cardRefs[0]
+  const cardStyle = firstCard ? window.getComputedStyle(firstCard) : null
+  const paddingTop = cardStyle ? (Number.parseFloat(cardStyle.paddingTop) || 192) : 192
+  const paddingBottom = cardStyle ? (Number.parseFloat(cardStyle.paddingBottom) || 36) : 36
+  const contentHeight = Math.max(240, stickyHeight - paddingTop - paddingBottom)
+  const stickyCardCenter = paddingTop + contentHeight / 2
+  const cardOffsetScale = Math.min(1.05, Math.max(0.6, contentHeight / 672))
+  applyExperienceStickyDecorations(section, progress, stickyHeight, count, stickyCardCenter, cardOffsetScale)
+}
+
+function handleExperienceDecorSync(): void {
+  applyScrollPositions(true)
 }
 
 function scheduleScrollSync(): void {
@@ -333,6 +350,7 @@ watch(() => items.value.length, () => {
 onMounted(() => {
   isEditorRuntime.value = !!sectionRef.value?.closest('.editor-preview-runtime')
   isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
+  stickyViewportRef.value?.addEventListener('experience-decor-sync', handleExperienceDecorSync)
   applyScrollPositions(true)
   window.addEventListener('resize', onResize, { passive: true })
   if (!isEditorMode.value) {
@@ -342,6 +360,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (rafId) cancelAnimationFrame(rafId)
+  stickyViewportRef.value?.removeEventListener('experience-decor-sync', handleExperienceDecorSync)
   window.removeEventListener('resize', onResize)
   window.removeEventListener('scroll', scheduleScrollSync)
 })

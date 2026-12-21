@@ -80,6 +80,14 @@ const DECORATION_SECTION_REF_HEIGHT: Record<string, number> = {
   'contact-detail': 900,
   'text-me': 900
 }
+const FROZEN_EXPERIENCE_SEED_IDS = new Set([
+  'decor-experience-syringe',
+  'decor-experience-ecg',
+  'decor-experience-dots',
+  'decor-experience-circle'
+])
+const EXPERIENCE_EDITOR_TITLE_HEIGHT = 196
+const EXPERIENCE_EDITOR_CARD_HEIGHT = 540
 const decorationScaleObservers = new WeakMap<HTMLElement, ResizeObserver>()
 
 function parsePixelMetric(value: number | string | undefined, fallback: number): number {
@@ -89,6 +97,75 @@ function parsePixelMetric(value: number | string | undefined, fallback: number):
     if (match) return Number(match[1])
   }
   return fallback
+}
+
+interface ExperienceCardDecorationSlot {
+  cardIndex: number
+  offsetFromNaturalCenter: number
+}
+
+function resolveExperienceCardSlot(element: HTMLElement, cardCount: number): ExperienceCardDecorationSlot | null {
+  if (cardCount <= 0) return null
+  const baseY = Number(element.dataset.decorBaseY)
+  const baseH = Number(element.dataset.decorBaseH)
+  if (!Number.isFinite(baseY) || !Number.isFinite(baseH)) return null
+  const id = element.dataset.snapshotInstanceId ?? ''
+  if (FROZEN_EXPERIENCE_SEED_IDS.has(id) && baseY <= 860) return null
+  const centerY = baseY + baseH / 2
+  if (centerY < 180) return null
+  const cardIndex = Math.max(0, Math.min(cardCount - 1, Math.floor((centerY - EXPERIENCE_EDITOR_TITLE_HEIGHT) / EXPERIENCE_EDITOR_CARD_HEIGHT)))
+  const naturalCenterY = EXPERIENCE_EDITOR_TITLE_HEIGHT + (cardIndex + 0.5) * EXPERIENCE_EDITOR_CARD_HEIGHT
+  return {
+    cardIndex,
+    offsetFromNaturalCenter: centerY - naturalCenterY
+  }
+}
+
+function isStickyDesktopExperienceHost(host: HTMLElement): boolean {
+  if (!host.closest('.experience-section')) return false
+  if (host.closest('.experience-section.is-editor-preview, .experience-section.is-touch-natural-flow')) return false
+  return typeof window === 'undefined' || window.innerWidth > 900
+}
+
+export function applyExperienceStickyDecorations(
+  section: HTMLElement,
+  progress: number,
+  stickyHeight: number,
+  cardCount: number,
+  stickyCardCenter: number,
+  cardOffsetScale: number
+): void {
+  if (section.closest('[data-editor-mode="true"]') || section.classList.contains('is-editor-preview') || section.classList.contains('is-touch-natural-flow')) return
+  const layer = section.querySelector<HTMLElement>('[data-snapshot-decoration-layer="experience"]')
+  if (!layer) return
+  for (const child of layer.children) {
+    if (!(child instanceof HTMLElement) || child.dataset.snapshotInstanceType !== 'decoration') continue
+    const slot = resolveExperienceCardSlot(child, cardCount)
+    if (!slot) {
+      delete child.dataset.decorCardTracked
+      continue
+    }
+    child.dataset.decorCardTracked = 'true'
+    const baseX = Number(child.dataset.decorBaseX)
+    const scaledX = Number(child.dataset.decorScaledX)
+    const x = Number.isFinite(scaledX) ? scaledX : (Number.isFinite(baseX) ? baseX : 0)
+    const scaledH = Number.parseFloat(child.style.height) || Number(child.dataset.decorBaseH) || 0
+    const stickyY = (slot.cardIndex - progress) * stickyHeight + stickyCardCenter + slot.offsetFromNaturalCenter * cardOffsetScale - scaledH / 2
+    child.style.translate = `${x}px ${Number(stickyY.toFixed(2))}px`
+  }
+}
+
+export function clearExperienceStickyDecorations(section: HTMLElement): void {
+  const layer = section.querySelector<HTMLElement>('[data-snapshot-decoration-layer="experience"]')
+  if (!layer) return
+  let hadTracked = false
+  for (const child of layer.children) {
+    if (child instanceof HTMLElement && child.dataset.decorCardTracked) {
+      delete child.dataset.decorCardTracked
+      hadTracked = true
+    }
+  }
+  if (hadTracked) syncDecorationLayers(section)
 }
 
 function syncDecorationScale(layer: HTMLElement): void {
@@ -106,12 +183,15 @@ function syncDecorationScale(layer: HTMLElement): void {
   const sx = shouldScale ? Math.min(DECORATION_MAX_SCALE_X, width / DECORATION_DESIGN_WIDTH) : 1
   const isNaturalFlowExperience = sectionId === 'experience'
     && Boolean(host.closest('.experience-section.is-touch-natural-flow'))
+  const isFixedAspectSection = sectionId === 'certificate'
   const refH = DECORATION_SECTION_REF_HEIGHT[sectionId] ?? 900
   const sy = shouldScale && !isNaturalFlowExperience
-    ? Math.min(DECORATION_MAX_SCALE_Y, height / refH)
+    ? (isFixedAspectSection ? Math.min(DECORATION_MAX_SCALE_Y, sx) : Math.min(DECORATION_MAX_SCALE_Y, height / refH))
     : 1
   const sizeScale = Math.min(sx, sy)
   const isIdentity = Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002
+  const stickyExp = sectionId === 'experience' && isStickyDesktopExperienceHost(host)
+  const cardCount = stickyExp ? Math.max(1, host.querySelectorAll('.exp-card').length) : 0
 
   for (const child of layer.children) {
     if (!(child instanceof HTMLElement) || child.dataset.snapshotInstanceType !== 'decoration') continue
@@ -120,19 +200,22 @@ function syncDecorationScale(layer: HTMLElement): void {
     const baseW = Number(child.dataset.decorBaseW)
     const baseH = Number(child.dataset.decorBaseH)
     if (!Number.isFinite(baseX) || !Number.isFinite(baseY) || !Number.isFinite(baseW) || !Number.isFinite(baseH)) continue
-    if (isIdentity) {
-      child.style.width = `${baseW}px`
-      child.style.height = `${baseH}px`
-      child.style.translate = `${baseX}px ${baseY}px`
-    } else {
-      const nextW = baseW * sizeScale
-      const nextH = baseH * sizeScale
-      const nextX = (baseX + baseW / 2) * sx - nextW / 2
-      const nextY = (baseY + baseH / 2) * sy - nextH / 2
-      child.style.width = `${Number(nextW.toFixed(2))}px`
-      child.style.height = `${Number(nextH.toFixed(2))}px`
-      child.style.translate = `${Number(nextX.toFixed(2))}px ${Number(nextY.toFixed(2))}px`
+    const nextW = isIdentity ? baseW : Number((baseW * sizeScale).toFixed(2))
+    const nextH = isIdentity ? baseH : Number((baseH * sizeScale).toFixed(2))
+    const nextX = isIdentity ? baseX : Number(((baseX + baseW / 2) * sx - nextW / 2).toFixed(2))
+    const nextY = isIdentity ? baseY : Number(((baseY + baseH / 2) * sy - nextH / 2).toFixed(2))
+    child.style.width = `${nextW}px`
+    child.style.height = `${nextH}px`
+    child.dataset.decorScaledX = String(nextX)
+    if (stickyExp && resolveExperienceCardSlot(child, cardCount)) {
+      child.dataset.decorCardTracked = 'true'
+      continue
     }
+    delete child.dataset.decorCardTracked
+    child.style.translate = `${nextX}px ${nextY}px`
+  }
+  if (stickyExp) {
+    host.dispatchEvent(new CustomEvent('experience-decor-sync'))
   }
 }
 

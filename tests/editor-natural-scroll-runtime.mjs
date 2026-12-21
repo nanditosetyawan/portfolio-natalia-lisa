@@ -175,6 +175,10 @@ try {
   assert(inspectorEvidence.top > 0 && inspectorEvidence.events.some((event) => !event.prevented), `Inspector did not natively scroll: ${JSON.stringify(inspectorEvidence)}`)
 
   const numericBefore = await evaluate(`(async()=>{
+    document.querySelector('[data-editor-object-id="portfolio-hero"]')?.click();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const fontBtn=document.querySelector('[data-property-category="font"] .accordion-toggle');
+    if(fontBtn&&fontBtn.getAttribute('aria-expanded')!=='true'){fontBtn.click();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));}
     const panel=document.querySelector('.control-panel');
     const input=[...panel.querySelectorAll('input[type="number"]:not(:disabled)')].find(node=>node.offsetParent);
     if(!input)throw new Error('No active numeric Inspector control found.');

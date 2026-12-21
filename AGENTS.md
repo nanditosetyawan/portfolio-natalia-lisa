@@ -193,20 +193,20 @@ is the persistent execution history of this project.
 
 At the beginning of every request, the AI MUST inspect the latest project history before performing project actions.
 
-To control context size, the AI MUST read only the latest 200 lines of:
+To control context size, the AI MUST read only the latest 50 lines of:
 
 `PROJECT-IMPLEMENTATION-LOG.md`
 
 Use the equivalent of:
 
-`Get-Content PROJECT-IMPLEMENTATION-LOG.md -Tail 200`
+`Get-Content PROJECT-IMPLEMENTATION-LOG.md -Tail 50`
 
 Do NOT read the entire project log by default.
 
 The AI may read older portions of the project log only when:
 
 - the user explicitly asks about historical project decisions;
-- the latest 200 lines do not contain information required to resolve the current request;
+- the latest 50 lines do not contain information required to resolve the current request;
 - a specific previous implementation or decision must be verified.
 
 When older history is required, retrieve only the specific relevant section rather than reading the entire log.
@@ -243,7 +243,7 @@ The AI MUST NOT rely on memory from a previous session when the required context
 
 At the beginning of every request, establish context in this order:
 
-1. Read only the latest 200 lines of `PROJECT-IMPLEMENTATION-LOG.md`.
+1. Read only the latest 50 lines of `PROJECT-IMPLEMENTATION-LOG.md`.
 2. Read the relevant `AGENTS.md` instructions.
 3. Read only the relevant Markdown specification files required for the current request.
 4. Read the relevant approved Implementation Plan, if applicable.

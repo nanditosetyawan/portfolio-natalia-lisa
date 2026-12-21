@@ -141,6 +141,15 @@ try {
   const working = structuredClone(v3)
   const initialRefsCount = working.media.references.length
   const initialAssignmentsCount = working.media.assignments.length
+  for (const motifId of catalog.DECORATION_MOTIF_IDS) {
+    const insertedDefault = commands.insertDecorationInstanceChanges(working, {
+      section: 'Experience',
+      motifId
+    })
+    const bgDefault = insertedDefault.changes.find((c) => c.propertyPath === `backgrounds.${insertedDefault.instance.instanceId}`)?.nextValue
+    check(bgDefault?.color === '#FF9A86' && bgDefault?.opacity === 1, `${motifId} default insert must be #FF9A86 at 100% opacity`)
+    if (motifId === 'blur-blob') check(bgDefault?.blur === 48, 'blur-blob default insert must keep blur 48')
+  }
   const insertDetail = commands.insertDecorationInstanceChanges(working, {
     section: 'Contact Detail',
     motifId: 'blur-blob',

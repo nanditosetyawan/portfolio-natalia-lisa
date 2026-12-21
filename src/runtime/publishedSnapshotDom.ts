@@ -1,10 +1,11 @@
-import { applyRegisteredSnapshotProperties } from '../editor/propertyRuntime'
+import { applyRegisteredSnapshotProperties, restoreRegisteredSnapshotProperties } from '../editor/propertyRuntime'
 import type { EditorSnapshot } from '../types/editorSnapshot'
 import { applyAnimationRuntime } from './animationRuntime'
 import { renderDynamicInstances, syncDecorationLayers } from './dynamicInstanceRuntime'
 import { createEditorObject } from '../editor/objectRegistry'
-import { applyResponsiveObjectProperties, responsiveBreakpointForWidth, restoreResponsiveSnapshotProperties } from '../editor/responsiveLayout'
+import { applyResponsiveObjectProperties, materializeResponsiveObjectSnapshot, responsiveBreakpointForWidth, restoreResponsiveSnapshotProperties } from '../editor/responsiveLayout'
 import { editorSectionLabel } from '../editor/editorInstances'
+import { resolveBreakpointWidth } from '../composables/useTouchDesktopMode'
 
 /**
  * Guest styling deliberately delegates to the same metadata registry used by
@@ -12,10 +13,11 @@ import { editorSectionLabel } from '../editor/editorInstances'
  * not require a second Guest-specific mapper.
  */
 export function applyPublishedSnapshotDom(root: HTMLElement, snapshot: EditorSnapshot): void {
-  renderDynamicInstances(root, snapshot)
+  restoreRegisteredSnapshotProperties(root)
   restoreResponsiveSnapshotProperties(root)
-  applyRegisteredSnapshotProperties(root, snapshot)
-  const breakpoint = responsiveBreakpointForWidth(root.clientWidth || window.innerWidth)
+  renderDynamicInstances(root, snapshot)
+  applyRegisteredSnapshotProperties(root, snapshot, { restore: false })
+  const breakpoint = responsiveBreakpointForWidth(resolveBreakpointWidth(root))
   for (const [order, entity] of (snapshot.entities ?? []).entries()) {
     const object = createEditorObject({
       id: entity.entityId,
@@ -34,10 +36,32 @@ export function applyPublishedSnapshotDom(root: HTMLElement, snapshot: EditorSna
       label: instance.label,
       kind: isDecoration ? 'decoration' : 'media',
       objectType: isDecoration ? 'Container' : 'Image',
-      isMedia: !isDecoration,
-      ux: { dynamicInstance: true }
+      ...(isDecoration
+        ? {
+          capabilities: ['background', 'position', 'rotate', 'effects', 'media-dimensions', 'advanced'],
+          ux: {
+            dynamicInstance: true,
+            excludedCapabilities: ['container', 'media-insert', 'layout', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
+            excludedProperties: ['effects.shadow', 'effects.border', 'effects.radius', 'media.width', 'media.height', 'media.lockAspectRatio'],
+            visibleProperties: ['runtime.backgroundColor']
+          }
+        }
+        : {
+          ux: { dynamicInstance: true }
+        }),
+      isMedia: !isDecoration
     }, order)
     applyResponsiveObjectProperties(root, snapshot, object, breakpoint)
+    if (isDecoration && breakpoint !== 'desktop') {
+      const decorNode = root.querySelector<HTMLElement>(`[data-snapshot-instance-id="${instance.instanceId}"]`)
+      const effectiveLayout = materializeResponsiveObjectSnapshot(snapshot, instance.instanceId, breakpoint).layout[instance.instanceId]
+      if (decorNode && effectiveLayout) {
+        if (typeof effectiveLayout.x === 'number' && Number.isFinite(effectiveLayout.x)) decorNode.dataset.decorBaseX = String(effectiveLayout.x)
+        if (typeof effectiveLayout.y === 'number' && Number.isFinite(effectiveLayout.y)) decorNode.dataset.decorBaseY = String(effectiveLayout.y)
+        if (typeof effectiveLayout.width === 'number' && Number.isFinite(effectiveLayout.width)) decorNode.dataset.decorBaseW = String(effectiveLayout.width)
+        if (typeof effectiveLayout.height === 'number' && Number.isFinite(effectiveLayout.height)) decorNode.dataset.decorBaseH = String(effectiveLayout.height)
+      }
+    }
   }
   syncDecorationLayers(root)
   applyAnimationRuntime(root, snapshot, { autoplayEntrance: true, respectReducedMotion: true })

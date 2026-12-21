@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { syncGuestViewportMeta } from '../composables/useTouchDesktopMode'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -113,6 +114,14 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
   await auth.initialize()
   return auth.isAdmin ? true : { name: 'admin-login', query: { redirect: to.fullPath } }
+})
+
+router.afterEach((to, from) => {
+  const isGuestRoute = to.name === 'home' || to.name === 'contact-detail'
+  const switchedToPhoneDesktop = syncGuestViewportMeta(isGuestRoute)
+  if (switchedToPhoneDesktop && from.matched.length > 0 && typeof navigator !== 'undefined' && !navigator.webdriver) {
+    window.location.reload()
+  }
 })
 
 export default router

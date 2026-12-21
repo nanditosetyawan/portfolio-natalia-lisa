@@ -16,6 +16,8 @@ import {
   findEditorInstance
 } from './editorInstances'
 import {
+  DEFAULT_INSERT_DECORATION_COLOR,
+  DEFAULT_INSERT_DECORATION_OPACITY,
   getDecorationMotif,
   isDecorationMotifId,
   type DecorationMotifId
@@ -153,8 +155,8 @@ export function insertDecorationInstanceChanges(snapshot: EditorSnapshot, input:
     positionMode: 'absolute'
   }
   const nextBackground: BackgroundSettings = {
-    color: motif.defaultColor,
-    opacity: motif.defaultOpacity,
+    color: DEFAULT_INSERT_DECORATION_COLOR,
+    opacity: DEFAULT_INSERT_DECORATION_OPACITY,
     ...(motif.defaultBlur !== undefined ? { blur: motif.defaultBlur } : {}),
     ...clone(input.background ?? {})
   }

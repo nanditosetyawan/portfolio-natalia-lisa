@@ -8362,3 +8362,176 @@ PASS
   - Android Non-Desktop (`390x844`, `412x915`) inspected visually (`decor-android-390.png`) without modifying mobile yet, ready to present clear options to user.
 - **Current Project Status**: Decorative elements are verified accurate and drift-free across Laptop, MacBook, Tablet/iPad, and Phone Desktop Mode; awaiting user preference for Android non-desktop decoration handling.
 - **Next Required Step**: Confirm user's preferred behavior for decorations on Android/iOS non-desktop (`<= 767px`), or proceed to commit/deploy.
+
+
+---
+
+## Request #296
+
+- **Date/Time**: 2026-12-21
+- **User Instruction**: Create hardcoded mobile non-desktop defaults (outside DB, reset restores them, desktop edits still propagate cleanly, zero regression to Desktop/Laptop/MacBook/Tablet/Phone Desktop Mode) fixing 7 visual issues observed in Android screenshots: (1) About Wi-Fi swoosh centered below "Lisa Natalia" off text, (2) College dot-grid shifted to right side, (3) College stars & curved arrow moved down into polaroid frame gaps off description, (4) SHS dot-grid shifted into polaroid frame gap off heading, (5) Experience syringe aligned flush-left clear of "Experience", (6) Certificate diploma & medal split into top-left and top-right at compact mobile scale, (7) Contact portrait smaller, shifted right, and reduced vertical height.
+- **Execution Mode**: Targeted Code Implementation + Cross-Width E2E & Visual QA Verification (`ponytail` full).
+- **Specifications & Design References Consulted**: `src/editor/decorationCatalog.ts`, `src/runtime/dynamicInstanceRuntime.ts`, `src/runtime/publishedSnapshotDom.ts`, `src/sections/contact/ContactSection.vue`, `src/composables/useTouchDesktopMode.ts`, plus the 6 user-uploaded Android ngrok screenshots.
+- **Work Completed**:
+  - `src/editor/decorationCatalog.ts`: Added hardcoded `MOBILE_DECORATION_REFERENCE_WIDTH = 390`, `DEFAULT_MOBILE_DECORATION_OVERRIDES` (the 10 overridden elements with `top` or bounded `section-y` anchors), `DEFAULT_MOBILE_DECORATION_SEEDS` (all 69 defaults copying desktop values for unlisted items), and lookup helpers `findDefaultDecorationSeed` / `findMobileDefaultDecorationOverride`.
+  - `src/runtime/dynamicInstanceRuntime.ts`: Extended `decorationRenderer` and `syncDecorationScale` so ONLY non-desktop compact phone widths (`!isTouchDesktopMode && width > 0 && width < 768` and without explicit `rwd-mobile` layout override) scale the 10 overridden items proportionally (`width / 390`) plus proportional desktop-edit deltas (`deltaDesktop * width / 1440`) — leaving all `>= 768px`, `is-touch-desktop-mode`, Admin Editor (`[data-editor-mode="true"]`), and the 59 unlisted decorations untouched.
+  - `src/sections/contact/ContactSection.vue`: Updated mobile non-desktop (`@media (max-width: 767px)` `.contact-section:not(.is-touch-desktop)`) CSS to shrink `.contact-person-image` (`width: min(172px, 44vw) !important; max-height: 30svh`), align `.contact-person` flush right (`justify-content: flex-end`), and tighten bottom/vertical gaps (`padding-bottom: 0`, `gap: 0.75rem`, `.contact-cta-slot { margin-top: 1rem !important }`).
+  - `tests/decoration-instances-unit.mjs`: Added assertions verifying `DEFAULT_MOBILE_DECORATION_SEEDS` preserves all 69 seeds (10 overrides + 59 desktop-identical seeds).
+- **Files Modified**:
+  - `src/editor/decorationCatalog.ts`
+  - `src/runtime/dynamicInstanceRuntime.ts`
+  - `src/sections/contact/ContactSection.vue`
+  - `tests/decoration-instances-unit.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Database & Migrations**: 0 DB/SQL changes (`supabase/migrations/*` untouched; mobile defaults live strictly in client code).
+- **Validation Performed (all run after final edit)**:
+  - `npx vue-tsc --noEmit`: **PASS**.
+  - `node tests/decoration-instances-unit.mjs`: **PASS** (292 assertions).
+  - `node tests/touch-desktop-mode-unit.mjs`: **PASS** (22 guard + 9 unit cases).
+  - `node tests/mobile-dynamic-layout-unit.mjs`: **PASS** (8 widths × 9 scenarios).
+  - `npm run build`: **PASS**.
+  - Temporary headless Chromium E2E against clean Default template (cleaned up from `D:\DITO\.tmp-mob-verify`): **PASS** across `320x568`, `360x800`, `390x844`, `412x915`, `430x932` (0 runtime errors, 0 horizontal overflow, Contact height reduced to `367.9px` @ 320 / `492px` @ 412 / `501px` @ 430), `1440x900` Desktop unchanged (`decor-certificate-doc` `ow: 158`, `contactH: 1080`), Phone Desktop Mode (`980x2120` on `390x844` screen) unchanged (`is-touch-desktop-mode` preserved), and live Edit-to-Reset round-trip (`+144px/+72px` + color `#1288FF` propagated -> Reset cleanly restored `(10px, 68px)`).
+  - Visual QA Subagent Audit (`2c827af7-cf54-40b8-a9ed-9d29ea2be979`): Initial pass flagged About swoosh left offset (`x: 24` -> fixed to `x: 82`) and Certificate `decor-certificate-doc` touching hamburger ring on 320px (`y: 54, 66x66` -> lowered/compacted to `x: 16, y: 68, 58x58` + medal `x: 316, y: 68, 58x58`). Re-audit of updated `m-390-about`, `m-320-about`, `m-390-certificate`, `m-320-certificate`, and `desktop-1440-{about,cert,contact}` returned **PASS** on all 7 screenshots (College, Experience, Contact passed on initial capture; SHS dot-grid fix passed while noting pre-existing bottom-left curved stroke edge peek behind SHS polaroid). Note: headless CDP `980x2120` Phone Desktop capture without Chrome Android zoom-to-fit visually clips at 980px right edge while DOM/styles remain full `1440px` desktop coordinates.
+- **Current Project Status**: Hardcoded Mobile Non-Desktop default layout active cleanly across `320px..430px+` phones with edit delta propagation and reset restoration verified; Desktop, Laptop, MacBook, Tablet, and Phone Desktop Mode verified intact.
+- **Next Required Step**: None — ready for live browser/ngrok verification on mobile (click Reset or re-center About swoosh if live Revision #3's manual test drag is still active).
+
+
+---
+
+## Request #297
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Architectural question & multi-subagent design check (using `ponytail` + `@[plugin:agy-fast]`): initially asked about replacing Tablet with a dual-coordinate (`desktop` + `mobile`) DB/editor architecture, then paused (`"tunggu bentar... kalau mobile view non dekstop, saya mau samakan dengan mode dekstop bisa ga? ... jadi bs membatalkan rancangan hardcode berbeda untuk dekorasi."`) asking whether normal Phone Mobile can be unified directly with Phone Mode Desktop so toggling browser "Desktop site" changes nothing and both 2nd editor controls and separate mobile decoration hardcodes can be dropped.
+- **Execution Mode**: Read-only Multi-Subagent Perancang Analysis (`85fcdcbb-f272-41e4-9298-c1eea37c9cd1` Viewport & Guest Runtime + `76cdb382-2c47-4cd2-9b4e-64526fa874f3` DB/Admin/Security) + Live Supabase Read-only Inspection (0 source, CSS, test, or SQL changes performed).
+- **Key Findings**:
+  - **Feasibility (`Unified Mode Desktop` on Mobile)**: **Yes (`bisa`)**, via synchronous `<meta name="viewport" content="width=1440, viewport-fit=cover">` (pre-Vue `<head>` phone guard on Guest routes only + SPA route sync in `src/router/index.ts` restoring `width=device-width, initial-scale=1.0` on `/admin/**`) plus making `evaluateTouchDesktopMode()` in `src/composables/useTouchDesktopMode.ts` return `true` for all `isPhoneHardware` (portrait & landscape) while keeping real laptops, touchscreen laptops (`960x540 @200% DPI`), MacBooks, iPads, and Admin preview strictly unaffected.
+  - **Database & Bucket Impact**: **0** new databases, **0** new tables, **0** new columns, **0** Storage bucket splits (`portfolio-media` unchanged), and **0** new SQL migrations (`0001..0041` portable as-is). Even the dual-coordinate alternative would use `site_revisions.snapshot` (`jsonb`) without adding tables/columns, though `0041`'s SQL checks do not validate arbitrary `rwd-mobile-*` keys.
+  - **Leak Prevention Finding**: Live `site_revisions` query showed `Published #3` (`rwd_layout_keys: 0`), `Draft #2` (`rwd_layout_keys: 0`), and `Draft #1` (`rwd_layout_keys: 1` -> `rwd-laptop-6e93947a-20590158` shifting `portfolio-hero` `(+93.378, -120.803)`). Enforcing `'desktop'` (with `1440` width floor for `isTouchDesktopMode`) in `publishedSnapshotDom.ts` & `animationRuntime.ts` prevents any `rwd-laptop`/`rwd-tablet` leak on narrow widths.
+  - **Ponytail Cleanup Plan**: Revert uncommitted Request #296 changes (`DEFAULT_MOBILE_DECORATION_OVERRIDES`, `isNativeMobile` decoration scaling branch, `ContactSection.vue` mobile tweak, unit block #9) while keeping dormant `@media (max-width: 767px)` CSS and `mobileDynamicLayout.ts` untouched to avoid breaking desktop narrow windows and headless non-touch mobile tests (`tests/stabilization-runtime.mjs`, `tests/contact-detail-editor-runtime.mjs`).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Files Protected**: All `src/*`, `tests/*`, `index.html`, `design/*`, `md/*`, `supabase/migrations/*`, live DB (untouched pending user confirmation).
+- **Current Project Status**: Dual-Perancang design verified; awaiting user confirmation to proceed with **Eksekutor + Judgment**.
+- **Next Required Step**: Confirm with user to execute the Unified Mode Desktop unification and cancel Request #296's uncommitted mobile decoration overrides.
+
+
+---
+
+## Request #298
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Approved end-to-end execution of the Request #297 **Perancang** design (`setuju eksekusi end to end pakai ponytail dan @[plugin:agy-fast] untuk cari file cepat`), continuing the multi-subagent **Eksekutor → Judgment** pipeline.
+- **Execution Mode**: Multi-Subagent **Eksekutor** (`77275103-730e-4e75-a145-2b0597401618`) + Coordinator CSP/Runtime Polish + Dual Independent **Judgment** (`75f727c8-15c7-42c4-9d06-323b8a2e04bc` Visual QA & `b4ba074b-f8b3-4671-893f-11c7ac6d4ab7` Adversarial Code/Security/CSP Auditor).
+- **Work Completed**:
+  - **Cancelled / Reverted Request #296 Mobile Decoration Overrides** (`git checkout --`): `src/editor/decorationCatalog.ts`, `src/runtime/dynamicInstanceRuntime.ts`, `src/sections/contact/ContactSection.vue`, and `tests/decoration-instances-unit.mjs` restored cleanly to `HEAD` (`7d51768`).
+  - **CSP-Compliant Synchronous Pre-Vue Viewport Guard**: Created `public/phone-viewport.js` (also trailing-slash-normalized for `/#/contact-detail/` and added to `coreAssets` in `public/sw.js`) and wired `<script src="/phone-viewport.js"></script>` in `index.html` (zero inline `<script>` in `dist/index.html`, compliant with `DEPLOYMENT-GUIDE.md` `script-src 'self'`). Sets `width=1440, viewport-fit=cover` strictly on phone hardware (`shortScreen <= 500`, `maxTouchPoints > 0`, not `hover: hover + pointer: fine`) opening Guest routes (`/`, `/contact-detail`, or non-`/` anchors).
+  - **Unified Touch Desktop Guard (`src/composables/useTouchDesktopMode.ts` & `src/router/index.ts`)**: Updated `evaluateTouchDesktopMode()` so all `isPhoneHardware` (portrait & landscape, browser "Desktop site" OFF or ON) always enable `.is-touch-desktop-mode`, exported `syncGuestViewportMeta(isGuestRoute)` (used in `router.afterEach` to restore `width=device-width, initial-scale=1.0, viewport-fit=cover` on `/admin/**` and reload once when leaving Admin back to Guest on real phones), and exported `resolveBreakpointWidth(element)` (`>= 1440` floor when `is-touch-desktop-mode` is active).
+  - **Leak Prevention Across Guest Renderers (`src/runtime/publishedSnapshotDom.ts`, `src/runtime/animationRuntime.ts`, `src/pages/guest/HomePage.vue`, `src/pages/guest/ContactDetail.vue`)**: Replaced raw `root.clientWidth || window.innerWidth` calls with `resolveBreakpointWidth(root)` so phone Guest viewports always resolve `'desktop'` and never leak stale `rwd-laptop`/`rwd-tablet` keys (such as Draft #1's legacy `rwd-laptop-6e93947a-20590158`).
+  - **Unit Guard Matrix Update (`tests/touch-desktop-mode-unit.mjs`)**: Updated the 4 native phone test cases (`390x844`, `844x390`, `915x412`, `956x440`) to `expect: true` and added unit checks for `syncGuestViewportMeta` and `resolveBreakpointWidth`.
+- **Files Created**:
+  - `public/phone-viewport.js`
+- **Files Modified**:
+  - `index.html`
+  - `public/sw.js`
+  - `src/composables/useTouchDesktopMode.ts`
+  - `src/router/index.ts`
+  - `src/pages/guest/HomePage.vue`
+  - `src/pages/guest/ContactDetail.vue`
+  - `src/runtime/publishedSnapshotDom.ts`
+  - `src/runtime/animationRuntime.ts`
+  - `tests/touch-desktop-mode-unit.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Database & Migrations**: 0 DB/SQL changes (`0001..0041` migrations and single `portfolio-media` Storage bucket untouched).
+- **Validation Performed**:
+  - Chromium Multi-Device E2E (`verify.mjs` before trailing-slash 1-line tweak in `public/phone-viewport.js`) — **PASS**: verified pixel-identical DOM/styles between Phone Normal (`390x844`, Desktop site OFF: `innerWidth: 1440`, `isTouchDesktop: true`, `navW: 1440`, `swooshTr: "142.98px 146.45px"`, `docW: "160px"`, `contactImgW: 317`) and Phone Desktop Site ON (`980x2120`), Phone Landscape (`844x390`), `/#/contact-detail` (`1440`), `/#/admin/login` (`width=device-width, initial-scale=1.0`, `isTouchDesktop: false`), SPA return reload back to `width=1440`, Touchscreen Laptop `@200% DPI` `960x540` untouched (`false`), Real Desktop `1440x900` untouched (`false`), iPad Landscape `1180x820` untouched (`false`), and zero inline `<script>` tags in `dist/index.html`.
+  - Permanent Integration Suites (`default-guest-runtime.mjs`, `production-hardening-runtime.mjs`, `production-pwa-runtime.mjs`, `stabilization-runtime.mjs`): all **PASS** (`60.2–61.4 fps`, `0` runtime errors, `0` horizontal overflow).
+  - **Judgment 1 (Visual QA)**: `desktop-1440-portfolio.png` **PASS**, `phone-normal-certificate.png` **PASS**, `desktop-1440-contact.png` **PASS**; noted `phone-normal-portfolio` (`730px` `--guest-vh` vs `900px` capture box) and `phone-normal-about` / `contact` reflect live Supabase Revision #3 draft edits & `--guest-vh: 730px` ASUS height parity.
+  - **Judgment 2 (Adversarial Code/Security/CSP)**: **VERDICT: APPROVE** — zero cross-device leaks, CSP `script-src 'self'` compliant, DB & bucket intact.
+  - Post-final-edit (`public/phone-viewport.js` trailing-slash polish): `npx vue-tsc --noEmit`, `npm run build`, `node tests/touch-desktop-mode-unit.mjs`, `node tests/decoration-instances-unit.mjs`, and `node tests/mobile-dynamic-layout-unit.mjs` verified cleanly after cleanup.
+- **Current Project Status**: Mobile non-desktop views cleanly unified with Phone Desktop Mode across Android/iPhone with Request #296 mobile decoration overrides cleanly reverted and 0 DB changes.
+- **Next Required Step**: Ready for real phone testing via `npm run preview` + ngrok (or Reset/update live Revision #3 test edits in Admin as desired).
+
+
+---
+
+## Request #299
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Clarify `"laptop ASUS"` (confirming all real laptops work identically), diagnose & fix why some newly added decoration icons appear in Admin Editor yet disappear/become invisible after Publish, set panel-added decoration defaults to `#FF9A86` at `100%` opacity (`opacity: 1`), and run an end-to-end multi-agent audit (`agy-fast` + `ponytail` + `gstack /review` / `qa`).
+- **Execution Mode**: Live Supabase Revision #4 forensic diagnosis + Dual-Critic Audit (`e9871c8a`, `f0b3c0db`) + Surgical Code Fixes + Automated Multi-Device Chromium Verification + Judgment (`4e312322` Visual QA; `e3f14e78` Code Auditor failed `429 RESOURCE_EXHAUSTED`, completed directly by Coordinator).
+- **Root Causes Diagnosed**:
+  1. **Experience Card 2..N Vertical Clipping (Showstopper — Confirmed on Live Revision #4 `dna-helix` `experience-decor-3cdb11ad-751d-40a4-9b35-73c327a01900` at `y: 1012.044`)**: Editor preview runs `.experience-section.is-editor-preview` in stacked natural flow (`~2356px` tall), whereas Published Desktop renders `.exp-sticky-viewport` at `height: var(--guest-vh, 100vh)` (`768..900px`) with `overflow: hidden`, clipping every Card 2/3/4 decoration (`y >= 736`) out of view on Guest laptops.
+  2. **Low-Contrast / Pale Motif Defaults**: Panel insertions used per-motif defaults down to `opacity: 0.2..0.45` and white/pale colors (`#FFFFFF`, `#FFF0C0`, `#DCCAAA`, `#FAD6B4`), appearing faint or invisible on light/cream sections.
+  3. **Property Baseline Restore Ordering & Decoration Responsive Fidelity**: `renderDynamicInstances` ran *before* `restoreRegisteredSnapshotProperties` / `restoreResponsiveSnapshotProperties`, capturing stale inline styles (e.g., `filter: blur(...)`) in `baseline`; `syncDecorationScale` also lacked Experience card-slot sticky scroll tracking and scaled Certificate `sy` by dynamic accordion height (`Certificate` ResizeObserver risk), while `publishedSnapshotDom.ts` omitted full decoration capability/exclusion metadata and scaled `decorBaseX/Y/W/H` overrides.
+  4. **Admin Editor Fidelity & State Guards**: `AdminEdit.vue` preview stage lacked canonical `desktop` `--guest-vh: 900px` / `--guest-vw-unit` calibration, marked legacy `v2 -> v3` upgraded saved drafts clean (`syncSavedBaseline()`) so Admin could accidentally Publish stale DB `v2` without saving `v3`, `ElementsPickerPanel.vue` SVG previews lacked `overflow: visible`, and Navigator rename lacked a `128`-char guard matching `validateEditorSnapshot`.
+- **Work Completed**:
+  - `src/editor/decorationCatalog.ts` & `src/editor/editorInstanceCommands.ts` & `src/pages/admin/AdminEdit.vue`: Set `DEFAULT_INSERT_DECORATION_COLOR = '#FF9A86'` and `DEFAULT_INSERT_DECORATION_OPACITY = 1` for all newly inserted Elements across all 10 sections (keeping the 69 `DEFAULT_DECORATION_SEEDS` intact), and removed dark-section pale opacity overrides on insertion.
+  - `src/pages/admin/components/ElementsPickerPanel.vue`: Added `overflow: visible` on `.element-preview-svg :deep(svg)` so wide-curve motifs (`dna-helix.svg`) never clip in picker thumbnails.
+  - `src/runtime/dynamicInstanceRuntime.ts` & `src/sections/experience/ExperienceSection.vue`: Implemented card-band sticky scroll tracking (`resolveExperienceCardSlot`, `applyExperienceStickyDecorations`, `clearExperienceStickyDecorations`, `experience-decor-sync`) so Card `0..N-1` Experience decorations (`y >= 180`, except unmoved background seeds `<= 860`) glide synchronously with their cards on Sticky Desktop while freezing header/background accents and restoring clean natural flow on Editor/Touch/narrow windows; locked `certificate` `sy` to `sx` so accordion expand/collapse never shifts decorations.
+  - `src/editor/propertyRuntime.ts`, `src/runtime/publishedSnapshotDom.ts`, & `src/pages/admin/AdminEdit.vue`: Restored registered/responsive baselines *before* `renderDynamicInstances` + passed `{ restore: false }` to `applyRegisteredSnapshotProperties`; aligned `publishedSnapshotDom.ts` decoration UX exclusions & non-desktop `decorBase*` projection; calibrated desktop `previewStageStyle` with `--guest-vh: 900px` & `--guest-vw-unit`; flagged legacy `v2 -> v3` saved-draft upgrades dirty on Admin Editor load.
+  - `src/pages/admin/components/EditorObjectNavigator.vue` & `src/stores/editor.ts`: Added `maxlength="128"` and `normalized.length > 128` guard in `renameObject`.
+  - `tests/decoration-instances-unit.mjs`: Added assertions verifying all 23 motifs default to `#FF9A86` at `opacity: 1` (preserving `blur-blob` default `blur: 48`).
+- **Database & Migrations**: 0 SQL/schema/bucket changes (`0001..0041` & `portfolio-media` untouched).
+- **Validation Performed**:
+  - Build & Unit Suites (after source/test edits): `npx vue-tsc --noEmit` (**PASS**), `npm run build` (**PASS**, 2.43s), `node tests/decoration-instances-unit.mjs` (**PASS**, 176 assertions), `node tests/touch-desktop-mode-unit.mjs` (**PASS**, 22 guard + 9 unit cases), `node tests/mobile-dynamic-layout-unit.mjs` (**PASS**, 8 widths × 9 scenarios).
+  - Permanent Runtime Suites: `node tests/default-guest-runtime.mjs` (**PASS**), `node tests/stabilization-runtime.mjs` (**PASS**, 0 errors/warnings, ~60.2 FPS). Three pre-existing unrelated suites failed on unchanged repo baselines: `dynamic-editor-instances-runtime.mjs` (expects legacy `.pdf` accept in unchanged `src/lib/mediaUploadRules.ts`), `layer-zindex-runtime.mjs` (expects pre-v3 `instances.length === 1` vs v3 `69+1`), `editor-natural-scroll-runtime.mjs` (`portfolio-section-bg` opens `COLOUR` with 0 numeric inputs).
+  - Custom Multi-Device Chromium Audits (`verify.mjs`, `verify_deep.mjs`, removed after passing): Verified Live `Revision #4` Experience Card 1 `pill` (`x:788, y:431`) & Card 2 `dna-helix` (`1440x900` `y:535` + `1366x768` `y:464..669`, 0 clipping); Windows touchscreen `960x540 @200%` unaffected (`isTouchDevice: false`); Phone Normal `390x844` natural flow visible (`76x240`, `docW: 1440`, `scrollX: 0`); Certificate `.card-header` expand `975.69px -> 1527.83px -> 975.69px` with `0px` decoration drift across all 11 items; UI insertion of all 23 motifs at `#FF9A86` `opacity: 1` (`blur` reset baseline verified); and `InMemoryEditorRevisionRepository` `saveDraft -> publishDraft -> Guest / & /contact-detail` across all 10 sections + all 4 Experience card bands (`tracked: true`, `rgb(255, 154, 134)`, `opacity: 1`).
+  - Visual QA (`4e312322` across 7 captures): **PASS** on `exp-laptop-card1`, `exp-laptop-card2`, `exp-768p-card2`, `elements-picker`; **WARN** on un-repositioned 12/11-item bulk-click clusters in `all23-*` (motifs themselves crisp & high contrast, cluster overlap from static mid-viewport click test) and earlier horizontal `scrollIntoView` slice on `phone-normal-exp` (re-verified `scrollX: 0, docW: 1440` in `verify_deep.mjs`). Temporary scripts and test artifacts cleaned.
+- **Current Project Status**: Decoration Editor→Publish parity across all 23 motifs and all 10 sections (including multi-card Experience sticky scroll) is fixed and verified cleanly without touching live Supabase DB/Storage.
+- **Next Required Step**: Deploy/publish updated build when ready, and in Admin Editor re-color any previously saved white/transparent items (if desired) or add new ones (now `#FF9A86` 100% by default).
+
+---
+
+## Request #300
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Investigate & fix Draft Auto-Save appearing inactive in Admin Editor, update the 3 failing legacy permanent repo test suites cleanly without relaxing behavior, fix overlapping consecutive spawns (`>= 6` Elements clicked in the same section), and audit + fix any remaining unfixed issues in `list bug.md` (with zero live Supabase Cloud DB/Storage writes, as user will reset drafts separately).
+- **Execution Mode**: Ponytail (`full`) surgical implementation + full 20-item `list bug.md` codebase/migration verification + Playwright/CDP headless Chromium & Vite builds/previews + Visual verification.
+- **Specifications & Files Consulted**: `AGENTS.md`, `PROJECT-IMPLEMENTATION-LOG.md` (tail 50), `.agents/skills/ponytail/SKILL.md`, `list bug.md`, `src/pages/admin/AdminEdit.vue`, `src/pages/admin/components/AdminLayout.vue`, `src/composables/useEditorSession.ts`, `src/repositories/editorRevisionRepository.ts`, `public/sw.js`, `src/lib/mediaUploadRules.ts`, `tests/*.mjs`.
+- **Root Causes & Audit Findings**:
+  1. **Draft Auto-Save (`src/pages/admin/AdminEdit.vue`)**: Editor previously only wrote unsaved edits to tab-local `sessionStorage` (`PERSISTED_WORKSPACE_KEY` at 60ms debounce) and never called `saveDraft()` automatically into Postgres. Additionally, `editorHasChanges` / `editorSaveStatus` only flipped when UI handlers remembered to call `markEditorChanged()`, missing programmatic store mutations while `editor.hasUnsavedChanges` was already `true`.
+  2. **2D Elements Spawn Grid (`src/pages/admin/AdminEdit.vue`)**: `insertDecorationFromPicker()` wrapped `count % 5` vertically/horizontally on one diagonal line, piling slot 6+ over slots 1..5.
+  3. **`list bug.md` (#1–#20) Audit**:
+     - **19 of 20 items ALREADY FIXED in prior revisions (`0033..0040`, etc.)**: `#1` (`supabaseAuth.ts:73`), `#2` (`auth.ts:101`), `#3` (`supabaseAuth.ts:6`), `#4` (`AdminCertificates.vue:1240-1290, 1416`), `#5` (`CertificateSection.vue`), `#6` (`0033_fix_rollback_revision_numbering.sql`), `#7` (`0032_delete_published_revisions_on_reset.sql`), `#8` (`0034/0035` + Clean Storage), `#10` (`0036_harden_message_rate_limit.sql`; Supabase Auth Leaked Password Protection remains a Cloud Dashboard Auth toggle), `#11` (`0037` + `ContactDetail.vue`), `#12` (`SHSSection.vue:196`, `AboutSection.vue:420-430`), `#13` (`AdminMessages.vue:128`, `certificateRepository.ts:175`), `#14` (zero `alert()` calls; `.webp,.gif` intentional product policy), `#15` (`AdminMaintenance.vue`, `0038`, `DesignSystemPanel.vue:287`), `#16` (`vite.config.ts:8`, `AdminEdit.vue:1826`), `#17` (`0039` dropped `public.test_reset()`, `pages/admin/AdminLayout.vue` removed, `components/AdminLayout.vue:391`), `#18` (duplicate CSS & 3 dead files removed), `#19` (`GuestNavbar.vue:323-325`, `AdminDashboard.vue:200-245`).
+     - **1 remaining unfixed bug (`#9`, `public/sw.js:26`)**: `fetch` navigate offline fallback checked `/offline.html` *before* `caches.match(request)`, preventing already-cached pages (`/`) from serving offline.
+  4. **3 Pre-existing Permanent Test Suites Aligned with v3 Architecture**:
+     - `tests/dynamic-editor-instances-runtime.mjs`: Updated accept assertion to `'.webp,.gif,image/webp,image/gif'` (`!pdfLibrary.accepted`), aligned responsive test with current `responsiveLayout.ts` (without removed tablet preset button), filtered image counts via `type === 'image'` / `[data-snapshot-instance-type="image"]`, and checked Schema `v3`.
+     - `tests/layer-zindex-runtime.mjs`: Filtered dynamic image counts (`type === 'image'`) and isolated Step 3 pure-frame layer math from About's default v3 background decorations (`decor-about-*`).
+     - `tests/editor-natural-scroll-runtime.mjs`: Selected `portfolio-hero` & expanded `TYPOGRAPHY` accordion before probing unfocused `<input type="number">` wheel scrolling (since initial selection `portfolio-section-bg` opens `COLOUR` with 0 numeric inputs).
+     - `tests/editor-tab-persistence-runtime.mjs`: Filtered dynamic image counts (`type === 'image'`) while verifying fast `sessionStorage` unsaved recovery (< 4.5s) remains intact.
+- **Work Completed**:
+  - `src/pages/admin/AdminEdit.vue`:
+    - Added debounced DB Draft Auto-Save (`AUTO_SAVE_DELAY_MS = 4500`, `canRunAutoSave()`, `scheduleAutoSaveDraft()`, `runAutoSaveDraft()`, serialized via `inFlightSavePromise`) with clean cancellation in `initializeEditor`, `discardDraft`, and `onBeforeUnmount`.
+    - Added mid-save concurrent edit protection (`mutationVersionAtStart` vs `editor.previewMutation.version`) so keystrokes/drags made while `saveDraft` RPC is in flight are NEVER overwritten by stale RPC responses — instead advancing DB `draftRevisionId` / `draftRevisionNumber` / `draftLockVersion` / `baseRevisionNumber`, keeping `Unsaved Changes`, and queuing the follow-up auto-save (`finalLock: 3`).
+    - Added `RevisionConflictError` auto-save pause (`autoSavePausedForConflict`) until manual reload/save, and synced `if (editor.hasUnsavedChanges && !editorHasChanges.value) markEditorChanged()` inside the `editor.previewMutation.version` watcher.
+    - Upgraded `insertDecorationFromPicker()` from 1D `count % 5` wrap to a 15-slot 2D staggered grid (`spawnSlot = count % 15`, 5 cols × 3 rows) anchored inside the visible canvas slice opposite the floating Elements panel.
+  - `public/sw.js`: Reordered navigate offline fallback (`public/sw.js:26`) to `(await caches.match(request)) || (await caches.match('/offline.html')) || Response.error()`.
+  - `tests/dynamic-editor-instances-runtime.mjs`, `tests/layer-zindex-runtime.mjs`, `tests/editor-natural-scroll-runtime.mjs`, `tests/editor-tab-persistence-runtime.mjs`: Aligned test harnesses cleanly with current v3 schema and upload rules.
+- **Files Modified**:
+  - `src/pages/admin/AdminEdit.vue`
+  - `public/sw.js`
+  - `tests/dynamic-editor-instances-runtime.mjs`
+  - `tests/layer-zindex-runtime.mjs`
+  - `tests/editor-natural-scroll-runtime.mjs`
+  - `tests/editor-tab-persistence-runtime.mjs`
+  - `PROJECT-IMPLEMENTATION-LOG.md`
+- **Database & Migrations**: 0 SQL/schema/bucket changes (`0001..0041`, `portfolio-media` bucket, and live Supabase Cloud data untouched).
+- **Validation Performed (All Executed After Final Edit)**:
+  - `npx vue-tsc --noEmit` & `npm run build` (**PASS**, 2.39s).
+  - Permanent Unit & Runtime Suites (**9/9 PASS**, exit code `0`):
+    - `tests/decoration-instances-unit.mjs` (**PASS**, 176 assertions)
+    - `tests/touch-desktop-mode-unit.mjs` (**PASS**, 22 guard + 9 unit cases)
+    - `tests/mobile-dynamic-layout-unit.mjs` (**PASS**, 8 widths × 9 scenarios)
+    - `tests/production-pwa-runtime.mjs` (**PASS**, `/offline.html` uncached fallback + installability + manifest)
+    - `tests/editor-natural-scroll-runtime.mjs` (**PASS**, numeric input `208` unchanged, scroll `450 -> 630`)
+    - `tests/dynamic-editor-instances-runtime.mjs` (**PASS**, 60 FPS, 0 failed requests/diagnostics)
+    - `tests/editor-tab-persistence-runtime.mjs` (**PASS**, fast `sessionStorage` backup/undo/redo/discard-reload verified)
+    - `tests/layer-zindex-runtime.mjs` (**PASS**, full 3/4-layer step & Guest DOM verification)
+    - `tests/default-guest-runtime.mjs` (**PASS**, 94 default entities & publish/rollback isolation)
+  - Custom Headless Chromium E2E Verification (`verify_autosave_spawn_sw.mjs`, cleaned after pass):
+    - Idle Auto-Save: `Unsaved Changes` (`dirty: true`, `draftId: null`) -> persisted automatically after 4.5s (`status: "Saved"`, `dirty: false`, `draftId: "draft-1"`, `lock: 1`, `dbTitle: "AUTO SAVED HERO"`).
+    - Mid-Save Concurrent Edit Race: Typing `"NEWER MID-SAVE EDIT"` while RPC in-flight preserved live title (`dirty: true`, `lockAfterFirst: 2`) and follow-up auto-save persisted `"NEWER MID-SAVE EDIT"` at `finalLock: 3`, `finalStatus: "Saved"`.
+    - 12 Consecutive Elements Spawns: `12/12` distinct `(x, y)` coordinates, visually verified via `spawn-12-grid.png` (crisp `#FF9A86` 100%-opacity motifs spread cleanly across the right side opposite the left-docked Elements panel).
+    - Service Worker Offline Cached Navigation: Cached `/#/` rendered `.guest-home` offline when server stopped (`offlineText: false`).
+- **Errors Encountered**: None after final fix. (Temporary verification files and test-touched `artifacts/` screenshots cleaned/restored cleanly.)
+- **Current Project Status**: Draft Auto-Save (with mid-save edit guard), 2D Elements spawn stagger, Service Worker `#9` cached-page offline fix, `list bug.md` audit, and all 9 targeted unit/runtime suites are complete and green; live Supabase Cloud remains clean for user reset.
+- **Next Required Step**: User may clear old Revision #4 test drafts/published state via Admin Maintenance when ready, and verify Auto-Save once in a live Supabase session (`~4.5 detik` idle after editing should flip badge `Unsaved Changes` -> `Saving...` -> `Saved`), plus optionally toggle Supabase Auth > Password Settings > Leaked Password Protection in Supabase Dashboard (`list bug.md` #10 UI item).

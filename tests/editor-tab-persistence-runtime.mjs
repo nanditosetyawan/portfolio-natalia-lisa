@@ -186,11 +186,11 @@ try {
   await setFileInput('.asset-picker [data-asset-upload-card="true"] input[type="file"]', webpFixture)
   await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('media-library').assets.length === ${assetsBeforeTabUpload + 1}`)
   await evaluate(`document.querySelector('.asset-picker footer button.primary').click()`)
-  await waitFor(`(() => { const editor = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor'); return editor.draftSnapshot.instances.length > 0 && Boolean(document.querySelector('[data-snapshot-instance-id]')); })()`)
+  await waitFor(`(() => { const editor = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor'); return editor.draftSnapshot.instances.filter(item => item.type === 'image').length > 0 && Boolean(document.querySelector('[data-snapshot-instance-type="image"]')); })()`)
 
   const uploadResult = await evaluate(`(() => {
     const editor = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
-    const inst = editor.draftSnapshot.instances[0];
+    const inst = editor.draftSnapshot.instances.find(item => item.type === 'image');
     return {
       instanceId: inst?.instanceId ?? null,
       historyCount: editor.commandHistory.length,
@@ -215,7 +215,7 @@ try {
     const heroEl = document.querySelector('[data-editor-object-id="portfolio-hero"]');
     const aboutEl = document.querySelector('[data-editor-object-id="about"]');
     const ctaEl = document.querySelector('[data-editor-object-id="about-cta-learn-more"]');
-    const imgEl = document.querySelector('[data-snapshot-instance-id]');
+    const imgEl = document.querySelector('[data-snapshot-instance-type="image"]');
     return {
       draftRevisionId: editor.draftRevisionId,
       portfolioTitle: editor.draftSnapshot.content.portfolio.title,
@@ -225,7 +225,7 @@ try {
       ctaRotation: editor.draftSnapshot.layout['about-cta-learn-more']?.rotation ?? null,
       ctaRotateStyle: ctaEl?.style.rotate ?? '',
       portraitLayout: JSON.parse(JSON.stringify(editor.draftSnapshot.layout['about-foreground-portrait'] ?? null)),
-      instanceCount: editor.draftSnapshot.instances.length,
+      instanceCount: editor.draftSnapshot.instances.filter(item => item.type === 'image').length,
       instanceComplete: Boolean(imgEl && imgEl.complete && imgEl.naturalWidth > 0),
       historyCount: editor.commandHistory.length,
       hasUnsaved: editor.hasUnsavedChanges,
@@ -272,7 +272,7 @@ try {
   await send('Page.reload', { ignoreCache: false })
   await waitFor(`!window.__preReload && Boolean(document.querySelector('#app')?.__vue_app__?.config?.globalProperties?.$pinia)`)
   await enterEditor('/admin/edit')
-  await waitFor(`(() => { const img = document.querySelector('[data-snapshot-instance-id]'); return Boolean(img && img.complete && img.naturalWidth > 0); })()`)
+  await waitFor(`(() => { const img = document.querySelector('[data-snapshot-instance-type="image"]'); return Boolean(img && img.complete && img.naturalWidth > 0); })()`)
   checkPreserved('After tab-discard full page reload', await readState())
 
   // 4. Verify Undo & Redo STILL work after reload
@@ -280,11 +280,11 @@ try {
     const editor = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
     editor.undo();
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const instancesAfterUndo = editor.draftSnapshot.instances.length;
+    const instancesAfterUndo = editor.draftSnapshot.instances.filter(item => item.type === 'image').length;
     const canRedo = editor.canRedo;
     editor.redo();
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    return { instancesAfterUndo, canRedo, instancesAfterRedo: editor.draftSnapshot.instances.length };
+    return { instancesAfterUndo, canRedo, instancesAfterRedo: editor.draftSnapshot.instances.filter(item => item.type === 'image').length };
   })()`)
   assert(afterUndo.instancesAfterUndo === 0 && afterUndo.canRedo && afterUndo.instancesAfterRedo === 1, `Undo/Redo after reload failed: ${JSON.stringify(afterUndo)}`)
 

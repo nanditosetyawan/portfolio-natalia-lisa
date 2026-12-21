@@ -15,6 +15,7 @@ import { materializeResponsiveObjectSnapshot, responsiveBreakpointForWidth, type
 import type { AnimationSettings, EditorSnapshot } from '../types/editorSnapshot'
 import { resolveSnapshotObjectDomTarget } from '../editor/objectDomTarget'
 import { snapshotObjectReferences } from '../editor/editorInstances'
+import { resolveBreakpointWidth } from '../composables/useTouchDesktopMode'
 
 interface AnimationObjectScope {
   animations: Set<Animation>
@@ -407,7 +408,7 @@ export function applyAnimationObject(
   options: AnimationRuntimeOptions = {}
 ): void {
   clearObjectScope(root, objectId)
-  const breakpoint = options.breakpoint ?? responsiveBreakpointForWidth(root.clientWidth || window.innerWidth)
+  const breakpoint = options.breakpoint ?? responsiveBreakpointForWidth(resolveBreakpointWidth(root))
   const settings = effectiveSettings(snapshot, objectId, breakpoint)
   const disabled = animationsGloballyDisabled(snapshot)
   const reduced = options.respectReducedMotion !== false && prefersReducedMotion()
@@ -454,7 +455,7 @@ export function previewAnimation(
 ): AnimationPreviewResult {
   if (animationsGloballyDisabled(snapshot)) return { played: false, reason: 'disabled', tracks: [] }
   if (prefersReducedMotion()) return { played: false, reason: 'reduced-motion', tracks: [] }
-  const targetBreakpoint = breakpoint ?? responsiveBreakpointForWidth(root.clientWidth || window.innerWidth)
+  const targetBreakpoint = breakpoint ?? responsiveBreakpointForWidth(resolveBreakpointWidth(root))
   const settings = effectiveSettings(snapshot, objectId, targetBreakpoint)
   if (!hasAnimation(settings)) return { played: false, reason: 'not-configured', tracks: [] }
   applyAnimationObject(root, snapshot, objectId, { breakpoint: targetBreakpoint, autoplayEntrance: false })

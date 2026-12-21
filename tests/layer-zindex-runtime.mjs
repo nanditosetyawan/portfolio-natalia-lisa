@@ -246,8 +246,8 @@ try {
   await evaluate(`document.querySelector('[data-property-key="media.choose"] button').click()`)
   await waitFor(`Boolean(document.querySelector('.asset-picker [data-asset-card-id="media-profile-primary"]'))`)
   await evaluate(`document.querySelector('.asset-picker [data-asset-card-id="media-profile-primary"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}))`)
-  await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.length === 1`)
-  const dynId = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances[0].instanceId`)
+  await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.filter(item=>item.type==='image').length === 1`)
+  const dynId = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.find(item=>item.type==='image').instanceId`)
   await waitFor(`(()=>{const img=document.querySelector('[data-snapshot-instance-id='+${JSON.stringify(dynId)}+']');return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0})()`)
 
   // Position dynamic image directly over About title in section coordinates
@@ -303,6 +303,18 @@ try {
   assert(finalTextFrontHit.winner === 'A', `Final TYPOGRAPHY Bring Front failed: ${JSON.stringify(finalTextFrontHit)}`)
 
   // 3. Frame (z=2..4) vs Back-2 (z=1) vs Cutout Portrait (z=5) in About!
+  // Isolate the exact 3/4-layer pure-frame step counts from About's default v3 background decorations
+  await evaluate(`(async()=>{
+    const editor=document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor');
+    const cmds=await import('/src/editor/editorInstanceCommands.ts');
+    const aboutDecorIds=editor.draftSnapshot.instances.filter(i=>i.type==='decoration'&&i.sectionId==='about').map(i=>i.instanceId);
+    if(aboutDecorIds.length){
+      editor.setProperties('about',cmds.deleteEditorInstancesChanges(editor.draftSnapshot,aboutDecorIds),{objectIds:aboutDecorIds},'DELETE_INSTANCE');
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    }
+    return aboutDecorIds.length;
+  })()`)
+  await settle(150)
   const frameSel = '[data-photo-area-id="about-frame-main"]'
   const back2Sel = '[data-photo-area-id="about-frame-back-2"]'
   const portraitSel = '[data-media-usage-id="about-foreground-portrait"]'
@@ -331,9 +343,9 @@ try {
   await evaluate(`document.querySelector('[data-property-key="media.choose"] button').click()`)
   await waitFor(`Boolean(document.querySelector('.asset-picker'))`)
   await evaluate(`document.querySelector('[data-asset-card-id="media-profile-primary"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}))`)
-  await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.length===2`)
+  await waitFor(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.filter(item=>item.type==='image').length===2`)
   await settle(200)
-  const flopId = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances[1].instanceId`)
+  const flopId = await evaluate(`document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('editor').draftSnapshot.instances.filter(item=>item.type==='image')[1].instanceId`)
   const flopSel = `[data-snapshot-instance-id="${flopId}"]`
   await waitFor(`(()=>{const img=document.querySelector(${JSON.stringify(flopSel)});return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0})()`)
 

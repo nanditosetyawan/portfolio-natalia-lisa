@@ -3,6 +3,8 @@ import { inject, onBeforeUnmount, provide, readonly, ref, type InjectionKey, typ
 const TOUCH_DESKTOP_MODE_KEY: InjectionKey<Readonly<Ref<boolean>>> = Symbol('touch-desktop-mode')
 const TOUCH_DEVICE_KEY: InjectionKey<Readonly<Ref<boolean>>> = Symbol('touch-device')
 const HTML_CLASS = 'is-touch-desktop-mode'
+const DEFAULT_VIEWPORT_META = 'width=device-width, initial-scale=1.0, viewport-fit=cover'
+const GUEST_DESKTOP_VIEWPORT_META = 'width=1440, viewport-fit=cover'
 const fallbackInactive = readonly(ref(false))
 // Matches typical 16:9 laptop browser viewport height (1536x864 @125% minus taskbar/chrome bar ≈ 730px)
 const TOUCH_DESKTOP_VH_UNIT = 7.3
@@ -16,20 +18,19 @@ function matchesMedia(query: string): boolean {
     : false
 }
 
-function classifyTouchHardware(): { isPhoneHardware: boolean; isTouchOnlyTablet: boolean; longScreen: number } {
-  const shortScreen = Math.min(window.screen.width, window.screen.height)
-  const longScreen = Math.max(window.screen.width, window.screen.height)
+function classifyTouchHardware(): { isPhoneHardware: boolean; isTouchOnlyTablet: boolean } {
+  const shortScreen = Math.min(window.screen.width || 0, window.screen.height || 0)
   const isPhoneHardware =
     shortScreen > 0 &&
     shortScreen <= 500 &&
-    navigator.maxTouchPoints > 0 &&
+    (navigator.maxTouchPoints || 0) > 0 &&
     !matchesMedia('(hover: hover) and (pointer: fine)')
   const isTouchOnlyTablet =
     shortScreen > 500 &&
     shortScreen < 1100 &&
     matchesMedia('(hover: none) and (pointer: coarse)') &&
     !matchesMedia('(any-pointer: fine)')
-  return { isPhoneHardware, isTouchOnlyTablet, longScreen }
+  return { isPhoneHardware, isTouchOnlyTablet }
 }
 
 /**
@@ -44,20 +45,37 @@ export function evaluateIsTouchDevice(): boolean {
 }
 
 /**
- * Detects phones/tablets rendering a desktop viewport (e.g. Chrome/Samsung/Safari
- * "Desktop site" at 980-1024px) while strictly excluding real laptops/desktops
- * (including touchscreen laptops and split-screen desktop windows) and native
- * mobile viewports (portrait & landscape).
+ * Enables 1440px desktop rendering on all phone hardware (portrait & landscape,
+ * whether browser "Desktop site" is OFF or ON) and portrait/narrow touch-only
+ * tablets (>768px), while strictly excluding laptops, touchscreen laptops,
+ * MacBooks, exact-768px boundaries, and wide tablet landscape viewports.
  */
 export function evaluateTouchDesktopMode(): boolean {
   if (typeof window === 'undefined') return false
-  const { isPhoneHardware, isTouchOnlyTablet, longScreen } = classifyTouchHardware()
-  const isPhoneDesktopViewport =
-    window.innerWidth > longScreen + 2 || window.innerHeight > longScreen + 2
+  const { isPhoneHardware, isTouchOnlyTablet } = classifyTouchHardware()
   const isPortraitOrNarrowTablet =
     isTouchOnlyTablet && (window.innerWidth <= 1100 || window.innerHeight > window.innerWidth)
 
-  return ((isPhoneHardware && isPhoneDesktopViewport) || isPortraitOrNarrowTablet) && window.innerWidth > 768
+  return isPhoneHardware || (isPortraitOrNarrowTablet && window.innerWidth > 768)
+}
+
+export function syncGuestViewportMeta(isGuestRoute: boolean): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false
+  if (!classifyTouchHardware().isPhoneHardware) return false
+  const meta = document.querySelector?.('meta[name="viewport"]')
+  if (!meta) return false
+  const prev = meta.getAttribute('content') ?? ''
+  const next = isGuestRoute ? GUEST_DESKTOP_VIEWPORT_META : DEFAULT_VIEWPORT_META
+  if (prev !== next) meta.setAttribute('content', next)
+  return next === GUEST_DESKTOP_VIEWPORT_META && prev.includes('device-width')
+}
+
+export function resolveBreakpointWidth(element: HTMLElement): number {
+  const width = element.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
+  if (typeof document !== 'undefined' && document.documentElement?.classList?.contains?.(HTML_CLASS)) {
+    return Math.max(1440, width)
+  }
+  return width
 }
 
 function syncHtmlClass(active: boolean): void {

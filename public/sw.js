@@ -1,7 +1,7 @@
 const buildId = new URL(self.location.href).searchParams.get('build') || 'local'
 const shellCache = `portfolio-shell-${buildId}`
 const runtimeCache = `portfolio-runtime-${buildId}`
-const coreAssets = ['/', '/offline.html', '/manifest.webmanifest', '/favicon.svg', '/app-icon.svg', '/social-preview.webp']
+const coreAssets = ['/', '/phone-viewport.js', '/offline.html', '/manifest.webmanifest', '/favicon.svg', '/app-icon.svg', '/social-preview.webp']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(shellCache).then((cache) => cache.addAll(coreAssets)).then(() => self.skipWaiting()))
@@ -23,7 +23,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request, { cache: 'no-store' }).catch(async () => (await caches.match('/offline.html')) || Response.error())
+      fetch(request, { cache: 'no-store' }).catch(async () => (await caches.match(request)) || (await caches.match('/offline.html')) || Response.error())
     )
     return
   }

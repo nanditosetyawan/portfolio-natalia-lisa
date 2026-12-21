@@ -19,7 +19,7 @@ import { provideSnapshotDomReapply, SNAPSHOT_DOM_REAPPLY_KEY } from '../../edito
 import { responsiveBreakpointForWidth, responsiveSnapshotEntityId, type ResponsiveBreakpoint } from '../../editor/responsiveLayout'
 import type { EditorSnapshot } from '../../types/editorSnapshot'
 import { applyGuestSeo, updateHeroImagePreload } from '../../production/seo'
-import { evaluateIsTouchDevice, provideTouchDesktopMode } from '../../composables/useTouchDesktopMode'
+import { evaluateIsTouchDevice, provideTouchDesktopMode, resolveBreakpointWidth } from '../../composables/useTouchDesktopMode'
 
 const props = defineProps<{ editorPreview?: boolean }>()
 
@@ -90,7 +90,7 @@ async function applyPublishedStyles(): Promise<void> {
     applyPublishedSnapshotDom(runtimeRoot.value, activeGuestEditorSnapshot.value)
     applyMobileGeometryGuard(runtimeRoot.value, activeGuestEditorSnapshot.value)
     if (Math.abs(window.scrollY - savedScrollY) > 1) window.scrollTo(0, savedScrollY)
-    const width = runtimeRoot.value.clientWidth || window.innerWidth
+    const width = resolveBreakpointWidth(runtimeRoot.value)
     appliedRuntimeBreakpoint = responsiveBreakpointForWidth(width)
     appliedMobileFlow = isCompactMobileViewport(width)
     appliedCompactWidth = appliedMobileFlow ? width : 0
@@ -99,7 +99,7 @@ async function applyPublishedStyles(): Promise<void> {
 
 function handleRuntimeResize(): void {
   if (props.editorPreview || !runtimeRoot.value || !activeGuestEditorSnapshot.value) return
-  const width = runtimeRoot.value.clientWidth || window.innerWidth
+  const width = resolveBreakpointWidth(runtimeRoot.value)
   const next = responsiveBreakpointForWidth(width)
   const nextMobileFlow = isCompactMobileViewport(width)
   const compactWidthChanged = nextMobileFlow && Math.abs(width - appliedCompactWidth) >= 8

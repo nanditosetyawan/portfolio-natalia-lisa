@@ -175,6 +175,7 @@ watch(() => props.selectedObjectId, async (objectId) => {
             <input
               v-else
               v-model="renameValue"
+              maxlength="128"
               class="layer-rename-input"
               :data-layer-rename-id="object.id"
               :aria-label="`Rename ${object.name}`"

@@ -922,6 +922,7 @@ const resizeHandles: ResizeDirection[] = ['n', 'e', 's', 'w', 'nw', 'ne', 'sw', 
   display: block;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 
 .element-preview-svg :deep(path),

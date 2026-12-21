@@ -90,7 +90,13 @@ import {
   normalizeEditorSectionId,
   sectionDecorationCount
 } from '../../editor/editorInstances'
-import { getDecorationMotif, type DecorationMotifId } from '../../editor/decorationCatalog'
+import { EDITOR_SNAPSHOT_SCHEMA_VERSION } from '../../types/editorSnapshot'
+import {
+  DEFAULT_INSERT_DECORATION_COLOR,
+  DEFAULT_INSERT_DECORATION_OPACITY,
+  getDecorationMotif,
+  type DecorationMotifId
+} from '../../editor/decorationCatalog'
 import { upgradeSnapshotToManagedDecorations } from '../../editor/editorSnapshot'
 import {
   formatInspectorValue,
@@ -374,7 +380,56 @@ let reducedMotionQuery: MediaQueryList | null = null
 
 const offlineBlobDataUrls = new Map<string, string>()
 const PERSISTED_WORKSPACE_KEY = 'portfolio:editor-unsaved-workspace:v1'
+const AUTO_SAVE_DELAY_MS = 4500
 let persistWorkspaceTimer: number | null = null
+let autoSaveTimer: number | null = null
+let inFlightSavePromise: Promise<void> | null = null
+let autoSavePausedForConflict = false
+
+function clearAutoSaveTimer(): void {
+  if (autoSaveTimer !== null) {
+    window.clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
+  }
+}
+
+function canRunAutoSave(): boolean {
+  return editorReady.value
+    && !editor.isSavingDraft
+    && !editor.isPublishing
+    && !inFlightSavePromise
+    && !autoSavePausedForConflict
+    && (editor.hasUnsavedChanges || editorHasChanges.value)
+    && editor.registeredPropertyErrors.length === 0
+    && !inlineTextEdit.value
+    && !previewDrag?.moved
+    && !cornerResize?.moved
+    && !handleRotate?.moved
+}
+
+function scheduleAutoSaveDraft(): void {
+  if (typeof window === 'undefined' || !editorReady.value) return
+  clearAutoSaveTimer()
+  if (autoSavePausedForConflict || (!editor.hasUnsavedChanges && !editorHasChanges.value)) return
+  autoSaveTimer = window.setTimeout(() => {
+    autoSaveTimer = null
+    void runAutoSaveDraft()
+  }, AUTO_SAVE_DELAY_MS)
+}
+
+async function runAutoSaveDraft(): Promise<void> {
+  if (!canRunAutoSave()) {
+    if (editorReady.value && (editor.hasUnsavedChanges || editorHasChanges.value) && !autoSavePausedForConflict) {
+      scheduleAutoSaveDraft()
+    }
+    return
+  }
+  try {
+    await saveDraft()
+  } catch {
+    // Non-fatal: saveDraft updates status/conflict state and preserves sessionStorage backup.
+  }
+}
 
 interface PersistedUnsavedWorkspace {
   version: 1
@@ -686,8 +741,6 @@ async function insertDecorationFromPicker(payload: { sectionId: string; motifId:
     return
   }
   const motif = getDecorationMotif(motifId)
-  const isDarkSection = sectionId === 'portfolio' || sectionId === 'contact' || sectionId === 'contact-detail'
-  const darkColorNeedsLightContrast = ['#8d363a', '#d62828', '#7a8b5c'].includes(motif.defaultColor.toLowerCase())
   const canvasRect = canvasContainer.value?.getBoundingClientRect()
   const canvasMidX = canvasRect
     ? canvasRect.left + canvasRect.width / 2
@@ -700,15 +753,18 @@ async function insertDecorationFromPicker(payload: { sectionId: string; motifId:
     : targetSectionEl
   const sectionWidth = layerHostEl?.offsetWidth || activeCanvasWidth.value || 1440
   const sectionHeight = layerHostEl?.offsetHeight || 760
+  const spawnSlot = count % 15
+  const spawnCol = spawnSlot % 5
+  const spawnRow = Math.floor(spawnSlot / 5)
   const marginX = 48
   const maxX = Math.max(marginX, sectionWidth - motif.defaultWidth - marginX)
   const rawX = spawnOnRight
-    ? Math.round(sectionWidth * 0.72 - motif.defaultWidth / 2) - (count % 5) * 24
-    : Math.round(sectionWidth * 0.24 - motif.defaultWidth / 2) + (count % 5) * 24
+    ? Math.round(sectionWidth * 0.78 - motif.defaultWidth / 2) - spawnCol * 56 - (spawnRow % 2) * 28
+    : Math.round(sectionWidth * 0.18 - motif.defaultWidth / 2) + spawnCol * 56 + (spawnRow % 2) * 28
   const x = Math.min(Math.max(rawX, marginX), maxX)
   const marginY = 64
   const maxY = Math.max(marginY, sectionHeight - motif.defaultHeight - 48)
-  let rawY = Math.round(Math.min(sectionHeight * 0.34, 240)) + (count % 5) * 24
+  let rawY = Math.round(Math.min(sectionHeight * 0.34, 240)) + (spawnRow - 1) * 72 + (spawnCol % 2) * 28
   const vpRect = canvasScroll.value?.getBoundingClientRect()
   const hostRect = layerHostEl?.getBoundingClientRect()
   const scale = previewScale.value || 1
@@ -721,7 +777,7 @@ async function insertDecorationFromPicker(payload: { sectionId: string; motifId:
       const localMidY = Math.round((visMidY - hostRect.top) / scale - motif.defaultHeight / 2)
       const localMinY = Math.max(marginY, Math.round((visTop - hostRect.top) / scale) + 16)
       const localMaxY = Math.max(localMinY, Math.min(maxY, Math.round((visBottom - hostRect.top) / scale) - motif.defaultHeight - 16))
-      const cascadeY = ((count % 5) - 2) * 24
+      const cascadeY = (spawnRow - 1) * 72 + (spawnCol % 2) * 28
       rawY = Math.min(Math.max(localMidY + cascadeY, localMinY), localMaxY)
     }
   }
@@ -740,8 +796,8 @@ async function insertDecorationFromPicker(payload: { sectionId: string; motifId:
       motifId,
       layout: { x, y, width: motif.defaultWidth, height: motif.defaultHeight, rotation: motif.defaultRotation ?? 0, zIndex: topZ },
       background: {
-        color: isDarkSection && darkColorNeedsLightContrast ? '#FFF0C0' : motif.defaultColor,
-        opacity: isDarkSection && motif.defaultOpacity < 0.25 ? 0.35 : motif.defaultOpacity,
+        color: DEFAULT_INSERT_DECORATION_COLOR,
+        opacity: DEFAULT_INSERT_DECORATION_OPACITY,
         ...(motif.defaultBlur !== undefined ? { blur: motif.defaultBlur } : {})
       }
     })
@@ -793,7 +849,11 @@ const previewFrameStyle = computed(() => ({
 
 const previewStageStyle = computed(() => ({
   width: `${activeCanvasWidth.value}px`,
-  transform: `scale(${previewScale.value})`
+  transform: `scale(${previewScale.value})`,
+  '--guest-vw-unit': `${activeCanvasWidth.value / 100}px`,
+  ...(activeBreakpoint.value === 'desktop'
+    ? { '--guest-vh': '900px', '--guest-vh-unit': '9px' }
+    : {})
 }))
 
 function descriptorFor(entity: EditorRuntimeObject): EntityDescriptor {
@@ -1470,9 +1530,21 @@ watch(() => editor.previewMutation.version, async () => {
   }
   schedulePreviewObjects(mutation.objectIds)
   if (editorReady.value) {
-    if (editor.hasUnsavedChanges || editorHasChanges.value) schedulePersistedUnsavedWorkspace()
-    else clearPersistedUnsavedWorkspace()
+    if (editor.hasUnsavedChanges || editorHasChanges.value) {
+      if (editor.hasUnsavedChanges && !editorHasChanges.value) markEditorChanged()
+      schedulePersistedUnsavedWorkspace()
+      scheduleAutoSaveDraft()
+    } else {
+      clearPersistedUnsavedWorkspace()
+      clearAutoSaveTimer()
+    }
   }
+})
+
+watch(editorHasChanges, (dirty) => {
+  if (!editorReady.value) return
+  if (dirty) scheduleAutoSaveDraft()
+  else clearAutoSaveTimer()
 })
 
 watch([previewScale, userZoom], ([zoom, nextUserZoom]) => {
@@ -1568,9 +1640,10 @@ function reconcileEditorInstances(projectObjectIds: string[] = []): void {
 }
 
 function applyEditorPreviewSnapshot(root: HTMLElement, options: { autoplayEntrance?: boolean } = {}): void {
-  renderDynamicInstances(root, editor.draftSnapshot, { resolveMediaUrl: editorMediaUrl })
+  restoreRegisteredSnapshotProperties(root)
   restoreResponsiveSnapshotProperties(root)
-  applyRegisteredSnapshotProperties(root, editor.draftSnapshot)
+  renderDynamicInstances(root, editor.draftSnapshot, { resolveMediaUrl: editorMediaUrl })
+  applyRegisteredSnapshotProperties(root, editor.draftSnapshot, { restore: false })
   for (const object of editorEntities.value) {
     if (objectHasResponsiveData(editor.draftSnapshot, object.id)) {
       applyResponsiveObjectProperties(root, editor.draftSnapshot, descriptorFor(object), activeBreakpoint.value)
@@ -1610,6 +1683,8 @@ function schedulePreviewDomReapply(): void {
 provideSnapshotDomReapply(schedulePreviewDomReapply)
 
 async function initializeEditor(): Promise<void> {
+  clearAutoSaveTimer()
+  autoSavePausedForConflict = false
   initializationError.value = ''
   editorReady.value = false
   previewObserver?.disconnect()
@@ -1633,6 +1708,7 @@ async function initializeEditor(): Promise<void> {
     let savedDraft: Awaited<ReturnType<typeof editorDraftRepository.loadDraft>> = null
     let restoredUnsaved = false
     let restoredFromStorage = false
+    let upgradedLegacySavedDraft = false
 
     const inMemoryLookupId = requestedDraftId === 'new' ? undefined : (requestedDraftId ?? editor.draftRevisionId ?? undefined)
     const canCheckInMemoryDraft = inMemoryDirty
@@ -1693,14 +1769,19 @@ async function initializeEditor(): Promise<void> {
       } else {
         if (persistedBackup) clearPersistedUnsavedWorkspace()
         if (savedDraft) {
-          editor.initialize(upgradeSnapshotToManagedDecorations(savedDraft.revision.snapshot), {
-            draftRevisionId: savedDraft.revision.id,
-            draftRevisionNumber: savedDraft.revision.revision_number,
-            draftLockVersion: savedDraft.revision.lock_version,
-            baseRevisionNumber: published?.revision.source_draft_revision_id === savedDraft.revision.id
-              ? published.revision.revision_number
-              : savedDraft.revision.base_revision_number,
-            publishedRevisionNumber: published?.revision.revision_number ?? null
+          upgradedLegacySavedDraft = savedDraft.revision.snapshot.compatibility.schemaVersion < EDITOR_SNAPSHOT_SCHEMA_VERSION
+          editor.restoreWorkspace({
+            snapshot: upgradeSnapshotToManagedDecorations(savedDraft.revision.snapshot),
+            revision: {
+              draftRevisionId: savedDraft.revision.id,
+              draftRevisionNumber: savedDraft.revision.revision_number,
+              draftLockVersion: savedDraft.revision.lock_version,
+              baseRevisionNumber: published?.revision.source_draft_revision_id === savedDraft.revision.id
+                ? published.revision.revision_number
+                : savedDraft.revision.base_revision_number,
+              publishedRevisionNumber: published?.revision.revision_number ?? null
+            },
+            ...(upgradedLegacySavedDraft ? { savedContentSignature: '__legacy_v2_upgraded__' } : {})
           })
           editor.draftMediaReferences = savedDraft.mediaReferences
           draftScope.value = savedDraft.revision.id
@@ -1724,9 +1805,10 @@ async function initializeEditor(): Promise<void> {
     for (const assignment of editor.draftSnapshot.media.assignments) {
       if (photoRegistry.find(assignment.entityId)) managedMediaAreaIds.add(assignment.entityId)
     }
-    if (restoredUnsaved || repairedLegacyOutline) {
+    if (restoredUnsaved || repairedLegacyOutline || upgradedLegacySavedDraft) {
       await restoreDraftMedia(editor.draftMediaReferences)
       editor.refreshDirtyState()
+      if (upgradedLegacySavedDraft) markEditorChanged()
     } else if (savedDraft) {
       await restoreDraftMedia(savedDraft.mediaReferences)
       editor.syncSavedBaseline()
@@ -1814,6 +1896,7 @@ watch(() => route.query.object, (nextObject, prevObject) => {
 })
 
 onBeforeUnmount(() => {
+  clearAutoSaveTimer()
   flushPersistedUnsavedWorkspace()
   window.removeEventListener('keydown', handleEditorKeydown)
   window.removeEventListener('pagehide', handleEditorPageHide)
@@ -3001,8 +3084,22 @@ function sanitizeDraftMediaOutlines(): boolean {
 }
 
 async function saveDraft(): Promise<void> {
+  clearAutoSaveTimer()
+  if (inFlightSavePromise) return inFlightSavePromise
+  const task = performSaveDraft()
+  inFlightSavePromise = task
+  try {
+    await task
+  } finally {
+    if (inFlightSavePromise === task) inFlightSavePromise = null
+  }
+}
+
+async function performSaveDraft(): Promise<void> {
+  autoSavePausedForConflict = false
   editor.isSavingDraft = true
   editorSaveStatus.value = 'Saving...'
+  const mutationVersionAtStart = editor.previewMutation.version
   try {
     sanitizeDraftMediaOutlines()
     editor.setViewport({
@@ -3022,26 +3119,41 @@ async function saveDraft(): Promise<void> {
       draftRevisionId: editor.draftRevisionId,
       createNew: !editor.draftRevisionId
     })
-    editor.draftSnapshot = cloneEditorData(result.revision.snapshot)
-    editor.draftMediaReferences = result.mediaReferences
-    editor.markDraftSaved({
-      draftRevisionId: result.revision.id,
-      draftRevisionNumber: result.revision.revision_number,
-      draftLockVersion: result.revision.lock_version,
-      baseRevisionNumber: result.revision.base_revision_number
-    })
+    const editedWhileSaving = editor.previewMutation.version !== mutationVersionAtStart
+    if (!editedWhileSaving) {
+      editor.draftSnapshot = cloneEditorData(result.revision.snapshot)
+      editor.draftMediaReferences = result.mediaReferences
+      editor.markDraftSaved({
+        draftRevisionId: result.revision.id,
+        draftRevisionNumber: result.revision.revision_number,
+        draftLockVersion: result.revision.lock_version,
+        baseRevisionNumber: result.revision.base_revision_number
+      })
+      clearPersistedUnsavedWorkspace()
+      editorHasChanges.value = false
+      editorSaveStatus.value = 'Saved'
+      saveStatus.value = 'Saved'
+      await restoreDraftMedia(result.mediaReferences)
+    } else {
+      // Preserve edits typed/dragged while DB RPC was in flight and schedule next auto-save.
+      editor.draftRevisionId = result.revision.id
+      editor.draftRevisionNumber = result.revision.revision_number
+      editor.draftLockVersion = result.revision.lock_version
+      editor.baseRevisionNumber = result.revision.base_revision_number
+      editor.hasUnsavedChanges = true
+      editorHasChanges.value = true
+      editorSaveStatus.value = 'Unsaved Changes'
+      schedulePersistedUnsavedWorkspace()
+      scheduleAutoSaveDraft()
+    }
     draftScope.value = result.revision.id
     if (route.query.draft === 'new') {
       void router.replace({ query: { draft: result.revision.id } })
     }
-    clearPersistedUnsavedWorkspace()
-    editorHasChanges.value = false
-    editorSaveStatus.value = 'Saved'
-    saveStatus.value = 'Saved'
-    await restoreDraftMedia(result.mediaReferences)
   } catch (error) {
     editorHasChanges.value = true
     if (error instanceof RevisionConflictError) {
+      autoSavePausedForConflict = true
       editorSaveStatus.value = 'Conflict'
       saveStatus.value = error.message || 'This draft is outdated. Reload latest draft.'
     } else {
@@ -3103,6 +3215,8 @@ async function publishCurrentDraft(note: string): Promise<void> {
 }
 
 async function discardDraft(): Promise<void> {
+  clearAutoSaveTimer()
+  autoSavePausedForConflict = false
   if (editor.draftRevisionId) {
     const accepted = await productFeedback.confirm({
       title: 'Discard this Draft?',

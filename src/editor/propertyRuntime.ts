@@ -81,9 +81,13 @@ export function restoreRegisteredSnapshotProperties(root: HTMLElement): void {
   if (scope) restoreScope(scope)
 }
 
-export function applyRegisteredSnapshotProperties(root: HTMLElement, snapshot: EditorSnapshot): void {
+export function applyRegisteredSnapshotProperties(
+  root: HTMLElement,
+  snapshot: EditorSnapshot,
+  options: { restore?: boolean } = {}
+): void {
   const scope = scopeFor(root)
-  restoreScope(scope)
+  if (options.restore !== false) restoreScope(scope)
 
   const objectIds = new Set<string>()
   for (const property of propertyRegistry) {
