@@ -5,7 +5,7 @@
         <span class="maintenance-illustration"><Upload class="illustration-icon" /></span>
         <span class="maintenance-content">
           <span class="maintenance-title">Validate &amp; Restore</span>
-          <span class="maintenance-description">Validate a JSON or ZIP backup, then optionally restore Design System or import a Snapshot as a new Draft.</span>
+          <span class="maintenance-description">Validate a portable ZIP archive (or legacy JSON), then import any Snapshot as a new Draft with automatic image upload.</span>
         </span>
         <span class="maintenance-chevron"><ChevronRight class="chevron-icon" /></span>
       </button>
@@ -14,7 +14,7 @@
         <span class="maintenance-illustration"><Download class="illustration-icon" /></span>
         <span class="maintenance-content">
           <span class="maintenance-title">Export</span>
-          <span class="maintenance-description">Export Published, Draft, Favorite, Theme, and Design Token data.</span>
+          <span class="maintenance-description">Download a portable ZIP archive containing layout coordinates, colors, fonts, decorations, and custom images.</span>
         </span>
         <span class="maintenance-chevron"><ChevronRight class="chevron-icon" /></span>
       </button>
@@ -30,20 +30,52 @@
 
       <div class="maintenance-info-banner">
         <Info class="info-icon" />
-        <span class="info-text">Exports contain validated Snapshot data and stable media references. Storage binaries and credentials are never embedded.</span>
+        <span class="info-text">Portable ZIP archives bundle snapshot layouts, styles, and custom WEBP/GIF assets for cross-account restore. Auth tokens, passwords, and API keys are never exported.</span>
       </div>
 
-      <input ref="fileInput" class="maintenance-file-input" type="file" accept=".json,.zip,application/json,application/zip" :disabled="isBusy" aria-label="Choose backup package to validate" @change="validateImport" />
+      <input ref="fileInput" class="maintenance-file-input" type="file" accept=".zip,.json,application/zip,application/json" :disabled="isBusy" aria-label="Choose backup package to validate" @change="validateImport" />
 
-      <section v-if="importResult" class="validation-result" :class="{ 'validation-result--error': !importResult.valid }" role="status" aria-live="polite">
+      <section v-if="importResult" class="validation-result" :class="{ 'validation-result--error': !importResult.valid }">
         <FileCheck v-if="importResult.valid" :size="20" aria-hidden="true" />
         <CircleAlert v-else :size="20" aria-hidden="true" />
         <div class="validation-body">
-          <strong>{{ importResult.valid ? 'Backup is valid' : 'Backup validation failed' }}</strong>
-          <p>{{ importResult.kind }} · {{ importResult.summary.drafts }} Drafts · {{ importResult.summary.favorites }} Favorites · {{ importResult.summary.themes }} Themes · {{ importResult.summary.mediaReferences }} media references</p>
+          <strong role="status" aria-live="polite">{{ importResult.valid ? 'Backup is valid and ready to restore' : 'Backup validation failed' }}</strong>
+
+          <dl class="validation-summary-list" aria-label="Validated archive contents">
+            <div class="validation-summary-chip">
+              <dt>Format</dt>
+              <dd>{{ formatPackageKindLabel(importResult.kind) }}</dd>
+            </div>
+            <div class="validation-summary-chip">
+              <dt>Drafts</dt>
+              <dd>{{ importResult.summary.drafts }}</dd>
+            </div>
+            <div class="validation-summary-chip">
+              <dt>Favorites</dt>
+              <dd>{{ importResult.summary.favorites }}</dd>
+            </div>
+            <div v-if="importResult.summary.themes > 0" class="validation-summary-chip">
+              <dt>Themes</dt>
+              <dd>{{ importResult.summary.themes }}</dd>
+            </div>
+            <div class="validation-summary-chip">
+              <dt>Media refs</dt>
+              <dd>{{ importResult.summary.mediaReferences }}</dd>
+            </div>
+            <div class="validation-summary-chip">
+              <dt>Bundled images</dt>
+              <dd>{{ importResult.summary.bundledMedia }}</dd>
+            </div>
+          </dl>
+
+          <div v-if="importResult.valid && importResult.summary.bundledMedia > 0" class="validation-media-notice">
+            <ImageIcon :size="17" aria-hidden="true" />
+            <span>Package includes {{ importResult.summary.bundledMedia }} bundled {{ importResult.summary.bundledMedia === 1 ? 'image' : 'images' }} ({{ formattedBundledBytes }}) that will auto-upload to Storage when imported.</span>
+          </div>
+
           <ul v-if="importResult.errors.length"><li v-for="error in importResult.errors" :key="error">{{ error }}</li></ul>
           <ul v-if="importResult.warnings.length"><li v-for="warning in importResult.warnings" :key="warning">{{ warning }}</li></ul>
-          <small v-if="!designRestoredMessage && !importedDraftInfo && !restoreError">Validation is read-only. No repository or Storage data was changed.</small>
+          <small v-if="!designRestoredMessage && !importedDraftInfo && !restoreError && busyAction === 'idle'">Validation is read-only. No repository or Storage data has been changed.</small>
 
           <div v-if="importResult.valid && (designSystemPayload || snapshotChoices.length)" class="validation-actions">
             <div v-if="snapshotChoices.length > 1" class="validation-snapshot-picker">
@@ -54,19 +86,50 @@
             </div>
             <p v-else-if="snapshotChoices.length === 1" class="validation-snapshot-single">Target snapshot: {{ snapshotChoices[0]?.label }}</p>
 
+            <div
+              v-if="busyAction === 'importing-draft' && importProgress.total > 0"
+              class="validation-upload-progress"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <div class="validation-upload-progress__head">
+                <span class="validation-upload-progress__label">
+                  <LoaderCircle :size="16" class="spin" aria-hidden="true" />
+                  <span>{{ importProgressLabel }}</span>
+                </span>
+                <span class="validation-upload-progress__count">{{ importProgress.current }} / {{ importProgress.total }}</span>
+              </div>
+              <progress class="validation-progress-bar" :value="importProgress.current" :max="importProgress.total" aria-label="Image upload progress"></progress>
+              <span v-if="importProgress.label" class="validation-upload-progress__file">{{ importProgress.label }}</span>
+            </div>
+
             <div class="validation-action-buttons">
               <button v-if="designSystemPayload" type="button" class="validation-action-btn" :disabled="isBusy" @click="restoreDesignSystemFromBackup">
                 {{ busyAction === 'restoring-design' ? 'Restoring Design System...' : 'Restore Design System' }}
               </button>
-              <button v-if="snapshotChoices.length" type="button" class="validation-action-btn validation-action-btn--primary" :disabled="isBusy || !selectedSnapshotChoice" @click="restoreSnapshotAsDraft">
-                {{ busyAction === 'importing-draft' ? 'Importing Draft...' : 'Import Snapshot as New Draft' }}
+              <button
+                v-if="snapshotChoices.length"
+                type="button"
+                class="validation-action-btn validation-action-btn--primary"
+                :disabled="isBusy || !selectedSnapshotChoice"
+                :aria-busy="busyAction === 'importing-draft'"
+                @click="restoreSnapshotAsDraft"
+              >
+                {{ busyAction === 'importing-draft' ? (importProgress.total > 0 ? 'Uploading Images &amp; Importing...' : 'Importing Draft...') : 'Import Snapshot as New Draft' }}
               </button>
             </div>
           </div>
 
           <p v-if="designRestoredMessage" class="validation-action-status">{{ designRestoredMessage }}</p>
           <div v-if="importedDraftInfo" class="validation-action-status validation-action-status--draft">
-            <span>Imported as Draft #{{ importedDraftInfo.revisionNumber }}. Live Published site was not changed.</span>
+            <span>
+              Imported as Draft #{{ importedDraftInfo.revisionNumber }}.
+              <template v-if="importedDraftInfo.uploadedMediaCount > 0">
+                Uploaded {{ importedDraftInfo.uploadedMediaCount }} {{ importedDraftInfo.uploadedMediaCount === 1 ? 'image' : 'images' }} to Storage.
+              </template>
+              Live Published site was not changed.
+            </span>
             <button type="button" class="validation-link-btn" @click="openImportedDraft">Open Draft in Editor</button>
           </div>
           <p v-if="restoreError" class="validation-action-error" role="alert">{{ restoreError }}</p>
@@ -77,29 +140,183 @@
     </div>
 
     <div v-if="exportOpen" class="maintenance-modal-backdrop" role="presentation" @click.self="closeExport">
-      <section ref="exportDialog" class="maintenance-modal" role="dialog" aria-modal="true" aria-labelledby="export-title" tabindex="-1" @keydown.esc="closeExport">
-        <header>
-          <div><span>Production backup</span><h2 id="export-title">Export portfolio data</h2></div>
-          <button type="button" class="modal-close" aria-label="Close export dialog" @click="closeExport"><X :size="18" /></button>
+      <section
+        ref="exportDialog"
+        class="maintenance-modal maintenance-modal--export"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-title"
+        aria-describedby="export-subtitle"
+        tabindex="-1"
+        @keydown="handleExportModalKeydown"
+      >
+        <header class="export-modal-header">
+          <div class="export-modal-heading">
+            <h2 id="export-title">Export Portfolio Archive</h2>
+            <p id="export-subtitle" class="export-modal-subtitle">
+              Creates a portable ZIP package with all layouts, colors, fonts, decorations, and custom image binaries for cross-account restore.
+            </p>
+          </div>
+          <button type="button" class="modal-close" aria-label="Close export dialog" @click="closeExport">
+            <X :size="18" aria-hidden="true" />
+          </button>
         </header>
-        <div v-if="exportLoading" class="export-loading"><ProductSkeleton variant="list" :count="2" label="Preparing validated repository data" /></div>
-        <template v-else-if="backup">
-          <div class="backup-summary" aria-label="Backup summary">
-            <span><strong>{{ backup.published ? 1 : 0 }}</strong>Published</span>
-            <span><strong>{{ backup.drafts.length }}</strong>Drafts</span>
-            <span><strong>{{ backup.favorites.length }}</strong>Favorites</span>
-            <span><strong>{{ backup.designSystem.themes.length }}</strong>Themes</span>
+
+        <div class="export-modal-body">
+          <div v-if="exportLoading" class="export-loading" role="status" aria-live="polite">
+            <ProductSkeleton variant="list" :count="2" label="Preparing repository data and image inventory" />
+            <p class="export-loading-caption">Checking saved revisions and custom media...</p>
           </div>
-          <div class="export-primary-actions">
-            <button type="button" @click="exportJson"><Download :size="17" />JSON backup<small>Portable validated data</small></button>
-            <button type="button" @click="exportZip"><Archive :size="17" />ZIP package<small>Backup plus separated manifests</small></button>
+
+          <div v-else-if="prepareError" class="export-error-box" role="alert">
+            <CircleAlert :size="18" aria-hidden="true" />
+            <div class="export-error-copy">
+              <strong>Could not read workspace data</strong>
+              <p>{{ prepareError }}</p>
+            </div>
+            <button type="button" class="export-retry-btn" @click="openExport">Retry</button>
           </div>
-          <div class="export-parts" aria-label="Individual backup exports">
-            <button v-for="part in exportParts" :key="part.id" type="button" :disabled="part.id === 'published' && !backup.published" @click="exportPart(part.id)">{{ part.label }}</button>
-          </div>
-          <p class="export-boundary"><ShieldCheck :size="16" /> Draft and Published media remain references only. No auth token, password, service-role key, or binary object is included.</p>
-        </template>
-        <p v-else class="maintenance-error" role="alert">{{ pageError || 'Backup could not be prepared.' }}</p>
+
+          <template v-else-if="backup">
+            <section class="export-inventory-panel" aria-labelledby="export-inventory-heading">
+              <h3 id="export-inventory-heading" class="export-inventory-title">Archive contents</h3>
+              <dl class="backup-summary" aria-label="Included archive records">
+                <div class="backup-summary-item">
+                  <dt>Published</dt>
+                  <dd>{{ backup.published ? 1 : 0 }}</dd>
+                </div>
+                <div class="backup-summary-item">
+                  <dt>Drafts</dt>
+                  <dd>{{ backup.drafts.length }}</dd>
+                </div>
+                <div class="backup-summary-item">
+                  <dt>Favorites</dt>
+                  <dd>{{ backup.favorites.length }}</dd>
+                </div>
+                <div class="backup-summary-item">
+                  <dt>Media</dt>
+                  <dd>{{ backup.mediaManifest.length }}</dd>
+                </div>
+              </dl>
+              <div class="backup-media-readout">
+                <span class="backup-media-count">
+                  <ImageIcon :size="16" aria-hidden="true" />
+                  <strong>{{ backup.mediaManifest.length }} {{ backup.mediaManifest.length === 1 ? 'image file' : 'image files' }}</strong> included in ZIP
+                </span>
+                <span class="backup-media-scope">Layouts, colors, fonts &amp; decorations</span>
+              </div>
+            </section>
+
+            <div v-if="isEmptyWorkspace" class="export-empty-notice" role="status">
+              <Info :size="16" aria-hidden="true" />
+              <span>No published revision or saved drafts exist yet. The ZIP archive will package only baseline workspace data.</span>
+            </div>
+
+            <div class="export-actions-zone">
+              <div class="export-primary-actions">
+                <button
+                  type="button"
+                  class="export-btn-primary"
+                  :disabled="isExporting"
+                  :aria-busy="isExporting && activeExportScope === 'full'"
+                  @click="startZipExport('full')"
+                >
+                  <span class="export-btn-primary__icon" aria-hidden="true">
+                    <LoaderCircle v-if="isExporting && activeExportScope === 'full'" :size="20" class="spin" />
+                    <Archive v-else :size="20" />
+                  </span>
+                  <span class="export-btn-primary__text">
+                    <strong>{{ isExporting && activeExportScope === 'full' ? 'Bundling Full Archive...' : 'Download Full Archive' }}</strong>
+                    <small>{{ fullArchiveSummaryLine }}</small>
+                  </span>
+                  <span class="export-ext-tag" aria-hidden="true">.zip</span>
+                </button>
+              </div>
+
+              <div class="export-scoped-block">
+                <h3 class="export-scoped-heading">Or export a specific collection</h3>
+                <div class="export-scoped-actions" role="group" aria-label="Scoped ZIP archives">
+                  <button
+                    type="button"
+                    class="export-btn-scoped"
+                    :disabled="isExporting || backup.drafts.length === 0"
+                    :aria-busy="isExporting && activeExportScope === 'drafts'"
+                    @click="startZipExport('drafts')"
+                  >
+                    <span class="export-btn-scoped__icon" aria-hidden="true">
+                      <LoaderCircle v-if="isExporting && activeExportScope === 'drafts'" :size="16" class="spin" />
+                      <Download v-else :size="16" />
+                    </span>
+                    <span class="export-btn-scoped__text">
+                      <strong>Drafts Archive</strong>
+                      <small v-if="backup.drafts.length === 0">No drafts saved</small>
+                      <small v-else>{{ backup.drafts.length }} {{ backup.drafts.length === 1 ? 'draft' : 'drafts' }} &amp; media</small>
+                    </span>
+                    <span class="export-ext-tag export-ext-tag--subtle" aria-hidden="true">.zip</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="export-btn-scoped"
+                    :disabled="isExporting || backup.favorites.length === 0"
+                    :aria-busy="isExporting && activeExportScope === 'favorites'"
+                    @click="startZipExport('favorites')"
+                  >
+                    <span class="export-btn-scoped__icon" aria-hidden="true">
+                      <LoaderCircle v-if="isExporting && activeExportScope === 'favorites'" :size="16" class="spin" />
+                      <Download v-else :size="16" />
+                    </span>
+                    <span class="export-btn-scoped__text">
+                      <strong>Favorites Archive</strong>
+                      <small v-if="backup.favorites.length === 0">No favorites saved</small>
+                      <small v-else>{{ backup.favorites.length }} {{ backup.favorites.length === 1 ? 'favorite' : 'favorites' }} &amp; media</small>
+                    </span>
+                    <span class="export-ext-tag export-ext-tag--subtle" aria-hidden="true">.zip</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="isExporting" class="export-progress-box" role="status" aria-live="polite" aria-atomic="true">
+              <div class="export-progress-head">
+                <span class="export-progress-label">
+                  <LoaderCircle :size="15" class="spin" aria-hidden="true" />
+                  <span>{{ exportProgressLabel }}</span>
+                </span>
+                <span v-if="exportProgress.total > 0" class="export-progress-count">{{ exportProgress.current }} / {{ exportProgress.total }}</span>
+              </div>
+              <progress
+                class="export-progress-bar"
+                :value="exportProgress.total > 0 ? exportProgress.current : 1"
+                :max="exportProgress.total > 0 ? exportProgress.total : 1"
+                aria-label="ZIP archive bundling progress"
+              ></progress>
+              <div class="export-progress-foot">
+                <span class="export-progress-file">{{ exportProgress.label || 'Preparing ZIP entries...' }}</span>
+                <button type="button" class="export-cancel-btn" @click="cancelZipExport">Cancel</button>
+              </div>
+            </div>
+
+            <div v-else-if="exportError" class="export-error-box" role="alert">
+              <CircleAlert :size="18" aria-hidden="true" />
+              <div class="export-error-copy">
+                <strong>ZIP export stopped</strong>
+                <p>{{ exportError }}</p>
+              </div>
+              <button type="button" class="export-retry-btn" @click="startZipExport(lastRequestedScope)">Retry ZIP Export</button>
+            </div>
+
+            <div v-else-if="lastExportSummary" class="export-success-box" role="status" aria-live="polite">
+              <ShieldCheck :size="16" aria-hidden="true" />
+              <span>{{ lastExportSummary }}</span>
+            </div>
+
+            <p v-else class="export-boundary">
+              <ShieldCheck :size="16" aria-hidden="true" />
+              <span>Custom WEBP and GIF files are embedded directly inside the ZIP for cross-account restore. Passwords, auth tokens, and service keys are never exported.</span>
+            </p>
+          </template>
+        </div>
       </section>
     </div>
 
@@ -115,11 +332,11 @@
           <p class="reset-warning-text">
             <strong>Are you sure?</strong> This action will immediately revert the live website to the default factory layout and permanently erase all <strong>Publish History</strong>.
           </p>
-          
+
           <ul class="reset-features-list">
             <li class="reset-feature-danger"><CircleAlert :size="16" /> <span><strong>Publish History and Rollback versions</strong> will be permanently deleted. Past live versions cannot be restored via Rollback after Reset.</span></li>
             <li><ShieldCheck :size="16" /> <span><strong>Drafts and Favorites</strong> will not be deleted. You can still access and publish them later.</span></li>
-            <li><ShieldCheck :size="16" /> <span><strong>Media & Certificates</strong> will be preserved safely.</span></li>
+            <li><ShieldCheck :size="16" /> <span><strong>Media &amp; Certificates</strong> will be preserved safely.</span></li>
           </ul>
 
           <div class="reset-confirm-field">
@@ -155,7 +372,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Archive, ChevronRight, CircleAlert, Download, FileCheck, Info, RefreshCw, ShieldCheck, Upload, X } from 'lucide-vue-next'
+import { Archive, ChevronRight, CircleAlert, Download, FileCheck, Image as ImageIcon, Info, LoaderCircle, RefreshCw, ShieldCheck, Upload, X } from 'lucide-vue-next'
 import ProductSkeleton from '../../components/ProductSkeleton.vue'
 import { productFeedback } from '../../composables/useProductFeedback'
 import { editorPublishRepository } from '../../repositories/editorRevisionRepository'
@@ -164,13 +381,13 @@ import { useDesignSystemStore } from '../../stores/designSystem'
 import { useSiteStore } from '../../stores/site'
 import {
   createProductionBackup,
-  exportBackupJson,
-  exportBackupPart,
   exportBackupZip,
+  exportScopedArchiveZip,
   extractBackupDesignSystem,
   importBackupSnapshotAsDraft,
   listBackupSnapshots,
   validateBackupFile,
+  type BackupProgressEvent,
   type BackupValidationResult,
   type ProductionBackup
 } from '../../production/backup'
@@ -186,13 +403,24 @@ const checkingPublishedState = ref(false)
 const exportOpen = ref(false)
 const exportLoading = ref(false)
 const backup = ref<ProductionBackup | null>(null)
+const prepareError = ref('')
+const isExporting = ref(false)
+const activeExportScope = ref<'full' | 'drafts' | 'favorites'>('full')
+const lastRequestedScope = ref<'full' | 'drafts' | 'favorites'>('full')
+const exportError = ref('')
+const lastExportSummary = ref('')
+const exportProgress = ref<BackupProgressEvent>({ phase: 'downloading', current: 0, total: 0 })
+let exportAbortController: AbortController | null = null
+let previouslyFocusedElement: HTMLElement | null = null
+
 const importResult = ref<BackupValidationResult | null>(null)
 const busyAction = ref<'idle' | 'validating' | 'restoring-design' | 'importing-draft'>('idle')
 const isBusy = computed(() => busyAction.value !== 'idle')
 const selectedSnapshotId = ref('')
 const designRestoredMessage = ref('')
-const importedDraftInfo = ref<{ revisionId: string; revisionNumber: number } | null>(null)
+const importedDraftInfo = ref<{ revisionId: string; revisionNumber: number; uploadedMediaCount: number } | null>(null)
 const restoreError = ref('')
+const importProgress = ref<BackupProgressEvent>({ phase: 'checking', current: 0, total: 0 })
 let validationRunId = 0
 const pageError = ref('')
 const showResetModal = ref(false)
@@ -200,16 +428,55 @@ const resetConfirmText = ref('')
 const canConfirmReset = computed(() => resetConfirmText.value.trim().toUpperCase() === 'RESET')
 const resetLoading = ref(false)
 const resetStatus = ref('')
+
 const designSystemPayload = computed(() => importResult.value ? extractBackupDesignSystem(importResult.value) : null)
 const snapshotChoices = computed(() => importResult.value ? listBackupSnapshots(importResult.value) : [])
 const selectedSnapshotChoice = computed(() => snapshotChoices.value.find((choice) => choice.id === selectedSnapshotId.value) ?? snapshotChoices.value[0] ?? null)
-const exportParts = [
-  { id: 'published' as const, label: 'Published Snapshot' },
-  { id: 'drafts' as const, label: 'Drafts' },
-  { id: 'favorites' as const, label: 'Favorites' },
-  { id: 'theme' as const, label: 'Active Theme' },
-  { id: 'tokens' as const, label: 'Design Tokens' }
-]
+
+const isEmptyWorkspace = computed(() => Boolean(
+  backup.value && !backup.value.published && backup.value.drafts.length === 0 && backup.value.favorites.length === 0
+))
+
+const fullArchiveSummaryLine = computed(() => {
+  if (!backup.value) return ''
+  const parts: string[] = []
+  if (backup.value.published) parts.push('Published site')
+  parts.push(`${backup.value.drafts.length} ${backup.value.drafts.length === 1 ? 'draft' : 'drafts'}`)
+  if (backup.value.favorites.length > 0) parts.push(`${backup.value.favorites.length} ${backup.value.favorites.length === 1 ? 'favorite' : 'favorites'}`)
+  parts.push(`${backup.value.mediaManifest.length} ${backup.value.mediaManifest.length === 1 ? 'image' : 'images'}`)
+  return parts.join(', ')
+})
+
+const exportProgressLabel = computed(() => {
+  if (exportProgress.value.phase === 'packing') return 'Packaging archive into ZIP...'
+  if (exportProgress.value.total > 0) {
+    return `Bundling image ${Math.min(exportProgress.value.current + 1, exportProgress.value.total)} of ${exportProgress.value.total}...`
+  }
+  return 'Preparing ZIP archive...'
+})
+
+const importProgressLabel = computed(() => {
+  if (importProgress.value.phase === 'saving') return 'Saving Draft & remapping media...'
+  if (importProgress.value.total > 0) {
+    return `Uploading embedded image ${Math.min(importProgress.value.current + 1, importProgress.value.total)} of ${importProgress.value.total}...`
+  }
+  return 'Checking repository storage...'
+})
+
+const formattedBundledBytes = computed(() => {
+  const bytes = importResult.value?.embeddedMedia?.totalBytes ?? 0
+  if (bytes <= 0) return '0 KB'
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
+})
+
+function formatPackageKindLabel(kind: BackupValidationResult['kind']): string {
+  if (kind === 'production-backup') return 'Full Portfolio Archive'
+  if (kind === 'scoped-archive') return 'Scoped ZIP Archive'
+  if (kind === 'editor-snapshot') return 'Snapshot JSON'
+  if (kind === 'design-system') return 'Design System JSON'
+  return 'Unknown'
+}
 
 async function refreshPublishedState(): Promise<void> {
   checkingPublishedState.value = true
@@ -228,35 +495,99 @@ onMounted(() => {
 })
 
 async function openExport(): Promise<void> {
+  previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
   exportOpen.value = true
   exportLoading.value = true
+  prepareError.value = ''
+  exportError.value = ''
+  lastExportSummary.value = ''
   pageError.value = ''
   backup.value = null
   await nextTick()
   exportDialog.value?.focus()
-  try { backup.value = await createProductionBackup() }
-  catch (error) {
-    pageError.value = error instanceof Error ? error.message : 'Backup could not be prepared.'
-    productFeedback.error('Backup preparation failed', pageError.value)
+  try {
+    backup.value = await createProductionBackup()
+  } catch (error) {
+    prepareError.value = error instanceof Error ? error.message : 'Backup could not be prepared.'
+    pageError.value = prepareError.value
+    productFeedback.error('Backup preparation failed', prepareError.value)
+  } finally {
+    exportLoading.value = false
   }
-  finally { exportLoading.value = false }
 }
 
-function closeExport(): void { exportOpen.value = false }
-function exportJson(): void {
-  if (!backup.value) return
-  exportBackupJson(backup.value)
-  productFeedback.success('JSON backup exported', 'The download contains validated references and no credentials.')
+function closeExport(): void {
+  if (isExporting.value && exportAbortController) {
+    exportAbortController.abort()
+  }
+  exportOpen.value = false
+  const returnTarget = previouslyFocusedElement
+  previouslyFocusedElement = null
+  void nextTick(() => {
+    returnTarget?.focus()
+  })
 }
-function exportZip(): void {
-  if (!backup.value) return
-  exportBackupZip(backup.value)
-  productFeedback.success('ZIP backup exported', 'The package includes checksummed manifests and no Storage binaries.')
+
+function handleExportModalKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeExport()
+    return
+  }
+  if (event.key !== 'Tab' || !exportDialog.value) return
+  const focusable = [...exportDialog.value.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )].filter((element) => element.offsetParent !== null)
+  if (focusable.length === 0) return
+  const first = focusable[0]!
+  const last = focusable[focusable.length - 1]!
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === exportDialog.value)) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
-function exportPart(part: (typeof exportParts)[number]['id']): void {
-  if (!backup.value) return
-  exportBackupPart(backup.value, part)
-  productFeedback.success(`${exportParts.find((item) => item.id === part)?.label ?? 'Backup part'} exported`)
+
+function cancelZipExport(): void {
+  exportAbortController?.abort()
+}
+
+async function startZipExport(scope: 'full' | 'drafts' | 'favorites'): Promise<void> {
+  if (!backup.value || isExporting.value) return
+  isExporting.value = true
+  activeExportScope.value = scope
+  lastRequestedScope.value = scope
+  exportError.value = ''
+  lastExportSummary.value = ''
+  exportProgress.value = { phase: 'downloading', current: 0, total: 0 }
+  exportAbortController = new AbortController()
+  try {
+    const onProgress = (progress: BackupProgressEvent) => {
+      exportProgress.value = progress
+    }
+    const result = scope === 'full'
+      ? await exportBackupZip(backup.value, { signal: exportAbortController.signal, onProgress })
+      : await exportScopedArchiveZip(backup.value, scope, { signal: exportAbortController.signal, onProgress })
+
+    const countNote = result.bundledMediaCount > 0
+      ? ` (${result.bundledMediaCount} bundled ${result.bundledMediaCount === 1 ? 'image' : 'images'})`
+      : ''
+    lastExportSummary.value = `Downloaded ${result.filename}${countNote}.`
+    productFeedback.success('ZIP archive exported', `${result.filename}${countNote}`)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'ZIP export failed.'
+    if (message === 'Export cancelled.') {
+      exportError.value = 'Export was cancelled before the ZIP finished.'
+    } else {
+      exportError.value = message
+      productFeedback.error('ZIP export failed', message)
+    }
+  } finally {
+    isExporting.value = false
+    exportAbortController = null
+  }
 }
 
 async function validateImport(event: Event): Promise<void> {
@@ -270,6 +601,7 @@ async function validateImport(event: Event): Promise<void> {
   importedDraftInfo.value = null
   restoreError.value = ''
   selectedSnapshotId.value = ''
+  importProgress.value = { phase: 'checking', current: 0, total: 0 }
   try {
     const result = await validateBackupFile(file)
     if (currentRun !== validationRunId) return
@@ -277,7 +609,7 @@ async function validateImport(event: Event): Promise<void> {
     if (result.valid) {
       pageError.value = ''
       selectedSnapshotId.value = listBackupSnapshots(result)[0]?.id ?? ''
-      productFeedback.success('Backup is valid', `Contains ${result.summary.drafts} Drafts and ${result.summary.mediaReferences} media references.`)
+      productFeedback.success('Backup is valid', `Contains ${result.summary.drafts} Drafts and ${result.summary.bundledMedia} bundled images.`)
     } else {
       pageError.value = result.errors[0] || 'Backup validation failed'
       productFeedback.error('Backup validation failed', pageError.value)
@@ -317,15 +649,25 @@ async function restoreSnapshotAsDraft(): Promise<void> {
   busyAction.value = 'importing-draft'
   importedDraftInfo.value = null
   restoreError.value = ''
+  importProgress.value = { phase: 'checking', current: 0, total: 0 }
   try {
-    const saved = await importBackupSnapshotAsDraft(choice.snapshot)
+    const saved = await importBackupSnapshotAsDraft(choice.snapshot, {
+      embeddedMedia: importResult.value?.embeddedMedia,
+      onProgress: (progress) => {
+        importProgress.value = progress
+      }
+    })
     importedDraftInfo.value = saved
-    productFeedback.success(`Imported as Draft #${saved.revisionNumber}`, 'Live Published site was not changed.')
+    const uploadMsg = saved.uploadedMediaCount > 0
+      ? `${saved.uploadedMediaCount} bundled image(s) uploaded. `
+      : ''
+    productFeedback.success(`Imported as Draft #${saved.revisionNumber}`, `${uploadMsg}Live Published site was not changed.`)
   } catch (error) {
     restoreError.value = error instanceof Error ? error.message : 'Snapshot import failed.'
     productFeedback.error('Snapshot import failed', restoreError.value)
   } finally {
     busyAction.value = 'idle'
+    importProgress.value = { phase: 'checking', current: 0, total: 0 }
   }
 }
 
@@ -361,7 +703,6 @@ async function executeResetSystem(): Promise<void> {
       invalidatePublishedRuntimeCache(0)
       hasActivePublished.value = false
       productFeedback.success('System Reset Complete', 'The published site has been reverted to factory defaults.')
-      // Force reload to apply the default runtime snapshot natively
       window.location.reload()
     } else {
       throw new Error('Supabase client not available.')
@@ -377,5 +718,124 @@ async function executeResetSystem(): Promise<void> {
 </script>
 
 <style scoped>
-.maintenance-page{background:#F6F4E8;min-height:100vh;display:flex;justify-content:center;padding:0 2rem 2rem;font-family:'Inter',system-ui,sans-serif}.maintenance-container{width:100%;max-width:880px;display:flex;flex-direction:column;gap:18px;margin-top:24px}.maintenance-card{background:#FAF9F5;border-radius:24px;padding:20px;box-shadow:0 8px 25px -12px rgba(90,62,53,.1),0 0 0 1px rgba(90,62,53,.05);display:flex;align-items:center;gap:20px;width:100%;text-align:left;cursor:pointer;border:none;transition:all .2s ease;color:inherit}.maintenance-card:hover{transform:translateY(-2px);box-shadow:0 12px 30px -8px rgba(90,62,53,.12),0 0 0 1px rgba(90,62,53,.06)}.maintenance-card:disabled{cursor:not-allowed;opacity:.72}.maintenance-card:disabled:hover{transform:none;box-shadow:0 8px 25px -12px rgba(90,62,53,.1),0 0 0 1px rgba(90,62,53,.05)}.maintenance-card:focus-visible{outline:3px solid #b85b69;outline-offset:3px}.maintenance-illustration{flex:0 0 38%;max-width:180px;display:flex;align-items:center;justify-content:center;height:96px;border-radius:16px;background:linear-gradient(150deg,#FFF5EB 0%,#FFE4B5 100%);box-shadow:inset 0 2px 6px rgba(90,62,53,.06)}.illustration-icon{width:40px;height:40px;color:#7B5F3B;opacity:.85}.maintenance-content{flex:1;display:flex;flex-direction:column;min-width:0}.maintenance-title{margin:0 0 4px;font-size:1rem;font-weight:600;color:#5A3E35}.maintenance-description{margin:0;font-size:.8rem;color:#7B5F3B;line-height:1.35}.maintenance-chevron{flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#5A3E35;opacity:.6}.chevron-icon{width:16px;height:16px}.maintenance-info-banner{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#EBE9E0;border:1px solid #DEDAD0;border-radius:18px;font-size:.8rem;color:#7B5F3B;line-height:1.4}.info-icon{width:16px;height:16px;flex-shrink:0;color:#B45F04}.maintenance-file-input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.validation-result{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.75rem;border:1px solid #bfd5c6;border-radius:18px;padding:1rem;background:#eef7f1;color:#3f6d50}.validation-result--error{border-color:#e2b9b9;background:#fff0ef;color:#963f47}.validation-body{min-width:0}.validation-result strong,.validation-result p,.validation-result small{display:block;margin:0}.validation-result p{margin-top:.25rem;color:#765f55;font-size:.72rem}.validation-result ul{margin:.5rem 0;padding-left:1.2rem;font-size:.68rem;line-height:1.45}.validation-result small{margin-top:.45rem;color:#806d63;font-size:.62rem}.validation-actions{display:grid;gap:.6rem;margin-top:.85rem;padding-top:.75rem;border-top:1px solid rgba(63,109,80,.18)}.validation-snapshot-picker{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}.validation-snapshot-picker label{color:#5a3e35;font-size:.72rem;font-weight:700}.validation-snapshot-picker select{min-width:0;max-width:100%;flex:1 1 220px;border:1px solid #cfded3;border-radius:10px;padding:.45rem .6rem;background:#fff;color:#4e3932;font-size:.72rem}.validation-snapshot-single{color:#5a3e35;font-size:.72rem;font-weight:600}.validation-action-buttons{display:flex;flex-wrap:wrap;gap:.5rem}.validation-action-btn{border:1px solid #8fb89d;border-radius:10px;padding:.52rem .85rem;background:#fffdf8;color:#355d44;font-size:.74rem;font-weight:700;cursor:pointer}.validation-action-btn--primary{border-color:#355d44;background:#355d44;color:#fff}.validation-action-btn:disabled{cursor:not-allowed;opacity:.55}.validation-action-btn:focus-visible,.validation-link-btn:focus-visible,.validation-snapshot-picker select:focus-visible{outline:3px solid #b85b69;outline-offset:2px}.validation-action-status{margin-top:.6rem!important;padding:.55rem .7rem;border-radius:10px;background:rgba(255,255,255,.78);color:#2f593f!important;font-size:.72rem;font-weight:600}.validation-action-status--draft{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.6rem;padding:.55rem .7rem;border-radius:10px;background:rgba(255,255,255,.78);color:#2f593f;font-size:.72rem;font-weight:600}.validation-link-btn{border:1px solid #355d44;border-radius:8px;padding:.35rem .65rem;background:#fff;color:#355d44;font-size:.7rem;font-weight:700;cursor:pointer}.validation-action-error{margin-top:.6rem!important;padding:.55rem .7rem;border-radius:10px;background:#fff0ef;color:#963f47!important;font-size:.72rem;font-weight:600}.maintenance-error{margin:0;border-radius:12px;padding:.75rem;background:#fff0ef;color:#963f47;font-size:.75rem}.maintenance-modal-backdrop{position:fixed;z-index:5000;inset:0;display:grid;place-items:center;padding:1rem;background:rgba(47,36,31,.42);backdrop-filter:blur(3px)}.maintenance-modal{width:min(650px,96vw);max-height:min(760px,92vh);overflow:auto;border:1px solid rgba(91,67,57,.14);border-radius:24px;padding:1.25rem;background:#fbf7ef;color:#4e3932;box-shadow:0 2rem 5rem rgba(49,37,32,.25);outline:0}.maintenance-modal header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}.maintenance-modal header span{color:#a44955;font-size:.63rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase}.maintenance-modal h2{margin:.2rem 0 0;font:700 1.45rem/1.2 Georgia,serif}.modal-close{display:grid;place-items:center;width:2.35rem;height:2.35rem;border:1px solid #e1d4ca;border-radius:50%;background:#fffdf8;color:inherit;cursor:pointer}.export-loading{display:flex;align-items:center;justify-content:center;gap:.55rem;min-height:210px;color:#806b62;font-weight:700}.spin{animation:maintenance-spin .8s linear infinite}.backup-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem;margin-top:1rem}.backup-summary span{display:grid;gap:.15rem;border:1px solid #e5d8ce;border-radius:12px;padding:.65rem;background:#fffdf8;color:#8b756a;font-size:.6rem;text-align:center}.backup-summary strong{color:#5a3e35;font-size:1.05rem}.export-primary-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.85rem}.export-primary-actions button{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.1rem .55rem;border:1px solid #decfc5;border-radius:14px;padding:.85rem;background:#fffaf4;color:#684e45;font-weight:850;text-align:left;cursor:pointer}.export-primary-actions button svg{grid-row:1/3}.export-primary-actions small{color:#9a8278;font-size:.58rem;font-weight:600}.export-parts{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.75rem}.export-parts button{border:1px solid #decfc5;border-radius:999px;padding:.5rem .68rem;background:#fff;color:#765249;font-size:.62rem;font-weight:800;cursor:pointer}.export-parts button:disabled{cursor:not-allowed;opacity:.45}.export-boundary{display:flex;align-items:flex-start;gap:.45rem;margin:.85rem 0 0;border-radius:12px;padding:.7rem;background:#efe9df;color:#806d63;font-size:.62rem;line-height:1.45}.export-boundary svg{flex:0 0 auto}.maintenance-modal button:focus-visible{outline:3px solid #b85b69;outline-offset:3px}@keyframes maintenance-spin{to{transform:rotate(360deg)}}.reset-modal-content{margin-top:1.25rem;color:#5a3e35;line-height:1.5}.reset-warning-text{margin:0 0 1rem 0;padding:.85rem 1rem;background:#fff0ef;border:1px solid #e2b9b9;border-radius:12px;color:#963f47;font-size:.85rem;line-height:1.4}.reset-features-list{list-style:none;padding:0;margin:0 0 1.1rem 0;display:flex;flex-direction:column;gap:.75rem}.reset-features-list li{display:flex;align-items:flex-start;gap:.5rem;font-size:.85rem;color:#7b5f3b}.reset-features-list li svg{flex-shrink:0;color:#b45f04;margin-top:.15rem}.reset-features-list li.reset-feature-danger{color:#963f47}.reset-features-list li.reset-feature-danger svg{color:#c93d4d}.reset-confirm-field{display:flex;flex-direction:column;gap:.4rem;margin-bottom:1.1rem}.reset-confirm-field label{font-size:.82rem;color:#5a3e35}.reset-confirm-field input{width:100%;padding:.65rem .8rem;border:1px solid #ddc9bf;border-radius:12px;background:#fff;color:#4e3932;font-size:.88rem;font-weight:600;box-sizing:border-box}.reset-confirm-field input:focus{outline:2px solid #b85b69;outline-offset:1px}.reset-modal-actions{display:flex;justify-content:flex-end;gap:.65rem;padding-top:1rem;border-top:1px solid rgba(91,67,57,.1)}.reset-modal-actions button{padding:.65rem 1.25rem;border-radius:99px;font-weight:600;font-size:.85rem;cursor:pointer;display:flex;align-items:center;gap:.4rem;transition:all .2s}.reset-modal-actions .btn-cancel{background:transparent;border:1px solid #decfc5;color:#684e45}.reset-modal-actions .btn-cancel:hover{background:#f4eee6}.reset-modal-actions .btn-danger{background:#e11d48;border:1px solid #be123c;color:#fff;box-shadow:0 2px 8px rgba(225,29,72,.2)}.reset-modal-actions .btn-danger:not(:disabled):hover{background:#be123c}.reset-modal-actions button:disabled{opacity:.6;cursor:not-allowed}@media(max-width:768px){.maintenance-card{position:relative;flex-direction:column;text-align:center}.maintenance-content{text-align:center;align-items:center}.maintenance-illustration{flex:0 0 auto;max-width:140px;margin:0 auto}.maintenance-chevron{position:absolute;top:20px;right:20px}.backup-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.export-primary-actions{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.maintenance-card,.spin{transition:none;animation:none}}
+.maintenance-page{background:#F6F4E8;min-height:100vh;display:flex;justify-content:center;padding:0 2rem 2rem;font-family:'Inter',system-ui,sans-serif}.maintenance-container{width:100%;max-width:880px;display:flex;flex-direction:column;gap:18px;margin-top:24px}.maintenance-card{background:#FAF9F5;border-radius:24px;padding:20px;box-shadow:0 8px 25px -12px rgba(90,62,53,.1),0 0 0 1px rgba(90,62,53,.05);display:flex;align-items:center;gap:20px;width:100%;text-align:left;cursor:pointer;border:none;transition:all .2s ease;color:inherit}.maintenance-card:hover{transform:translateY(-2px);box-shadow:0 12px 30px -8px rgba(90,62,53,.12),0 0 0 1px rgba(90,62,53,.06)}.maintenance-card:disabled{cursor:not-allowed;opacity:.72}.maintenance-card:disabled:hover{transform:none;box-shadow:0 8px 25px -12px rgba(90,62,53,.1),0 0 0 1px rgba(90,62,53,.05)}.maintenance-card:focus-visible{outline:3px solid #3F2B24;outline-offset:3px}.maintenance-illustration{flex:0 0 38%;max-width:180px;display:flex;align-items:center;justify-content:center;height:96px;border-radius:16px;background:linear-gradient(150deg,#FFF5EB 0%,#FFE4B5 100%);box-shadow:inset 0 2px 6px rgba(90,62,53,.06)}.illustration-icon{width:40px;height:40px;color:#7B5F3B;opacity:.85}.maintenance-content{flex:1;display:flex;flex-direction:column;min-width:0}.maintenance-title{margin:0 0 4px;font-size:1rem;font-weight:600;color:#5A3E35}.maintenance-description{margin:0;font-size:.8125rem;color:#6E5130;line-height:1.4}.maintenance-chevron{flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#5A3E35;opacity:.75}.chevron-icon{width:16px;height:16px}.maintenance-info-banner{display:flex;align-items:flex-start;gap:10px;padding:14px 16px;background:#EBE9E0;border:1px solid #C9C2B3;border-radius:18px;font-size:.8125rem;color:#5E483E;line-height:1.45}.info-icon{width:16px;height:16px;flex-shrink:0;margin-top:2px;color:#8D5005}.maintenance-file-input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+.validation-result{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.75rem;border:1.5px solid #547360;border-radius:18px;padding:1rem;background:#EEF7F1;color:#3F2B24}.validation-result--error{border-color:#9B3A42;background:#FFF0EF}.validation-body{min-width:0}.validation-result strong{display:block;margin:0;font-size:.9375rem;color:#2D523A}.validation-result--error strong{color:#9B3A42}.validation-result ul{margin:.55rem 0;padding-left:1.2rem;font-size:.8125rem;line-height:1.45;color:#3F2B24}.validation-result small{display:block;margin-top:.55rem;color:#5C473E;font-size:.75rem;line-height:1.4}
+.validation-summary-list{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin:.55rem 0 .25rem;padding:.55rem .75rem;border-radius:10px;background:rgba(255,255,255,.78)}.validation-summary-chip{display:inline-flex;align-items:baseline;gap:.35rem;font-size:.78rem}.validation-summary-chip dt{color:#5C473E;font-weight:600}.validation-summary-chip dd{margin:0;color:#3F2B24;font-weight:800;font-variant-numeric:tabular-nums}
+.validation-media-notice{display:flex;align-items:flex-start;gap:.55rem;margin-top:.65rem;padding:.65rem .8rem;border:1.5px solid #487559;border-radius:10px;background:#E4F1E8;color:#2D523A;font-size:.8125rem;font-weight:600;line-height:1.45}.validation-media-notice svg{flex:0 0 auto;margin-top:.1rem}
+.validation-actions{display:grid;gap:.7rem;margin-top:.9rem;padding-top:.85rem;border-top:1px solid rgba(45,82,58,.2)}.validation-snapshot-picker{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.validation-snapshot-picker label{color:#3F2B24;font-size:.8125rem;font-weight:700}.validation-snapshot-picker select{min-width:0;max-width:100%;flex:1 1 240px;min-height:44px;border:1.5px solid #5D7F6A;border-radius:10px;padding:.55rem .75rem;background:#FFFFFF;color:#3F2B24;font-size:.8125rem}.validation-snapshot-single{margin:0;color:#3F2B24;font-size:.8125rem;font-weight:600}
+.validation-upload-progress{display:flex;flex-direction:column;gap:.45rem;border:1.5px solid #5D7F6A;border-radius:12px;padding:.75rem .85rem;background:#FFFFFF;color:#2D523A}.validation-upload-progress__head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.8125rem;font-weight:700}.validation-upload-progress__label{display:inline-flex;align-items:center;gap:.45rem;min-width:0}.validation-upload-progress__count{font-family:'JetBrains Mono',monospace;font-size:.75rem;font-variant-numeric:tabular-nums;color:#5C473E}.validation-progress-bar{width:100%;height:8px;border:1px solid #5D7F6A;border-radius:999px;background:#D9ECE0;accent-color:#355D44;overflow:hidden}.validation-progress-bar::-webkit-progress-bar{background:#D9ECE0;border-radius:999px}.validation-progress-bar::-webkit-progress-value{background:#355D44;border-radius:999px}.validation-upload-progress__file{color:#5C473E;font-family:'JetBrains Mono',monospace;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.validation-action-buttons{display:flex;flex-wrap:wrap;gap:.55rem}.validation-action-btn{min-height:44px;border:1.5px solid #5D7F6A;border-radius:10px;padding:.6rem .95rem;background:#FFFDF8;color:#355D44;font-size:.8125rem;font-weight:700;cursor:pointer}.validation-action-btn--primary{border-color:#355D44;background:#355D44;color:#FFFFFF}.validation-action-btn--primary:hover:not(:disabled){border-color:#294A35;background:#294A35}.validation-action-btn:disabled{border-color:#8A9B90;background:#E4ECE7;color:#4C6154;cursor:not-allowed}.validation-action-btn[aria-busy="true"]{border-color:#5D7F6A;background:#E4F1E8;color:#2B4C38;cursor:wait}.validation-action-btn:focus-visible,.validation-link-btn:focus-visible,.validation-snapshot-picker select:focus-visible{outline:3px solid #3F2B24;outline-offset:2px}.validation-action-status{margin:.65rem 0 0;padding:.65rem .8rem;border-radius:10px;background:rgba(255,255,255,.85);color:#2D523A;font-size:.8125rem;font-weight:600}.validation-action-status--draft{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.55rem}.validation-link-btn{min-height:44px;border:1.5px solid #355D44;border-radius:10px;padding:.55rem .9rem;background:#FFFFFF;color:#355D44;font-size:.8125rem;font-weight:700;cursor:pointer}.validation-link-btn:hover{background:#355D44;color:#FFFFFF}.validation-action-error{margin:.65rem 0 0;padding:.65rem .8rem;border-radius:10px;background:#FFF0EF;border:1px solid #9B3A42;color:#9B3A42;font-size:.8125rem;font-weight:600}.maintenance-error{margin:0;border-radius:12px;padding:.75rem;background:#FFF0EF;color:#9B3A42;font-size:.8125rem}
+
+.maintenance-modal-backdrop{position:fixed;z-index:5000;inset:0;display:grid;place-items:center;padding:1rem;background:rgba(47,36,31,.42);backdrop-filter:blur(3px)}
+.maintenance-modal{width:min(580px,100%);max-height:min(760px,92dvh);overflow:auto;border:1.5px solid #856B5E;border-radius:20px;padding:1.5rem;background:#FBF7EF;color:#3F2B24;box-shadow:0 24px 60px rgba(49,37,32,.26);outline:0}
+.maintenance-modal--export{display:flex;flex-direction:column;overflow:hidden}
+.maintenance-modal header,.export-modal-header{display:flex;align-items:flex-start;justify-content:space-between;gap:.85rem}
+.maintenance-modal header span{color:#8D363A;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.maintenance-modal h2{margin:0;color:#3F2B24;font:700 clamp(1.2rem,2.5vw,1.4rem)/1.22 Georgia,serif}
+.export-modal-heading{min-width:0}.export-modal-subtitle{margin:.4rem 0 0;max-width:58ch;color:#5E483E;font-size:.875rem;line-height:1.45}
+.modal-close{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border:1.5px solid #8F7568;border-radius:50%;background:#FFFFFF;color:#3F2B24;cursor:pointer;transition:background-color .16s ease,border-color .16s ease}
+.modal-close:hover{background:#F2ECE1;border-color:#8D363A}
+.export-modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;margin-top:1.25rem;padding-right:.15rem;display:flex;flex-direction:column;gap:1rem}
+.export-loading{display:flex;flex-direction:column;gap:.75rem;padding:.75rem 0}
+.export-loading-caption{margin:0;text-align:center;color:#5E483E;font-size:.84rem;font-weight:600}
+.spin{animation:maintenance-spin .8s linear infinite}
+
+.export-inventory-panel{border-radius:12px;background:#F2ECE1;cursor:default}
+.export-inventory-title{margin:0;padding:.8rem .95rem 0;color:#5E483E;font-size:.78rem;font-weight:700}
+.backup-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:.65rem .95rem .8rem}
+.backup-summary-item{display:flex;flex-direction:column;gap:.15rem;padding:.1rem .65rem}
+.backup-summary-item:first-child{padding-left:0}
+.backup-summary-item+.backup-summary-item{border-left:1px solid #CBB9A6}
+.backup-summary-item dt{color:#5E483E;font-size:.75rem;font-weight:600}
+.backup-summary-item dd{margin:0;color:#3F2B24;font-size:1.18rem;font-weight:800;font-variant-numeric:tabular-nums}
+.backup-media-readout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem .75rem;padding:.68rem .95rem;border-top:1px solid #D9CCBC;background:#EFE8DC;border-radius:0 0 12px 12px;font-size:.8125rem;line-height:1.4}
+.backup-media-count{display:inline-flex;align-items:center;gap:.45rem;color:#2C523B;font-weight:600}
+.backup-media-scope{color:#5E483E;font-size:.75rem;font-weight:600}
+
+.export-empty-notice{display:flex;align-items:flex-start;gap:.55rem;border:1px solid #D3AD6A;border-radius:12px;padding:.75rem .9rem;background:#FFF7E6;color:#7A490D;font-size:.8125rem;line-height:1.45}
+.export-empty-notice svg{flex:0 0 auto;margin-top:.1rem}
+
+.export-actions-zone{padding-top:1rem;border-top:1px solid #D9CCBC;display:flex;flex-direction:column;gap:1rem}
+.export-primary-actions{display:grid;grid-template-columns:1fr}
+.export-btn-primary{display:flex;align-items:center;gap:.85rem;width:100%;min-height:72px;border:1.5px solid #8D363A;border-radius:14px;padding:.9rem 1rem;background:#8D363A;color:#FFFFFF;text-align:left;cursor:pointer;box-shadow:0 4px 12px rgba(141,54,58,.22);transition:background-color .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease}
+.export-btn-primary:hover:not(:disabled){background:#74292C;border-color:#74292C;transform:translateY(-1px);box-shadow:0 6px 16px rgba(116,41,44,.28)}
+.export-btn-primary:active:not(:disabled){background:#5D2023;border-color:#5D2023;transform:translateY(0)}
+.export-btn-primary:disabled{background:#EFEAE2;border-color:#8D786C;color:#614B41;cursor:not-allowed;box-shadow:none;transform:none}
+.export-btn-primary:disabled .export-btn-primary__text small{color:#614B41}
+.export-btn-primary:disabled .export-btn-primary__icon{background:#E2D7CA;color:#614B41}
+.export-btn-primary:disabled .export-ext-tag{background:#DFD5C8;color:#614B41}
+.export-btn-primary[aria-busy="true"]{background:#74292C;border-color:#74292C;color:#FFFFFF;cursor:wait}
+.export-btn-primary[aria-busy="true"] .export-btn-primary__text small{color:#FCECEB}
+.export-btn-primary[aria-busy="true"] .export-btn-primary__icon,.export-btn-primary[aria-busy="true"] .export-ext-tag{background:rgba(255,255,255,.18);color:#FFFFFF}
+.export-btn-primary__icon{display:grid;place-items:center;flex:0 0 auto;width:2.5rem;height:2.5rem;border-radius:10px;background:rgba(255,255,255,.16);color:#FFFFFF}
+.export-btn-primary__text{flex:1;min-width:0;display:flex;flex-direction:column;gap:.2rem}
+.export-btn-primary__text strong{font-size:.9375rem;font-weight:700;line-height:1.2}
+.export-btn-primary__text small{color:#FCECEB;font-size:.78rem;font-weight:500;line-height:1.35}
+.export-ext-tag{flex:0 0 auto;padding:.26rem .55rem;border-radius:6px;background:rgba(255,255,255,.18);color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:.72rem;font-weight:700}
+.export-ext-tag--subtle{background:#F2ECE1;color:#5E483E}
+
+.export-scoped-block{display:flex;flex-direction:column;gap:.55rem}
+.export-scoped-heading{margin:0;color:#5E483E;font-size:.8125rem;font-weight:700}
+.export-scoped-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.export-btn-scoped{display:flex;align-items:center;gap:.65rem;width:100%;min-height:56px;border:1.5px solid #947A6C;border-radius:12px;padding:.65rem .8rem;background:#FAF6EE;color:#3F2B24;text-align:left;cursor:pointer;transition:border-color .16s ease,background-color .16s ease}
+.export-btn-scoped:hover:not(:disabled){border-color:#8D363A;background:#FFF7F6}
+.export-btn-scoped:active:not(:disabled){background:#F3E7E3}
+.export-btn-scoped:disabled{border:1.5px dashed #8D786C;background:#EFEAE2;color:#614B41;cursor:not-allowed}
+.export-btn-scoped__icon{display:grid;place-items:center;flex:0 0 auto;width:2.1rem;height:2.1rem;border-radius:8px;background:#EFE6DA;color:#8D363A}
+.export-btn-scoped:disabled .export-btn-scoped__icon{background:#E2D7CA;color:#614B41}
+.export-btn-scoped__text{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1rem}
+.export-btn-scoped__text strong{font-size:.84rem;font-weight:700;line-height:1.2}
+.export-btn-scoped__text small{color:#5E483E;font-size:.75rem;font-weight:500;line-height:1.3}
+.export-btn-scoped:disabled .export-btn-scoped__text small{color:#614B41}
+
+.export-progress-box{display:flex;flex-direction:column;gap:.5rem;border:1.5px solid #947A6C;border-radius:12px;padding:.85rem 1rem;background:#F2ECE1}
+.export-progress-head,.export-progress-foot{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.export-progress-label{display:inline-flex;align-items:center;gap:.45rem;color:#3F2B24;font-size:.8125rem;font-weight:700}
+.export-progress-count{color:#5E483E;font-family:'JetBrains Mono',monospace;font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums}
+.export-progress-bar{width:100%;height:8px;border:1px solid #947A6C;border-radius:999px;background:#FBF7EF;accent-color:#8D363A;overflow:hidden}
+.export-progress-bar::-webkit-progress-bar{background:#FBF7EF;border-radius:999px}
+.export-progress-bar::-webkit-progress-value{background:#8D363A;border-radius:999px}
+.export-progress-file{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5E483E;font-family:'JetBrains Mono',monospace;font-size:.72rem}
+.export-cancel-btn{flex:0 0 auto;min-height:44px;padding:.45rem .85rem;border:1.5px solid #8F7568;border-radius:10px;background:#FFFFFF;color:#3F2B24;font-size:.78rem;font-weight:700;cursor:pointer}
+.export-cancel-btn:hover{background:#F2ECE1;border-color:#8D363A}
+
+.export-error-box{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.65rem;border:1.5px solid #9B3A42;border-radius:12px;padding:.85rem 1rem;background:#FFF0EF;color:#3F2B24}
+.export-error-box svg{flex:0 0 auto;margin-top:.1rem;color:#9B3A42}
+.export-error-copy{flex:1 1 200px;min-width:0}
+.export-error-copy strong{display:block;color:#9B3A42;font-size:.875rem}
+.export-error-copy p{margin:.25rem 0 0;color:#3F2B24;font-size:.8125rem;line-height:1.45}
+.export-retry-btn{flex:0 0 auto;min-height:44px;padding:.5rem .95rem;border:1.5px solid #9B3A42;border-radius:10px;background:#9B3A42;color:#FFFFFF;font-size:.8125rem;font-weight:700;cursor:pointer}
+.export-retry-btn:hover{background:#7E2C33;border-color:#7E2C33}
+
+.export-success-box,.export-boundary{display:flex;align-items:flex-start;gap:.55rem;margin:0;border-radius:12px;padding:.8rem .9rem;font-size:.8125rem;line-height:1.45}
+.export-success-box{border:1.5px solid #487559;background:#EEF7F1;color:#2D523A;font-weight:600}
+.export-boundary{background:#EFE8DC;color:#5E483E}
+.export-success-box svg,.export-boundary svg{flex:0 0 auto;margin-top:.1rem;color:#2D523A}
+
+.maintenance-modal button:focus-visible{outline:none;box-shadow:0 0 0 2px #FBF7EF,0 0 0 5px #3F2B24}
+@keyframes maintenance-spin{to{transform:rotate(360deg)}}
+
+.reset-modal-content{margin-top:1.25rem;color:#5a3e35;line-height:1.5}.reset-warning-text{margin:0 0 1rem 0;padding:.85rem 1rem;background:#fff0ef;border:1px solid #e2b9b9;border-radius:12px;color:#963f47;font-size:.85rem;line-height:1.4}.reset-features-list{list-style:none;padding:0;margin:0 0 1.1rem 0;display:flex;flex-direction:column;gap:.75rem}.reset-features-list li{display:flex;align-items:flex-start;gap:.5rem;font-size:.85rem;color:#7b5f3b}.reset-features-list li svg{flex-shrink:0;color:#b45f04;margin-top:.15rem}.reset-features-list li.reset-feature-danger{color:#963f47}.reset-features-list li.reset-feature-danger svg{color:#c93d4d}.reset-confirm-field{display:flex;flex-direction:column;gap:.4rem;margin-bottom:1.1rem}.reset-confirm-field label{font-size:.82rem;color:#5a3e35}.reset-confirm-field input{width:100%;padding:.65rem .8rem;border:1px solid #ddc9bf;border-radius:12px;background:#fff;color:#4e3932;font-size:.88rem;font-weight:600;box-sizing:border-box}.reset-confirm-field input:focus{outline:2px solid #b85b69;outline-offset:1px}.reset-modal-actions{display:flex;justify-content:flex-end;gap:.65rem;padding-top:1rem;border-top:1px solid rgba(91,67,57,.1)}.reset-modal-actions button{min-height:44px;padding:.65rem 1.25rem;border-radius:99px;font-weight:600;font-size:.85rem;cursor:pointer;display:flex;align-items:center;gap:.4rem;transition:all .2s}.reset-modal-actions .btn-cancel{background:transparent;border:1px solid #decfc5;color:#684e45}.reset-modal-actions .btn-cancel:hover{background:#f4eee6}.reset-modal-actions .btn-danger{background:#e11d48;border:1px solid #be123c;color:#fff;box-shadow:0 2px 8px rgba(225,29,72,.2)}.reset-modal-actions .btn-danger:not(:disabled):hover{background:#be123c}.reset-modal-actions button:disabled{opacity:.6;cursor:not-allowed}
+
+@media(max-width:768px){
+  .maintenance-page{padding:0 .85rem 1.5rem}
+  .maintenance-card{position:relative;flex-direction:column;text-align:center}
+  .maintenance-content{text-align:center;align-items:center}
+  .maintenance-illustration{flex:0 0 auto;max-width:140px;margin:0 auto}
+  .maintenance-chevron{position:absolute;top:20px;right:20px}
+}
+@media(max-width:559px){
+  .maintenance-modal-backdrop{padding:.75rem}
+  .maintenance-modal{padding:1.1rem;border-radius:18px}
+  .backup-summary{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:.55rem}
+  .backup-summary-item:nth-child(odd){padding-left:0;border-left:none}
+  .backup-summary-item:nth-child(n+3){padding-top:.55rem;border-top:1px solid #CBB9A6}
+  .export-scoped-actions{grid-template-columns:1fr}
+  .validation-action-buttons{flex-direction:column}
+  .validation-action-btn,.validation-link-btn,.validation-snapshot-picker select{width:100%;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){
+  .maintenance-card,.modal-close,.export-btn-primary,.export-btn-scoped,.spin{transition:none;animation:none}
+}
 </style>

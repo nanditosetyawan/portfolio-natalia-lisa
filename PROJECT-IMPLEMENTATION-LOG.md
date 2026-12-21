@@ -8535,3 +8535,38 @@ PASS
 - **Errors Encountered**: None after final fix. (Temporary verification files and test-touched `artifacts/` screenshots cleaned/restored cleanly.)
 - **Current Project Status**: Draft Auto-Save (with mid-save edit guard), 2D Elements spawn stagger, Service Worker `#9` cached-page offline fix, `list bug.md` audit, and all 9 targeted unit/runtime suites are complete and green; live Supabase Cloud remains clean for user reset.
 - **Next Required Step**: User may clear old Revision #4 test drafts/published state via Admin Maintenance when ready, and verify Auto-Save once in a live Supabase session (`~4.5 detik` idle after editing should flip badge `Unsaved Changes` -> `Saving...` -> `Saved`), plus optionally toggle Supabase Auth > Password Settings > Leaked Password Protection in Supabase Dashboard (`list bug.md` #10 UI item).
+
+---
+
+## Request #301
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Fix the `+` icon inside the circular `.open-source-button` in the Editor preview toolbar appearing slightly low / off-center vertically.
+- **Work Completed**: Updated `.open-source-button` in `src/pages/admin/AdminEdit.vue` (`L5663`) to use `display: inline-flex; align-items: center; justify-content: center; padding: 0 0 .12rem;` for optical vertical & horizontal centering.
+- **Files Modified**: `src/pages/admin/AdminEdit.vue`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Validation Performed**: `npm run build` (`vue-tsc && vite build`) — **PASS**.
+- **Current Project Status**: `.open-source-button` `+` icon optically centered; no other files affected.
+
+---
+
+## Request #302
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Answer whether Export currently exports 100% of coordinates/colors/added elements/frame images and can auto-upload embedded images via Web UI on import without directly touching Supabase Storage externally, and redesign the Export popup modal (`antislop`, `impeccable`, `agyfast`, `ponytail`) so read-only stats and clickable download actions are visually unmistakable.
+- **Execution Mode**: Technical codebase inspection (`src/production/backup.ts`, `src/repositories/mediaRepository.ts`, `src/stores/mediaLibrary.ts`) + Antislop (`during`) / Impeccable (`Operate`, `craft-floor.md`, `clarify.md`) / Ponytail UI redesign (`src/pages/admin/AdminMaintenance.vue`).
+- **Work Completed**:
+  - Audited `src/production/backup.ts` (`createProductionBackup`, `validateBackupFile`, `importBackupSnapshotAsDraft`, `exportBackupZip`) to confirm 100% snapshot parity (coordinates, colors, typography, decorations, assignments, themes/tokens) vs reference-only media limitation (binary images not zipped/auto-uploaded yet; feasible via client `uploadLibraryMedia()` on import).
+  - Redesigned Export modal in `src/pages/admin/AdminMaintenance.vue` (`L70-L124`, CSS `L430-L433`):
+    - Removed eyebrow kicker above heading (`Export portfolio data` + concise subtitle).
+    - Replaced card-bordered `.backup-summary` boxes with a flat recessed `tabular-nums` ledger strip (`<dl class="backup-summary">`, `#f2ece1`) so static metrics never resemble buttons.
+    - Upgraded `Full backup package` buttons (`.export-action-btn` with elevated white JSON card + featured burgundy `#8d363a` ZIP primary CTA + `.json`/`.zip` extension tags).
+    - Labeled `Individual JSON files` group with rectangular (`10px`) min-`44px` `.export-part-btn` buttons carrying `<Download />` icons and crisp disabled styling when `Published Snapshot` is `0`.
+    - Verified >= 7.22:1 contrast ratios via `contrast-check.py`, preserved all test selectors (`.maintenance-modal`, `.modal-close`, `.export-primary-actions button`, `.export-parts button`), and tuned mobile (`2x2` summary dividers + stacked primary buttons) + `prefers-reduced-motion`.
+- **Files Modified**: `src/pages/admin/AdminMaintenance.vue`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Database & Migrations**: 0 DB/SQL changes (`0001..0041` & `portfolio-media` untouched).
+- **Validation Performed (After Final Edit)**:
+  - `npm run build` (`vue-tsc && vite build`) — **PASS**.
+  - Interactive Export Modal Verification (`verify_export_modal.mjs` in Chromium `1440x900` & `390x844`, cleaned after pass): **PASS** (`EXPORT_MODAL_UI_PASS`, clicked 2 primary + 4 active individual downloads, disabled `Published Snapshot` `cursor: not-allowed`, zero horizontal overflow, zero em dashes, `Escape` close verified, desktop & mobile screenshots inspected cleanly).
+  - Permanent Runtime Suites: `tests/production-hardening-runtime.mjs` (**PASS**), `tests/maintenance-reset-confirmation-runtime.mjs` (**PASS**), `tests/stabilization-runtime.mjs` (**PASS**, `[phase-033b] Audit PASS`).
+- **Current Project Status**: Export modal redesign complete and verified; Export/Import 100%-media feasibility assessment ready for user decision if binary ZIP + web auto-upload should be built next.
+- **Next Required Step**: Confirm whether to implement client-side binary media bundling in ZIP + web auto-upload on Import (`src/production/backup.ts`), or proceed with live Admin Maintenance tests.

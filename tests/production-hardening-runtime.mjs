@@ -178,13 +178,14 @@ try {
   const maintenance = await evaluate(`(async()=>{
     let downloads=0;const original=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){downloads+=1};
     document.querySelectorAll('.export-primary-actions button').forEach(button=>button.click());
-    await new Promise(resolve=>setTimeout(resolve,50));HTMLAnchorElement.prototype.click=original;
+    for(let attempt=0;attempt<60&&downloads<1;attempt+=1)await new Promise(resolve=>setTimeout(resolve,25));
+    HTMLAnchorElement.prototype.click=original;
     const module=await import('/src/production/backup.ts');const value=await module.createProductionBackup();const zip=module.createZipArchive([{name:'backup.json',content:JSON.stringify(value)}]);
     const input=document.querySelector('.maintenance-file-input');const transfer=new DataTransfer();transfer.items.add(new File([zip],'backup.zip',{type:'application/zip'}));Object.defineProperty(input,'files',{value:transfer.files,configurable:true});input.dispatchEvent(new Event('change',{bubbles:true}));
     for(let attempt=0;attempt<100&&!document.querySelector('.validation-result');attempt+=1)await new Promise(resolve=>setTimeout(resolve,20));
     const controls=[...document.querySelectorAll('.maintenance-modal button:not(:disabled),.maintenance-card:not(:disabled),.maintenance-file-input')];
     const unlabeled=controls.filter(element=>element.tagName==='INPUT'&&!element.getAttribute('aria-label')).length;
-    return {downloads,dialog:Boolean(document.querySelector('.maintenance-modal')),jsonZipButtons:document.querySelectorAll('.export-primary-actions button').length,individual:document.querySelectorAll('.export-parts button').length,validResult:document.querySelector('.validation-result strong')?.textContent?.includes('valid'),unlabeled,resetDisabled:document.querySelector('.maintenance-card--reset')?.disabled};
+    return {downloads,dialog:Boolean(document.querySelector('.maintenance-modal')),primaryZipButtons:document.querySelectorAll('.export-primary-actions button').length,scopedZipButtons:document.querySelectorAll('.export-scoped-actions button').length,validResult:document.querySelector('.validation-result strong')?.textContent?.includes('valid'),unlabeled,resetDisabled:document.querySelector('.maintenance-card--reset')?.disabled};
   })()`)
   await capture('phase-036-maintenance-backup.png')
 
@@ -204,7 +205,7 @@ try {
   if (!seo.manifest || !seo.skipLink) failures.push('Manifest or skip link is missing')
   if (!unknown.page || !unknown.robots.includes('noindex')) failures.push('404 handling failed')
   if (!backup.valid || !backup.zipValid || !backup.credentialRejected || !backup.brokenFavoriteRejected || /access_token|refresh_token|service_role/i.test(backup.serialized)) failures.push('Backup validation or credential exclusion failed')
-  if (maintenance.downloads !== 2 || maintenance.jsonZipButtons !== 2 || maintenance.individual !== 5 || !maintenance.validResult || maintenance.unlabeled || !maintenance.resetDisabled) failures.push('Maintenance UX failed')
+  if (maintenance.downloads !== 1 || maintenance.primaryZipButtons !== 1 || maintenance.scopedZipButtons !== 2 || !maintenance.validResult || maintenance.unlabeled || !maintenance.resetDisabled) failures.push('Maintenance UX failed')
   if (!diagnostics.redacted || /[?&]token=/.test(diagnostics.resource) || !diagnostics.buildId) failures.push('Runtime diagnostics redaction failed')
   if (performance.fps < 50 || performance.p95 > 25) failures.push(`Guest frame sample failed: ${JSON.stringify(performance)}`)
   if (runtimeErrors.length) failures.push('Runtime errors were reported')

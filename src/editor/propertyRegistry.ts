@@ -13,6 +13,7 @@ import type {
 } from '../types/editor'
 import type { EditorSnapshot } from '../types/editorSnapshot'
 import { EDITOR_IMAGE_FILE_ACCEPT } from '../lib/mediaUploadRules'
+import { resolveMediaSource } from '../repositories/mediaRepository'
 import { parseBorderValue } from './borderValue'
 import {
   imageEffectPreview,
@@ -226,7 +227,8 @@ const backgroundImagePreview: PropertyPreviewUpdater = {
   styles: ['background-image'],
   update: ({ snapshot, setStyle }, value) => {
     const reference = typeof value === 'string' ? snapshot.media.references.find((candidate) => candidate.assetId === value) : undefined
-    setStyle('background-image', reference ? `url("${reference.uri.replaceAll('"', '%22')}")` : '')
+    const source = reference ? resolveMediaSource(reference, reference.uri) : ''
+    setStyle('background-image', source ? `url("${source.replaceAll('"', '%22')}")` : '')
   }
 }
 const zIndexPreview: PropertyPreviewUpdater = {
