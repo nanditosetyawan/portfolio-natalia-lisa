@@ -480,6 +480,94 @@ try {
     await writeFile(path.join(screenshotDir, 'verify-finding8-cleanup-modal-mobile.png'), Buffer.from(mobileModalShot.data, 'base64'))
   }
 
+  // Close mobile modal cleanly & reset viewport for Opsi A silent background auto-cleanup verification
+  await evaluate(`(() => {
+    const closeBtn = document.querySelector('.cleanup-close-btn');
+    if (closeBtn) closeBtn.click();
+    return true;
+  })()`)
+  await waitFor(`!document.querySelector('.cleanup-modal')`)
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
+
+  // Seed >1h orphans, cert doc path, and unsaved sessionStorage backup, then enter /admin Dashboard with real Admin session
+  await evaluate(`(async () => {
+    const oldIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    const state = window.__storageCleanupState;
+    state.failRpcNext = false;
+    state.objects.push(
+      { path: 'draft/old-orphan-bg.webp', size: 64000, created_at: oldIso, updated_at: oldIso },
+      { path: 'published/old-orphan-bg.webp', size: 72000, created_at: oldIso, updated_at: oldIso },
+      { path: 'published/certificates/old-cert-bg.webp', size: 44000, created_at: oldIso, updated_at: oldIso },
+      { path: 'draft/unsaved-backup-bg.webp', size: 51000, created_at: oldIso, updated_at: oldIso }
+    );
+    window.sessionStorage.removeItem('portfolio:bg-storage-cleanup-at:v1');
+    window.sessionStorage.setItem('portfolio:editor-unsaved-workspace:v1', JSON.stringify({
+      version: 1,
+      snapshot: { media: { references: [{ storagePath: 'draft/unsaved-backup-bg.webp' }] } }
+    }));
+
+    const auth = (await import('/src/stores/auth.ts')).useAuthStore();
+    const router = (await import('/src/router/index.ts')).default;
+    await router.push('/admin/maintenance');
+    auth.$patch({
+      isAdmin: true,
+      isInitialized: true,
+      isLoading: false,
+      session: { access_token: 'mock-admin-bg-jwt', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'admin-1', email: 'admin@example.test' } }
+    });
+    await router.push('/admin');
+    return true;
+  })()`)
+
+  // Wait for 1500ms AdminLayout background idle trigger to silently delete ONLY safe >1h orphans
+  await waitFor(`!window.__storageCleanupState.objects.some((o) => o.path === 'draft/old-orphan-bg.webp') && !window.__storageCleanupState.objects.some((o) => o.path === 'published/old-orphan-bg.webp')`, 10000)
+
+  const backgroundAutoCleanupAudit = await evaluate(`(async () => {
+    const mediaRepo = await import('/src/repositories/mediaRepository.ts');
+    const router = (await import('/src/router/index.ts')).default;
+    const state = window.__storageCleanupState;
+    const remainingAfterDash = state.objects.map((o) => o.path);
+    const deleteBatchesAfterDash = state.deleteBatches.length;
+
+    // Entering /admin/media right away must respect 30-minute throttle (no duplicate sweep)
+    await router.push('/admin/media');
+    await new Promise((r) => setTimeout(r, 1750));
+    const deleteBatchesAfterMediaNav = state.deleteBatches.length;
+
+    // Forced background run under RPC failure must fail-closed (return null, delete 0 files)
+    const oldIso = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    state.objects.push({ path: 'draft/fail-closed-bg.webp', size: 12000, created_at: oldIso, updated_at: oldIso });
+    state.failRpcNext = true;
+    const failedOutcome = await mediaRepo.runBackgroundStorageCleanup({ force: true });
+    state.failRpcNext = false;
+
+    const toasts = [...document.querySelectorAll('.feedback-toast, [role="alert"]')].map((el) => el.textContent?.trim()).filter(Boolean);
+
+    return {
+      deletedDraftOrphan: !remainingAfterDash.includes('draft/old-orphan-bg.webp'),
+      deletedPublishedOrphan: !remainingAfterDash.includes('published/old-orphan-bg.webp'),
+      keptCertPath: remainingAfterDash.includes('published/certificates/old-cert-bg.webp'),
+      keptSessionBackupPath: remainingAfterDash.includes('draft/unsaved-backup-bg.webp'),
+      keptRecentPath: remainingAfterDash.includes('draft/library/recent-upload-1.webp'),
+      throttledNoExtraBatch: deleteBatchesAfterMediaNav === deleteBatchesAfterDash,
+      failClosedNull: failedOutcome === null,
+      failClosedKeptFile: state.objects.some((o) => o.path === 'draft/fail-closed-bg.webp'),
+      silentNoAlert: toasts.length === 0
+    };
+  })()`)
+  assert(
+    backgroundAutoCleanupAudit.deletedDraftOrphan &&
+    backgroundAutoCleanupAudit.deletedPublishedOrphan &&
+    backgroundAutoCleanupAudit.keptCertPath &&
+    backgroundAutoCleanupAudit.keptSessionBackupPath &&
+    backgroundAutoCleanupAudit.keptRecentPath &&
+    backgroundAutoCleanupAudit.throttledNoExtraBatch &&
+    backgroundAutoCleanupAudit.failClosedNull &&
+    backgroundAutoCleanupAudit.failClosedKeptFile &&
+    backgroundAutoCleanupAudit.silentNoAlert,
+    `Background auto-cleanup audit failed: ${JSON.stringify(backgroundAutoCleanupAudit)}`
+  )
+
   assert(runtimeExceptions.length === 0, `Runtime exceptions detected: ${runtimeExceptions.join(' | ')}`)
 
   process.stdout.write(`${JSON.stringify({
@@ -491,7 +579,8 @@ try {
     toggleAudit,
     cleanupAudit,
     mobileAudit,
-    mobileModalAudit
+    mobileModalAudit,
+    backgroundAutoCleanupAudit
   }, null, 2)}\n`)
 } finally {
   try { socket?.close() } catch {}

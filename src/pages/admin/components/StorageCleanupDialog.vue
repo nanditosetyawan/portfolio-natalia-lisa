@@ -189,7 +189,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { CircleAlert, Clock, LoaderCircle, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-vue-next'
 import { productFeedback } from '../../../composables/useProductFeedback'
 import {
-  collectCandidatePathsFromValue,
+  collectClientProtectedStoragePaths,
   deleteOrphanedStorageFiles,
   scanOrphanedStorageFiles,
   type StorageCleanupScanResult,
@@ -266,16 +266,16 @@ function formatFileDate(iso: string | null): string {
 }
 
 function collectActiveClientMediaPaths(): string[] {
-  return collectCandidatePathsFromValue([
-    editorStore.draftSnapshot,
-    editorStore.draftMediaReferences,
-    mediaLibraryStore.assets,
-    mediaLibraryStore.rows,
-    certificatesStore.databaseCertificates,
-    certificatesStore.editableCards,
-    siteStore.current.mediaAssets,
-    siteStore.current.photoAreas
-  ])
+  return collectClientProtectedStoragePaths({
+    draftSnapshot: editorStore.draftSnapshot,
+    draftMediaReferences: editorStore.draftMediaReferences,
+    libraryAssets: mediaLibraryStore.assets,
+    libraryRows: mediaLibraryStore.rows,
+    databaseCertificates: certificatesStore.databaseCertificates,
+    editableCertificates: certificatesStore.editableCards,
+    siteMediaAssets: siteStore.current.mediaAssets,
+    sitePhotoAreas: siteStore.current.photoAreas
+  })
 }
 
 async function runScan(preserveMessage = false): Promise<void> {

@@ -657,3 +657,118 @@ export async function cleanupPrunedPublishedStorageObjects(options: {
 
   return { deletedCount, freedBytes, skippedReferencedCount, skippedRecentCount }
 }
+
+const BACKGROUND_CLEANUP_INTERVAL_MS = 30 * 60 * 1000
+const BACKGROUND_CLEANUP_STORAGE_KEY = 'portfolio:bg-storage-cleanup-at:v1'
+const EDITOR_SESSION_BACKUP_KEY = 'portfolio:editor-unsaved-workspace:v1'
+let inFlightBackgroundCleanup: Promise<StorageCleanupDeleteResult | null> | null = null
+let lastBackgroundCleanupAtMs = 0
+
+function readBackgroundCleanupTimestamp(): number {
+  if (typeof window === 'undefined') return 0
+  try {
+    const raw = window.sessionStorage.getItem(BACKGROUND_CLEANUP_STORAGE_KEY)
+    const parsed = raw ? Number(raw) : 0
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  } catch {
+    return 0
+  }
+}
+
+function writeBackgroundCleanupTimestamp(value: number): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(BACKGROUND_CLEANUP_STORAGE_KEY, String(value))
+  } catch {
+    // Session storage availability is optional.
+  }
+}
+
+export function collectClientProtectedStoragePaths(sources: {
+  draftSnapshot?: unknown
+  draftMediaReferences?: unknown
+  libraryAssets?: unknown
+  libraryRows?: unknown
+  databaseCertificates?: unknown
+  editableCertificates?: unknown
+  siteMediaAssets?: unknown
+  sitePhotoAreas?: unknown
+} = {}): string[] {
+  let unsavedBackup: unknown = null
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.sessionStorage.getItem(EDITOR_SESSION_BACKUP_KEY)
+      unsavedBackup = raw ? JSON.parse(raw) : null
+    } catch {
+      unsavedBackup = null
+    }
+  }
+  return collectCandidatePathsFromValue([
+    sources.draftSnapshot,
+    sources.draftMediaReferences,
+    sources.libraryAssets,
+    sources.libraryRows,
+    sources.databaseCertificates,
+    sources.editableCertificates,
+    sources.siteMediaAssets,
+    sources.sitePhotoAreas,
+    unsavedBackup
+  ])
+}
+
+export async function runBackgroundStorageCleanup(options: {
+  extraProtectedPaths?: Iterable<string>
+  minIntervalMs?: number
+  force?: boolean
+  gracePeriodMs?: number
+  nowMs?: number
+} = {}): Promise<StorageCleanupDeleteResult | null> {
+  if (!isSupabaseConfigured()) return null
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null
+  if (inFlightBackgroundCleanup) return inFlightBackgroundCleanup
+
+  const nowMs = options.nowMs ?? Date.now()
+  const minIntervalMs = options.minIntervalMs ?? BACKGROUND_CLEANUP_INTERVAL_MS
+  const lastRunMs = Math.max(lastBackgroundCleanupAtMs, readBackgroundCleanupTimestamp())
+  if (!options.force && lastRunMs > 0 && (nowMs - lastRunMs) < minIntervalMs) {
+    return null
+  }
+
+  const task = (async (): Promise<StorageCleanupDeleteResult | null> => {
+    lastBackgroundCleanupAtMs = nowMs
+    const protectedPaths = new Set<string>(collectClientProtectedStoragePaths())
+    if (options.extraProtectedPaths) {
+      for (const path of options.extraProtectedPaths) {
+        if (typeof path === 'string' && path.trim()) protectedPaths.add(path)
+      }
+    }
+
+    try {
+      const scan = await scanOrphanedStorageFiles({
+        extraProtectedPaths: protectedPaths,
+        gracePeriodMs: options.gracePeriodMs ?? STORAGE_CLEANUP_GRACE_PERIOD_MS,
+        nowMs
+      })
+      const safeTargets = scan.orphans.filter((file) => !file.path.startsWith('published/certificates/'))
+      if (safeTargets.length === 0) {
+        writeBackgroundCleanupTimestamp(nowMs)
+        return { deletedCount: 0, freedBytes: 0, skippedReferencedCount: 0, failedBatches: 0, errors: [] }
+      }
+      const result = await deleteOrphanedStorageFiles(safeTargets, { extraProtectedPaths: protectedPaths })
+      if (result.failedBatches === 0) {
+        writeBackgroundCleanupTimestamp(nowMs)
+      }
+      return result
+    } catch {
+      // Background auto-cleanup stays completely silent and fail-closed on network or RPC failure.
+      return null
+    }
+  })()
+
+  inFlightBackgroundCleanup = task
+  try {
+    return await task
+  } finally {
+    if (inFlightBackgroundCleanup === task) inFlightBackgroundCleanup = null
+  }
+}

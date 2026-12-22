@@ -128,7 +128,11 @@ import AdminHeader from './AdminHeader.vue'
 import StorageCleanupDialog from './StorageCleanupDialog.vue'
 import { editorHasChanges, editorSaveStatus, markEditorChanged, saveEditor } from '../../../composables/useEditorSession'
 import { editorPublishErrors, editorPublishStatus, publishEditor, resetEditorPublishFeedback } from '../../../composables/useEditorPublish'
+import { collectClientProtectedStoragePaths, runBackgroundStorageCleanup } from '../../../repositories/mediaRepository'
+import { useCertificatesStore } from '../../../stores/certificates'
 import { useEditorStore } from '../../../stores/editor'
+import { useMediaLibraryStore } from '../../../stores/mediaLibrary'
+import { useSiteStore } from '../../../stores/site'
 import { productFeedback } from '../../../composables/useProductFeedback'
 
 const route = useRoute()
@@ -143,6 +147,11 @@ const retentionWrapRef = ref<HTMLElement | null>(null)
 const publishNote = ref('')
 const publishCancelButton = ref<HTMLButtonElement | null>(null)
 const editor = useEditorStore()
+const mediaLibrary = useMediaLibraryStore()
+const certificatesStore = useCertificatesStore()
+const siteStore = useSiteStore()
+const BACKGROUND_CLEANUP_IDLE_DELAY_MS = 1500
+let backgroundCleanupTimer: ReturnType<typeof setTimeout> | null = null
 
 function handleDocumentClick(event: MouseEvent) {
   if (retentionWrapRef.value && !retentionWrapRef.value.contains(event.target as Node)) {
@@ -323,6 +332,58 @@ const pageTitle = computed(() => {
 const isEditPage = computed(() => route.path === '/admin/edit')
 const isMessagesPage = computed(() => route.path === '/admin/messages')
 const isManageMediaPage = computed(() => route.path === '/admin/media')
+const isAutoCleanupRoute = computed(() => route.path === '/admin' || route.path === '/admin/media')
+
+function clearBackgroundCleanupTimer(): void {
+  if (backgroundCleanupTimer !== null) {
+    clearTimeout(backgroundCleanupTimer)
+    backgroundCleanupTimer = null
+  }
+}
+
+function scheduleBackgroundStorageCleanup(enabled: boolean): void {
+  clearBackgroundCleanupTimer()
+  if (!enabled || typeof window === 'undefined') return
+  backgroundCleanupTimer = setTimeout(() => {
+    backgroundCleanupTimer = null
+    if (
+      !isAutoCleanupRoute.value
+      || !auth.isAdmin
+      || !auth.session?.access_token
+      || (typeof navigator !== 'undefined' && navigator.onLine === false)
+      || editor.isSavingDraft
+      || editor.isPublishing
+      || mediaLibrary.mutating
+      || showStorageCleanup.value
+    ) {
+      return
+    }
+    const extraProtectedPaths = collectClientProtectedStoragePaths({
+      draftSnapshot: editor.draftSnapshot,
+      draftMediaReferences: editor.draftMediaReferences,
+      libraryAssets: mediaLibrary.assets,
+      libraryRows: mediaLibrary.rows,
+      databaseCertificates: certificatesStore.databaseCertificates,
+      editableCertificates: certificatesStore.editableCards,
+      siteMediaAssets: siteStore.current.mediaAssets,
+      sitePhotoAreas: siteStore.current.photoAreas
+    })
+    void runBackgroundStorageCleanup({ extraProtectedPaths })
+  }, BACKGROUND_CLEANUP_IDLE_DELAY_MS)
+}
+
+watch(
+  [isAutoCleanupRoute, () => auth.isAdmin, () => auth.session?.access_token],
+  ([onTargetRoute, isAdmin, token]) => {
+    scheduleBackgroundStorageCleanup(Boolean(onTargetRoute && isAdmin && token))
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  clearBackgroundCleanupTimer()
+})
+
 watch(isManageMediaPage, (active) => {
   if (!active) showStorageCleanup.value = false
 })

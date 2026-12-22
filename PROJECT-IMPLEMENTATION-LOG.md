@@ -8816,3 +8816,34 @@ PASS
 - **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
 - **Current Project Status**: Clarification & 3 UI/automation options prepared for user selection.
 - **Next Required Step**: Wait for user preference before modifying `StorageCleanupDialog.vue` / `AdminMaintenance.vue` / `mediaRepository.ts`.
+
+---
+
+## Request #314
+
+- **Date/Time**: 2026-12-23
+- **User Instruction**: Implementasikan **Opsi A**: pembersihan otomatis Storage di latar belakang saat Admin masuk ke Dashboard (`/admin`) atau Manage Media (`/admin/media`) dengan internet normal, menyapu file yatim `> 1 jam` secara diam-diam (*fail-closed*, tanpa mengganggu aset aktif, sertifikat, galeri, maupun draf).
+- **Execution Mode**: Background Storage cleanup implementation (`ponytail`, shared protected-path collector across manual & background cleanup, 0 DB migrations).
+- **Work Completed**:
+  - Added shared `collectClientProtectedStoragePaths()` (reads in-browser Pinia stores plus unsaved Editor backup in `sessionStorage['portfolio:editor-unsaved-workspace:v1']`) and `runBackgroundStorageCleanup()` in `src/repositories/mediaRepository.ts`:
+    - Runs only when Supabase is configured and `navigator.onLine !== false`.
+    - Deduplicates concurrent runs via `inFlightBackgroundCleanup` and throttles sweeps via 30-minute cooldown (`BACKGROUND_CLEANUP_INTERVAL_MS` + `sessionStorage['portfolio:bg-storage-cleanup-at:v1']`).
+    - Scans fail-closed (`scanOrphanedStorageFiles`), considers strictly `scan.orphans` (`>= 1 hour` old, excluding `< 1h` uploads), explicitly protects `published/certificates/*`, re-verifies DB references right before removal, and stays completely silent (`try/catch` returns `null` without modal/toast interruption).
+  - Updated `src/pages/admin/components/StorageCleanupDialog.vue` to reuse `collectClientProtectedStoragePaths()` cleanly (gaining `sessionStorage` unsaved backup protection too).
+  - Wired `scheduleBackgroundStorageCleanup()` (`1500ms` idle delay) into `src/pages/admin/components/AdminLayout.vue` triggered only when visiting `/admin` or `/admin/media` as an authenticated Admin (`auth.isAdmin && auth.session?.access_token`) while not saving/publishing/mutating media or viewing the manual dialog.
+  - Extended `tests/storage-cleanup-runtime.mjs` with end-to-end `backgroundAutoCleanupAudit` covering silent `/admin` sweep, `published/certificates/*` + `sessionStorage` unsaved backup + `< 1h` preservation, 30-min throttle on `/admin/media`, zero toasts, and fail-closed RPC failure handling.
+- **Files Modified**: `src/repositories/mediaRepository.ts`, `src/pages/admin/components/StorageCleanupDialog.vue`, `src/pages/admin/components/AdminLayout.vue`, `tests/storage-cleanup-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Database & Migrations**: 0 migrations added or modified.
+- **Validation Performed (After Final Edit)**:
+  - `npx vue-tsc --noEmit` & `npm run build` — **PASS** (`exit=0`).
+  - `node tests/storage-cleanup-runtime.mjs` — **PASS**.
+  - `node tests/media-library-runtime.mjs` — **PASS**.
+  - `node tests/stabilization-runtime.mjs` — **PASS**.
+  - `node tests/rollback-revision-numbering-runtime.mjs` — **PASS**.
+  - `node tests/backup-zip-media-portability-runtime.mjs` — **PASS**.
+  - `node tests/maintenance-reset-confirmation-runtime.mjs` — **PASS**.
+  - `node tests/finding15-maintenance-design-sync-runtime.mjs` — **PASS**.
+  - `node tests/production-hardening-runtime.mjs` — **PASS**.
+  - `node tests/admin-certificates-retention-runtime.mjs` — **PASS**.
+- **Current Project Status**: Automatic fail-closed background Storage cleanup active on Dashboard & Manage Media with zero DB changes; all checks passed.
+- **Next Required Step**: None.
