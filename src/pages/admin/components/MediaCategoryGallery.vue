@@ -122,13 +122,13 @@
     </div>
 
     <!-- Delete Confirmation Modal -->
-    <div v-if="deleteTarget" class="modal-backdrop" @click.self="deleteTarget = null">
+    <div v-if="deleteTarget" class="modal-backdrop" @click.self="cancelDelete">
       <div
         class="modal-card"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`${props.mediaType}-delete-title`"
-        @keydown.esc="deleteTarget = null"
+        @keydown.esc="cancelDelete"
       >
         <div class="modal-icon-wrap modal-icon-delete">
           <Trash2 class="modal-big-icon" />
@@ -139,8 +139,8 @@
           Tindakan ini tidak dapat dibatalkan.
         </p>
         <div class="modal-actions">
-          <button class="modal-btn modal-btn-cancel" autofocus @click="deleteTarget = null">Batal</button>
-          <button class="modal-btn modal-btn-danger" @click="confirmDelete">Hapus</button>
+          <button class="modal-btn modal-btn-cancel" autofocus :disabled="library.mutating" @click="cancelDelete">Batal</button>
+          <button class="modal-btn modal-btn-danger" :disabled="library.mutating" :aria-busy="library.mutating" @click="confirmDelete">{{ library.mutating ? 'Menghapus...' : 'Hapus' }}</button>
         </div>
       </div>
     </div>
@@ -164,12 +164,13 @@
           v-model="editName"
           class="modal-input"
           placeholder="Masukkan nama baru..."
+          :disabled="library.mutating"
           autofocus
           @keydown.enter="confirmEdit"
         />
         <div class="modal-actions">
-          <button class="modal-btn modal-btn-cancel" @click="cancelEdit">Batal</button>
-          <button class="modal-btn modal-btn-save" @click="confirmEdit">Simpan</button>
+          <button class="modal-btn modal-btn-cancel" :disabled="library.mutating" @click="cancelEdit">Batal</button>
+          <button class="modal-btn modal-btn-save" :disabled="library.mutating || !editName.trim()" :aria-busy="library.mutating" @click="confirmEdit">{{ library.mutating ? 'Menyimpan...' : 'Simpan' }}</button>
         </div>
       </div>
     </div>
@@ -393,13 +394,19 @@ function formatLabel(asset: MediaLibraryAsset): string {
 }
 
 function openDeleteModal(item: MediaItem): void {
+  if (library.mutating) return
   actionError.value = ''
   if (item.asset.safeToDelete) deleteTarget.value = item
 }
 
+function cancelDelete(): void {
+  if (library.mutating) return
+  deleteTarget.value = null
+}
+
 async function confirmDelete(): Promise<void> {
   const target = deleteTarget.value
-  if (!target) return
+  if (!target || library.mutating) return
   try {
     await library.remove(target.asset)
     deleteTarget.value = null
@@ -414,6 +421,7 @@ async function confirmDelete(): Promise<void> {
 }
 
 function openEditModal(item: MediaItem): void {
+  if (library.mutating) return
   actionError.value = ''
   editTarget.value = item
   editName.value = item.name
@@ -421,7 +429,7 @@ function openEditModal(item: MediaItem): void {
 
 async function confirmEdit(): Promise<void> {
   const target = editTarget.value
-  if (!target || !editName.value.trim()) return
+  if (!target || !editName.value.trim() || library.mutating) return
   try {
     await library.rename(target.asset, editName.value.trim())
     productFeedback.success(
@@ -436,6 +444,7 @@ async function confirmEdit(): Promise<void> {
 }
 
 function cancelEdit(): void {
+  if (library.mutating) return
   editTarget.value = null
   editName.value = ''
 }

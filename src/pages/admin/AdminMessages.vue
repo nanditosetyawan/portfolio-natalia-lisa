@@ -55,10 +55,10 @@
               </span>
             </button>
             <div class="message-actions">
-              <button type="button" class="message-save-btn" :class="{ 'message-save-btn--active': msg.is_saved }" :aria-label="msg.is_saved ? 'Unsave message' : 'Save message'" @click.stop="toggleSaved(msg)">
+              <button type="button" class="message-save-btn" :class="{ 'message-save-btn--active': msg.is_saved }" :disabled="isMessageBusy(msg.id)" :aria-busy="isMessageBusy(msg.id)" :aria-label="msg.is_saved ? 'Unsave message' : 'Save message'" @click.stop="toggleSaved(msg)">
                 <Heart :size="17" :fill="msg.is_saved ? 'currentColor' : 'none'" />
               </button>
-              <button type="button" class="message-delete-btn" aria-label="Delete message" @click.stop="void requestDelete(msg)">
+              <button type="button" class="message-delete-btn" :disabled="isMessageBusy(msg.id)" :aria-busy="isMessageBusy(msg.id)" aria-label="Delete message" @click.stop="void requestDelete(msg)">
                 <Trash2 :size="15" />
               </button>
             </div>
@@ -74,7 +74,7 @@
               <span v-else class="detail-status" :class="{ 'detail-status--saved': selectedMessage.is_saved }">
                 {{ selectedMessage.is_saved ? 'Saved' : `Expires in ${expiresIn(selectedMessage.expires_at)}` }}
               </span>
-              <button type="button" class="detail-save" @click="toggleSaved(selectedMessage)">
+              <button type="button" class="detail-save" :disabled="isMessageBusy(selectedMessage.id)" :aria-busy="isMessageBusy(selectedMessage.id)" @click="toggleSaved(selectedMessage)">
                 <Heart :size="16" :fill="selectedMessage.is_saved ? 'currentColor' : 'none'" />
                 {{ selectedMessage.is_saved ? 'Unsave' : 'Save' }}
               </button>
@@ -121,7 +121,19 @@ const selectedMessageId = ref<string | null>(null)
 const search = ref('')
 const isLoading = ref(false)
 const errorMessage = ref('')
+const pendingMessageIds = ref<Record<string, boolean>>({})
 let requestSequence = 0
+
+function isMessageBusy(id: string): boolean {
+  return Boolean(pendingMessageIds.value[id])
+}
+
+function setMessageBusy(id: string, busy: boolean): void {
+  const next = { ...pendingMessageIds.value }
+  if (busy) next[id] = true
+  else delete next[id]
+  pendingMessageIds.value = next
+}
 
 const trimmedSearch = computed(() => search.value.trim())
 const filteredMessages = computed(() => filterMessages(messages.value, search.value))
@@ -182,6 +194,8 @@ async function selectMessage(id: string) {
 }
 
 async function toggleSaved(message: MessageRecord) {
+  if (isMessageBusy(message.id)) return
+  setMessageBusy(message.id, true)
   try {
     const updated = await messageRepository.setSaved(message.id, !message.is_saved)
     const index = messages.value.findIndex((candidate) => candidate.id === message.id)
@@ -190,10 +204,13 @@ async function toggleSaved(message: MessageRecord) {
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Message could not be updated.'
     productFeedback.error('Message update failed', errorMessage.value)
+  } finally {
+    setMessageBusy(message.id, false)
   }
 }
 
 async function requestDelete(message: MessageRecord): Promise<void> {
+  if (isMessageBusy(message.id)) return
   const warningMessage = message.is_saved
     ? `Pesan dari "${message.name}" ditandai sebagai favorit (love). Tetap hapus permanen dari database?`
     : `Hapus pesan dari "${message.name}" secara permanen dari database?`
@@ -205,7 +222,8 @@ async function requestDelete(message: MessageRecord): Promise<void> {
     cancelLabel: 'Tidak',
     tone: 'danger'
   })
-  if (!accepted) return
+  if (!accepted || isMessageBusy(message.id)) return
+  setMessageBusy(message.id, true)
   try {
     await messageRepository.delete(message.id)
     messages.value = messages.value.filter((candidate) => candidate.id !== message.id)
@@ -214,6 +232,8 @@ async function requestDelete(message: MessageRecord): Promise<void> {
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Message could not be deleted.'
     productFeedback.error('Gagal menghapus pesan', errorMessage.value)
+  } finally {
+    setMessageBusy(message.id, false)
   }
 }
 

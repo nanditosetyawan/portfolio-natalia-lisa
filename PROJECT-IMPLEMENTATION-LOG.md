@@ -8570,3 +8570,249 @@ PASS
   - Permanent Runtime Suites: `tests/production-hardening-runtime.mjs` (**PASS**), `tests/maintenance-reset-confirmation-runtime.mjs` (**PASS**), `tests/stabilization-runtime.mjs` (**PASS**, `[phase-033b] Audit PASS`).
 - **Current Project Status**: Export modal redesign complete and verified; Export/Import 100%-media feasibility assessment ready for user decision if binary ZIP + web auto-upload should be built next.
 - **Next Required Step**: Confirm whether to implement client-side binary media bundling in ZIP + web auto-upload on Import (`src/production/backup.ts`), or proceed with live Admin Maintenance tests.
+
+---
+
+## Request #303
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Eksekusi end-to-end Export 100% ZIP (membawa binary gambar custom + auto-upload via Web UI saat Import tanpa nembak bucket/DB langsung), hapus opsi JSON, hapus tombol Published Snapshot / Active Theme / Design Tokens, konfirmasi apakah Active Theme & Design Tokens di akun Supabase baru merusak styling Draft impor, dan rombak total desain UI modal Export (`antislop`, `impeccable`, `ponytail`, `agy-fast`) memakai 6 subagent (perencanaan, arsitektur, redesign, visual craft/a11y, judgment, improvement/loophole hunter).
+- **Execution Mode**: Multi-subagent design & adversarial audit (`9a38ade2`, `f0e58965`, `00ba2488`, `d637735c`, `4d9f91a7`, `3864ede5`) + implementation (`ponytail` `full`, `antislop` `during`, `impeccable` `Operate`).
+- **Specs / Files Consulted & Modified**:
+  - `src/production/backup.ts` (modified): Extended `createZipArchive` / `extractBackupEntries` for binary files (`MAX_ZIP_ARCHIVE_BYTES = 150 MB`, `MAX_ZIP_ENTRIES = 500`, `MAX_JSON_BACKUP_BYTES = 25 MB`, ZIP-slip/bomb & full CRC32 verification); added WEBP/GIF magic-byte verification in `validateBackupFile()` (`RIFF....WEBP` <= 2 MiB, `GIF87a/89a` <= 10 MiB; rejects SVG/spoofed files); implemented async `exportBackupZip()` & `exportScopedArchiveZip()` (concurrency 4, 15s timeout, `AbortController`, bundling `media/` + `media-index.json`, `scopedFavorites` filtering, `media-profile-primary` built-in fallback); upgraded `importBackupSnapshotAsDraft()` with `< 10` draft quota pre-check, official browser `uploadLibraryMedia()` (`document` for certificate images -> `draft/library/documents/`, `library` -> `draft/library/`), full `media.references`/`backgrounds`/`certificateCards`/`instances` remapping, same-account `media_assets` reuse without duplicate uploads (Loophole #1), and Storage/`media_assets` rollback on upload error.
+  - `src/pages/admin/AdminMaintenance.vue` (modified): Redesigned `Export Portfolio Archive` modal (ZIP-only: `Download Full Archive (.zip)` + scoped `Drafts Archive` / `Favorites Archive`; removed JSON, Published Snapshot, Active Theme, and Design Tokens buttons; removed eyebrow; flat `<dl class="backup-summary">` ledger + bundled image count badge; `<progress>` + Cancel, Retry on error, focus trap & `Escape` focus restore, `exportRunId` reopen/cancel reset guard) and updated `Validate & Restore` feedback card with bundled image count & determinate upload progress bar.
+  - `src/editor/propertyRegistry.ts` (verified): `backgroundImagePreview` resolves via `resolveMediaSource(reference, reference.uri)`.
+  - `tests/production-hardening-runtime.mjs` & `tests/stabilization-runtime.mjs` & `tests/backup-zip-media-portability-runtime.mjs` (updated/created): Updated Export button count assertions and added Account A -> Account B cross-account ZIP portability, theme isolation (`#00FF88` Neon Lime vs Draft `#1A2B3C` / `JetBrains Mono` / coords / decorations), same-account reuse (`0` extra uploads), mid-upload rollback, and ZIP security guard E2E tests.
+- **Database & Migrations**: Zero live Supabase Cloud mutations and zero new SQL migrations (`0001..0041` and `portfolio-media` bucket untouched).
+- **Decisions & Findings Recorded**:
+  - Account B `Active Theme` & `Design Tokens` do NOT alter imported Draft visuals because `EditorSnapshot` persists literal typography/layout/color/decoration values (`--ds-*` has zero CSS consumers, and `designSystem` only mutates snapshots on explicit apply in Design System UI).
+  - Admin CRUD `/admin/certificates` table in Account B stays untouched during `Import Snapshot as New Draft` (imported certificates render cleanly inside Draft, Editor, and Published Guest Runtime via `snapshot.certificateCards`).
+- **Validation Performed (After Final `src/` Edits)**:
+  - `npx vue-tsc --noEmit` — **PASS** (`exit=0`).
+  - `npm run build` — **PASS** (`exit=0`).
+  - `node tests/production-hardening-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/maintenance-reset-confirmation-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/stabilization-runtime.mjs` — **PASS** (`exit=0`, `[phase-033b] Audit PASS`).
+  - `node tests/finding15-maintenance-design-sync-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/backup-zip-media-portability-runtime.mjs` — **PASS** (`exit=0`, 7 uploaded files cross-account, 0 extra uploads on same-account reuse, rollback verified, Neon Lime theme isolation verified, `redesigned-export-desktop.png` & `redesigned-export-mobile.png` visually inspected).
+- **Current Project Status**: ZIP-only 100% Portable Export + Web UI Auto-Upload Import + total Export modal redesign complete and verified; working tree clean of temp test artifacts.
+- **Next Required Step**: Ready for user verification on real Draft ZIP export/import across accounts if desired.
+
+---
+
+## Request #304
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Audit dan jawab pertanyaan apakah Export ZIP saat ini sudah mem-backup semua draft (hingga 10 draft) beserta semua elemen/koordinatnya, seluruh isi Media Galeri (termasuk gambar/wajah/GIF/sertifikat yang belum dipasang di draft), dan seluruh Messages (`is_saved` loved & tidak ter-love beserta tanggal masuk `created_at` & timer auto-destroy `expires_at`).
+- **Execution Mode**: Read-only codebase, repository, and Supabase SQL migration inspection (`ponytail` audit, zero source/test/SQL/DB edits).
+- **Files Inspected**:
+  - `src/production/backup.ts`
+  - `src/pages/admin/AdminMaintenance.vue`
+  - `src/repositories/mediaRepository.ts`, `src/stores/mediaLibrary.ts`, `src/lib/mediaUploadRules.ts`
+  - `src/repositories/messageRepository.ts`, `src/pages/admin/AdminMessages.vue`
+  - `src/repositories/editorRevisionRepository.ts`, `src/pages/admin/AdminCertificates.vue`, `src/pages/admin/AdminContact.vue`
+  - `supabase/migrations/0011_portfolio_storage_policies.sql`, `0012_message_center.sql`, `0013_message_read_state.sql`, `0015_draft_library_favorites.sql`, `0028_decouple_draft_save_from_published_base.sql`, `0036_harden_message_rate_limit.sql`
+- **Audit Findings**:
+  1. **Drafts (Export vs Import):** `createProductionBackup()` + `exportBackupZip()` + `exportScopedArchiveZip(..., 'drafts')` ALREADY export all Drafts (up to 10) with complete coordinates/colors/fonts/decorations/media refs (`backup.drafts`, `drafts.json`) and Favorites (up to 8). However, `AdminMaintenance.vue` `restoreSnapshotAsDraft()` currently imports only 1 selected snapshot at a time via dropdown and does not restore `editor_favorites` links.
+  2. **Media Galeri (`media_assets`):** `collectMediaTargetsForRevisions()` only bundles media referenced inside `drafts` and `published` snapshots (`snapshot.media.references` and `snapshot.certificateCards`). Unused/library assets stored only in `media_assets` (`draft/library/...`, `draft/library/documents/...`) without a draft/published placement are NOT exported yet.
+  3. **Messages (`public.messages`):** NOT backed up or restored yet. Furthermore, direct frontend `INSERT` cannot preserve `created_at`, `expires_at`, `is_saved`, or `read_at` because `0012` / `0036` restrict `INSERT` to `anon` only, overwrite those timestamps/flags inside `private.prepare_message_insert()` (resetting auto-destroy TTL and stripping `is_saved`), and enforce `5/24h` IP + `30/1h` global rate limits. Full message backup + auto-destroy-safe restore requires exporting message rows + adding an admin-guarded `SECURITY DEFINER` restore RPC migration (`0042`).
+  4. **Other Separate DB Tables Outside Draft Snapshots:** `certificates`/`certificate_images` (before syncing into a draft) and `contact_profiles` links (`whatsapp`, `linkedin`, `cv`, `recipient_email` in `0037`/`0040`) are also currently not part of `ProductionBackup`.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only (read-only audit; 0 code/test/DB modifications).
+- **Current Project Status**: Audit findings delivered to user; awaiting confirmation before extending ZIP backup/restore to cover Unused Media Library items, bulk Drafts + Favorites restore, and Messages with `0042` SQL migration.
+- **Next Required Step**: Await user decision on which backup gaps to implement next.
+
+---
+
+## Request #305
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Eksekusi penuh 1-klik Export & 1-klik Import/Restore untuk seluruh workspace agar siap migrasi ke akun Supabase baru: semua Draft (s.d. 10) + Favorites (s.d. 8) + Published, seluruh Media Galeri termasuk item *Unused* (`draft/library/...` & `draft/library/documents/...`), seluruh Messages (`public.messages` loved & unloved dengan `created_at` & timer auto-destroy `expires_at`), Manage Certifikat (`certificates` & `certificate_images`), serta Contact Auto-Fill (`whatsapp_href`, `linkedin_href`, `cv_href`, `recipient_email`).
+- **Execution Mode**: SQL Migration + Full-Workspace Backup/Restore Implementation (`ponytail` `full`, `supabase` security checklist, `antislop` `during`).
+- **Files Created / Modified**:
+  - `supabase/migrations/0042_restore_messages_rpc.sql` (created & applied to live Supabase): Added `private.restore_archived_messages_internal(jsonb)` (`SECURITY DEFINER`, `set search_path = ''`, admin-only) + `public.restore_archived_messages(jsonb)` (`SECURITY INVOKER`) and added transaction-local `portfolio.restoring_messages = 'on' and private.is_admin()` guard to `private.prepare_message_insert()`, `private.enforce_message_insert_batch_limits()`, and `private.prepare_message_update()`. Skips expired unloved messages (`is_saved = false and expires_at <= now()`) while preserving original `created_at`, `expires_at`, `is_saved`, and `read_at` for active & loved messages so `pg_cron` (`messages-auto-delete`) continues running accurately.
+  - `src/production/backup.ts` (modified): Extended `ProductionBackup` cleanly with optional `libraryAssets`, `messages`, `certificates`, and `contactLinks`; expanded ZIP collector/validator (`200 MB` / `800` entries ceiling) to bundle all unused & used Media Galeri WEBP/GIF assets plus certificate & `portfolio-media` CV binaries into `media/` (`library-assets.json`, `messages.json`, `certificates.json`, `contact-links.json`); implemented `restoreFullBackup()` with preflight `<= 10` draft & `<= 20` certificate quota guards, deduplicated batch upload with rollback, custom `alt_text` & media favorite restoration, optional Published activation & temp-draft cleanup, sequential restore of all Drafts + Favorites, Design System replacement, `certificates`/`certificate_images` FK-safe upsert, `contactLinksRepository.save()` Contact auto-fill, and `restore_archived_messages` RPC dispatch.
+  - `src/pages/admin/AdminMaintenance.vue` (modified): Added `Restore Full Archive (1-Click)` flow + optional live Published checkbox & detailed `.validation-action-status--full` receipt inside `Validate & Restore` while preserving granular Design System / single-Draft restore controls; updated Export modal ledger to show Drafts, Gallery media, Messages, and Certificates counts.
+  - `README.md` (modified): Updated Supabase migration guide from `0001..0041` to `0001..0042` and documented 1-click Full Archive Export & 1-Click Full Restore workflow.
+  - `tests/stabilization-runtime.mjs` (modified): Awaited `.export-primary-actions` readiness after IndexedDB initialization in `openExport()`.
+  - `tests/backup-zip-media-portability-runtime.mjs` (modified): Expanded from single-draft Account B test to include Account A -> Account C 1-Click Full Archive Restore covering 2 Drafts + Favorites + Published + Unused Gallery Faces/Docs + `certificates`/`certificate_images` + Contact auto-fill (`/admin/contact`) + loved/active-TTL/skipped-expired Messages (`/admin/messages`).
+- **Database & Security Verification**:
+  - `apply_migration` (`0042_restore_messages_rpc`): **PASS**.
+  - `get_advisors` (`security` & `performance`): 0 new security/performance warnings on `0042`.
+  - Rolled-back `execute_sql` test (`begin; ... rollback;`): confirmed `anon` & non-admin `authenticated` blocked, while Admin preserved `is_saved = true` (`expires_at = null`, `created_at = 2026-10-01`), preserved active unloved `~20d` TTL, and skipped expired messages cleanly without mutating live DB rows.
+- **Validation Performed (After Final Edits)**:
+  - `npx vue-tsc --noEmit` — **PASS** (`exit=0`).
+  - `npm run build` — **PASS** (`exit=0`).
+  - `node tests/production-hardening-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/maintenance-reset-confirmation-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/stabilization-runtime.mjs` — **PASS** (`exit=0`, `[phase-033b] Audit PASS`).
+  - `node tests/finding15-maintenance-design-sync-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/backup-zip-media-portability-runtime.mjs` — **PASS** (`exit=0`, Account B uploaded `7` files + `0` extra uploads on reuse; Account C 1-click full restore uploaded `11` files, restored `2` drafts + favorite + published + unused gallery assets + certificate CRUD + contact links + `2` active/loved messages & skipped `1` expired; screenshots visually inspected).
+- **Current Project Status**: Full 1-click Export & 1-click Full Restore across all workspace tables/storage/messages complete and verified; ready for live Supabase migration tomorrow.
+- **Next Required Step**: Remember to include `supabase/migrations/0042_restore_messages_rpc.sql` when pushing migrations (`0001..0042`) on any new Supabase account.
+
+---
+
+## Request #306
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Jelaskan mengapa `0042_restore_messages_rpc.sql` diperlukan untuk ekspor/impor Messages, hapus batas MB pada fitur Export/ZIP agar sinkron dengan batas file individual (`mediaUploadRules.ts`), serta audit seluruh tabel `0001..0042` & bucket Storage untuk menemukan tabel yang terus bertumbuh tanpa kontrol delete dari UI Admin website.
+- **Execution Mode**: Technical SQL explanation + Full DB growth audit (22 tables in `public` + `storage.objects`) via codebase & live read-only `execute_sql` inspection + Ponytail size-cap removal (`src/production/backup.ts`).
+- **Work Completed**:
+  - Audited all 22 `public` tables across `supabase/migrations/0001..0042` + live Supabase row/Storage counts:
+    - Identified unbounded growth without Admin Web delete control in **`public.site_revisions` (`status = 'published'`)** (every Publish/Rollback adds a new `published` snapshot row; `/#/admin/published` only lists `limit=5` with no prune/delete control other than factory Reset which wipes live site) and its Storage cascade in **`storage.objects` (`published/*`)** (`prepareSupabasePublishedSnapshot` copies files per publish into `published/<uuid>/...`, and `0034`/`0037` `list_referenced_storage_paths` keeps all historical published copies protected from `StorageCleanupDialog` until Reset — confirmed live bucket currently holds `31` files / `24 MB` under `published/`).
+  - Removed artificial archive MB (`MAX_ZIP_ARCHIVE_BYTES`, `190 MB` export ceiling, `MAX_JSON_BACKUP_BYTES`) and `800`-entry limits from `src/production/backup.ts` (`createZipArchive`, `extractBackupEntries`, `validateAndDecodeJsonEntry`, `validateBackupFile`, `bundleMediaEntriesForZip`), keeping only technical 32-bit ZIP format bounds (`<= 4 GiB`, `<= 65,535` entries), `method === 0` uncompressed storage, CRC32 verification, and per-asset `mediaUploadRules.ts` validation (WEBP `<= 2 MiB`, GIF `<= 10 MiB`).
+- **Files Modified**: `src/production/backup.ts`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Database & Migrations**: 0 new migrations applied (read-only live SQL size/count audit ran clean).
+- **Validation Performed (After Final Edit)**:
+  - `npx vue-tsc --noEmit` — **PASS** (`exit=0`).
+  - `npm run build` — **PASS** (`exit=0`).
+  - `node tests/production-hardening-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/maintenance-reset-confirmation-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/stabilization-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/finding15-maintenance-design-sync-runtime.mjs` — **PASS** (`exit=0`).
+  - `node tests/backup-zip-media-portability-runtime.mjs` — **PASS** (`exit=0`).
+- **Current Project Status**: Export/Import ZIP size ceilings removed in sync with per-file upload limits; full DB growth audit delivered cleanly.
+- **Next Required Step**: Await user confirmation on whether to implement safe Publish History pruning (`AdminPublishedHistory` delete/keep-latest-N) so historical `site_revisions (published)` rows and `published/*` Storage copies can be pruned without hitting Reset System.
+
+---
+
+## Request #307
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Klarifikasi penyebab `site_revisions` `published` membengkak meski halaman Publish History membatasi 5 tampilan, verifikasi apakah hapus media menghapus file bucket sekaligus, cek apakah ada pertumbuhan DB lain, dan rancang arsitektur Import hemat RAM untuk perangkat RAM kecil tanpa mengubah mekanisme Export.
+- **Execution Mode**: Read-only codebase verification (`src/repositories/editorRevisionRepository.ts`, `src/repositories/mediaRepository.ts`, `src/pages/admin/components/StorageCleanupDialog.vue`, `src/pages/admin/AdminCertificates.vue`, `src/production/backup.ts`) + architectural recommendation (0 code/test/DB modifications).
+- **Verified Findings**:
+  1. **Publish History `limit=5` is display-only:** `SupabaseEditorPublishRepository.getHistory()` queries `?select=*&status=eq.published&order=revision_number.desc&limit=5`, whereas `publish_editor_draft` (`0041`) and `rollback_published_revision` (`0033`) append immutable `published` rows without pruning older rows. Pruning beyond latest 5 in SQL (plus cleaning `rollback_source_revision_id` FK refs safely) unlocks orphaned `published/*` Storage objects for `StorageCleanupDialog`.
+  2. **Media & Certificate delete sync:** `deleteLibraryMedia()` deletes DB row `media_assets` and removes Storage object atomically (restoring `media_assets` row if Storage deletion fails). `AdminCertificates.vue` `confirmDeleteCertificate()` cleans unreferenced legacy `published/certificates/*` assets while intentionally preserving reusable Media Library (`draft/library/*`) files. `StorageCleanupDialog.vue` already handles remaining orphan `published/*` / `draft/*` files via `list_referenced_storage_paths` with 1-hour grace protection.
+  3. **No other unbounded growth tables** exist across `0001..0042` (`site_revisions` drafts `<=10`, `editor_favorites <=8`, `messages` auto-delete 30d + manual delete + 500 unsaved backlog cap, `certificates <=20`, `design_system_workspaces` 1/admin <=2MB, `contact_profiles` 1 row, legacy `0001`/`0007` tables at `0` rows).
+  4. **Low-RAM Import Architecture (without modifying Export):** `validateBackupFile()` + `extractBackupEntries()` currently read entire `.zip` via `await file.arrayBuffer()` + `.slice()`, multiplying RAM ~2-3x. Switching to **Disk-backed `File.slice()` lazy ZIP parsing** (tail 65KB EOCD + Central Directory only + chunked `ReadableStream` CRC32/magic verification + storing byte offsets instead of `Uint8Array` + sequential single-slice uploads with event-loop yield) keeps Import RAM flat (~10-25 MB) regardless of ZIP size.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only (read-only audit & architecture advice).
+- **Current Project Status**: Explanations & proposed architecture ready for user approval before coding.
+- **Next Required Step**: Confirm whether to implement (a) auto-prune keep-latest-5 `published` revisions in DB (`0043`), and/or (b) low-RAM streaming `File.slice()` ZIP Import in `src/production/backup.ts`.
+
+---
+
+## Request #308
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Klarifikasi sederhana tentang auto-delete publish ke-1 saat publish ke-6 masuk (bersih sampai Storage), arti stok Galeri `draft/library/...`, serta ringkasan rencana kerja padat dalam bahasa non-teknis.
+- **Execution Mode**: Read-only plain-language clarification & execution plan summary (0 source/test/DB edits).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Clear 2-item action plan (Auto-Prune keep-latest-5 Published + Low-RAM ZIP Import reader) ready for user approval.
+- **Next Required Step**: Wait for user confirmation (`lanjut` / `oke`) to execute `0043` + Storage cleanup on Publish + streaming Import.
+
+---
+
+## Request #309
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Eksekusi menyeluruh (end-to-end) batas otomatis maks 5 revisi Published + pembersihan file Storage lama saat tergeser keluar (`#6` menghapus `#1`, dst.), jaga ketat agar Manage Media (`draft/library/*`, `published/certificates/*`) & Draft (termasuk saat hapus Draft) tidak pernah rusak/terhapus, terapkan pembacaan ZIP Import hemat RAM (`File.slice()`), dan lakukan audit/simulasi end-to-end lengkap.
+- **Execution Mode**: Database migration (`0043`) + Storage & Revision repository implementation + Streaming ZIP Import + Live rolled-back SQL verification + Full Chrome E2E & unit verification (`ponytail` + `agy-fast`).
+- **Work Completed**:
+  1. **Database Migration (`supabase/migrations/0043_prune_old_published_revisions.sql`, applied to live Supabase DB)**:
+     - Altered `site_revisions_rollback_source_revision_id_fkey` to `on delete set null` and updated `site_revisions_published_metadata_check` so surviving Rollback revisions stay valid if their older historical source revision beyond the newest 5 is pruned.
+     - Added `private.prune_excess_published_revisions_internal()` (`security definer`, `set search_path = ''`, admin guard + publish boundary advisory lock) keeping only the **5 newest `status = 'published'`** rows.
+     - Updated `public.publish_editor_draft()` and `public.rollback_published_revision()` to invoke `private.prune_excess_published_revisions_internal()` on every Publish/Rollback (#6+).
+     - Verified live Supabase `get_advisors` (`security`, `performance`) free of warnings from `0043`, and verified real `role authenticated` calls (`publish_editor_draft` #1..#8 + `rollback_published_revision`) inside a rolled-back live SQL transaction (`count = 5`, Rollback source nulled safely, `drafts_count = 2` & `media_assets_count = 12` untouched).
+  2. **Post-Publish Storage Cleanup & Manage Media / Draft Isolation (`src/repositories/mediaRepository.ts`, `src/repositories/editorRevisionRepository.ts`)**:
+     - Added `cleanupPrunedPublishedStorageObjects()` strictly scanning `'published'` prefix only (never `'draft'` or `'portfolio'`), explicitly skipping `'published/certificates/'`, failing closed if `list_referenced_storage_paths()` fails, and respecting every DB reference (`media_assets`, all Drafts, surviving <=5 Published revisions, `certificate_images`, `entity_media`, `photo_frames`) + active session `extraProtectedPaths`.
+     - Wired `SupabaseEditorPublishRepository.publishDraft()` and `rollbackRevision()` to trigger `cleanupPrunedPublishedStorageObjects()` when pruning occurs (`prePublished.publishedCount >= 5`), plus aligned `InMemoryEditorRevisionRepository.prunePublishedRecords()` with `MAX_RETAINED_PUBLISHED_REVISIONS = 5`.
+  3. **Low-RAM Streaming `File.slice()` ZIP Import (`src/production/backup.ts`, Export untouched)**:
+     - Replaced eager whole-file `file.arrayBuffer()` + full-copy `extractBackupEntries()` with disk-backed `indexBackupZipEntries()` (tail <= 65 KB EOCD + Central Directory + local header verification only), `readBlobHeadAndCrc32()` (`STREAM_CHUNK_BYTES = 512 KB` chunks + main-thread yields), and `EmbeddedBackupMediaFile.sourceBlob` slices uploaded sequentially one by one (`new File([item.bundled.sourceBlob], ...)`).
+  4. **Documentation & Tests (`README.md`, `tests/rollback-revision-numbering-runtime.mjs`, `tests/backup-zip-media-portability-runtime.mjs`)**:
+     - Updated `README.md` (`0001..0043`, max-5 Publish retention + Storage cleanup note, `File.slice` low-RAM import note).
+     - Added headless Chrome tests for 7+ publishes/rollbacks pruning DB + pruned Storage files while protecting Manage Media (`draft/library/*`, `draft/library/documents/*`, `published/certificates/*`), active Drafts, Fail-Closed RPC outage, and `discardDraft()` isolation; plus 1.1 MB multi-chunk streaming `File.slice()` ZIP proof (rejects full-file `arrayBuffer()` calls & catches chunk #2 CRC tampering).
+- **Files Created**: `supabase/migrations/0043_prune_old_published_revisions.sql`.
+- **Files Modified**: `src/repositories/mediaRepository.ts`, `src/repositories/editorRevisionRepository.ts`, `src/production/backup.ts`, `README.md`, `tests/rollback-revision-numbering-runtime.mjs`, `tests/backup-zip-media-portability-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Validation Performed (After Final Code/Docs Edits)**:
+  - Live Supabase `execute_sql` rolled-back simulation (`publish_editor_draft` x7 + `rollback_published_revision`) & `get_advisors` (`security`/`performance`) — **PASS**.
+  - `npx vue-tsc --noEmit` & `npm run build` — **PASS** (`exit=0`).
+  - `node tests/decoration-instances-unit.mjs` — **PASS** (`176` assertions).
+  - `node tests/touch-desktop-mode-unit.mjs` — **PASS** (`22` guard + `9` unit cases).
+  - `node tests/mobile-dynamic-layout-unit.mjs` — **PASS** (`8` widths, `9` scenarios).
+  - `node tests/rollback-revision-numbering-runtime.mjs` — **PASS**.
+  - `node tests/backup-zip-media-portability-runtime.mjs` — **PASS**.
+  - `node tests/storage-cleanup-runtime.mjs` — **PASS**.
+  - `node tests/maintenance-reset-confirmation-runtime.mjs` — **PASS**.
+  - `node tests/stabilization-runtime.mjs` — **PASS**.
+  - `node tests/finding15-maintenance-design-sync-runtime.mjs` — **PASS**.
+  - `node tests/production-hardening-runtime.mjs` — **PASS**.
+  - `node tests/admin-certificates-retention-runtime.mjs` — **PASS**.
+- **Current Project Status**: Automatic max-5 Published pruning (DB + Storage), strict Manage Media & Draft isolation, and low-RAM `File.slice()` ZIP Import completed and verified end-to-end.
+- **Next Required Step**: None unless further Maintenance or Publish History enhancements are requested.
+
+---
+
+## Request #310
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Audit keamanan & ketahanan sistem terhadap internet putus di tengah perintah (termasuk perintah multi-target / half-committed state), double-click, idempotensi insert/delete, dan jaminan data koordinat/warna/file tidak rusak saat masuk ke database, serta jelaskan mekanisme rollback otomatis bila gagal di tengah jalan.
+- **Execution Mode**: Read-only codebase audit (`ponytail` + ranged `read_file` across `src/production/backup.ts`, `src/pages/admin/AdminCertificates.vue`, `src/pages/admin/AdminEdit.vue`, `src/pages/admin/AdminMessages.vue`, `src/pages/admin/AdminContact.vue`, `src/pages/admin/AdminPublishedHistory.vue`, `src/pages/admin/AdminMaintenance.vue`, `src/pages/admin/AdminMedia.vue`, `src/pages/admin/AdminAssetLibrary.vue`, `src/pages/admin/components/MediaCategoryGallery.vue`, `src/pages/guest/ContactDetail.vue`, `src/repositories/*`, `src/lib/supabaseRest.ts`, `src/stores/editor.ts`, and `supabase/migrations/0028` / `0043`). Zero source/DB/package changes made.
+- **Verified Findings**:
+  - **Already Protected / Atomic**: Editor Save (`save_editor_draft`), Publish (`publish_editor_draft`), Rollback (`rollback_published_revision`), and Reset (`reset_site_to_default`) execute inside single Postgres transactions with strict schema/bound/lock checks + `sessionStorage` unsaved backup; `uploadLibraryMedia`, `deleteLibraryMedia`, `uploadFileToSupabase`, and `importBackupSnapshotAsDraft` contain Storage compensation cleanup on DB failure; primary Editor/Contact/Maintenance/Publish History/AssetLibrary/Certificates submit buttons disable while in flight.
+  - **Remaining Gaps Found**:
+    1. `restoreFullBackup()` (`src/production/backup.ts` L1372-1600): runs 7 separate sequential steps (publish, loop drafts, favorites, design system, certificates + delete/insert `certificate_images`, contact, messages) without cross-step rollback or atomic DB transaction; mid-failure leaves partial restore state and retries duplicate `createNew` drafts.
+    2. `AdminCertificates.vue` (`submitCertificate` L1170-1290, `confirmDeleteCertificate` L1381-1435, `saveNewOrder` L1478): executes sequential `certificates` + `DELETE certificate_images` + `INSERT certificate_images` without transaction/rollback; network drop after `DELETE` leaves a certificate missing its thumbnail/detail images.
+    3. `prepareSupabasePublishedSnapshot()` (`src/repositories/editorRevisionRepository.ts` L244-294): DB remains untouched on failure, but already-copied `published/<attemptId>/*` files are not removed immediately in a `catch` block (left until Clean Storage after grace period).
+    4. Missing UI double-click locks in `MediaCategoryGallery.vue` (`Hapus`/`Simpan` modal buttons L143/172) and `AdminMessages.vue` (`toggleSaved`/`requestDelete` L58-61); lack of client-generated deterministic ID / idempotency on guest message `POST` (`ContactDetail.vue` / `messageRepository.create`) and `createNew: true` draft `POST` if network drops after server commit before HTTP response returns.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Complete failure-mode, rollback, and idempotency audit delivered; ready to implement targeted fixes if user approves.
+- **Next Required Step**: Await user decision on which hardening fixes to implement (e.g., transactional RPC + client rollback for Certificates & Full Restore, immediate `published/<attemptId>` rollback cleanup, UI lock on MediaGallery/Messages, client UUID idempotency).
+
+---
+
+## Request #311
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Klarifikasi risiko kerusakan dan alasan perubahan yang disarankan pada audit ketahanan jaringan sebelumnya (`nnti itu ngerusak engga, knpa di ubah ubah`).
+- **Execution Mode**: Read-only advisory clarification (0 code/test/DB edits).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Explained regression risk vs necessity clearly per Ponytail principle; awaiting user preference before any edits.
+- **Next Required Step**: Do not alter stable DB/Certificate flows unless user explicitly chooses lightweight UI/catch guards or full changes.
+
+---
+
+## Request #312
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Pasang pengaman ringan saja (kunci klik 2x + pembersihan otomatis saat gagal di tengah jalan, dengan 0 migrasi DB baru) tanpa mengubah alur stabil yang sudah ada.
+- **Execution Mode**: Lightweight frontend & catch-cleanup hardening (`ponytail`, 0 database migrations).
+- **Work Completed**:
+  - **Double-Click Locks**:
+    - `src/pages/admin/components/MediaCategoryGallery.vue`: added `cancelDelete()` guard + `:disabled="library.mutating"` / `:aria-busy="library.mutating"` on Delete and Edit/Rename modal buttons + `library.mutating` entry checks in `confirmDelete()`, `confirmEdit()`, `cancelEdit()`, `openDeleteModal()`, and `openEditModal()`.
+    - `src/pages/admin/AdminMessages.vue`: added per-message reactive lock (`pendingMessageIds`, `isMessageBusy`, `setMessageBusy`) preventing concurrent double-clicks on `.message-save-btn`, `.message-delete-btn`, and `.detail-save` in `toggleSaved()` and `requestDelete()`.
+  - **Error-Path Compensation Cleanup (Zero happy-path & DB changes)**:
+    - `src/repositories/editorRevisionRepository.ts`: updated `prepareSupabasePublishedSnapshot()` and `SupabaseEditorPublishRepository.publishDraft()` so any files newly copied/uploaded to `published/<attemptId>/*` during a failed/aborted Publish attempt are immediately removed inside `catch`.
+    - `src/production/backup.ts`: wrapped post-upload steps in `restoreFullBackup()` with compensating cleanup inside `catch`, rolling back newly created `createdDraftIds`, newly inserted `createdCertIds`, newly uploaded `uploadedRows` (`deleteLibraryMedia`), and `mediaFavoritesBeforeRestore` if restore fails partway through.
+  - **Tests**: Extended `tests/rollback-revision-numbering-runtime.mjs` (verify `published/<attemptId>/*` cleanup when `publish_editor_draft` RPC fails) and `tests/backup-zip-media-portability-runtime.mjs` (verify `AdminMessages` double-click PATCH lock + `restoreFullBackup` draft rollback when `restore_archived_messages` fails).
+- **Files Modified**: `src/pages/admin/components/MediaCategoryGallery.vue`, `src/pages/admin/AdminMessages.vue`, `src/repositories/editorRevisionRepository.ts`, `src/production/backup.ts`, `tests/rollback-revision-numbering-runtime.mjs`, `tests/backup-zip-media-portability-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Database & Migrations**: 0 migrations added or modified.
+- **Validation Performed (After Final Edit)**:
+  - `npx vue-tsc --noEmit` & `npm run build` — **PASS** (`exit=0`).
+  - `node tests/decoration-instances-unit.mjs` — **PASS**.
+  - `node tests/touch-desktop-mode-unit.mjs` — **PASS**.
+  - `node tests/mobile-dynamic-layout-unit.mjs` — **PASS**.
+  - `node tests/rollback-revision-numbering-runtime.mjs` — **PASS**.
+  - `node tests/backup-zip-media-portability-runtime.mjs` — **PASS**.
+  - `node tests/storage-cleanup-runtime.mjs` — **PASS**.
+  - `node tests/maintenance-reset-confirmation-runtime.mjs` — **PASS**.
+  - `node tests/stabilization-runtime.mjs` — **PASS**.
+  - `node tests/finding15-maintenance-design-sync-runtime.mjs` — **PASS**.
+  - `node tests/production-hardening-runtime.mjs` — **PASS**.
+  - `node tests/admin-certificates-retention-runtime.mjs` — **PASS**.
+- **Current Project Status**: Lightweight double-click guards and error-path cleanup active with zero DB schema changes; all verification checks passed.
+- **Next Required Step**: None.
+
+---
+
+## Request #313
+
+- **Date/Time**: 2026-12-22
+- **User Instruction**: Klarifikasi apakah fitur `Clean Storage` mengharuskan membuka database dan apa solusi alternatif agar lebih ramah untuk Admin Web.
+- **Execution Mode**: Read-only UI/UX inspection of `src/pages/admin/components/AdminLayout.vue`, `src/pages/admin/components/StorageCleanupDialog.vue`, `src/pages/admin/AdminMedia.vue`, and `src/pages/admin/AdminMaintenance.vue` (0 source/DB changes).
+- **Verified Findings**:
+  - `Clean Storage` already runs 100% inside the Admin Web UI via the `Clean Storage` trigger in the top-right header of Manage Media (`/#/admin/media` -> `AdminLayout.vue` L51-60) without opening Supabase/DB.
+  - However, `StorageCleanupDialog.vue` exposes technical strings (`Storage Garbage Collector`, `portfolio-media`, `DB & Sesi`, `prefix` pills, raw storage paths) and has no shortcut card in Maintenance or background auto-sweep for old (>1h) orphans.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Clarification & 3 UI/automation options prepared for user selection.
+- **Next Required Step**: Wait for user preference before modifying `StorageCleanupDialog.vue` / `AdminMaintenance.vue` / `mediaRepository.ts`.

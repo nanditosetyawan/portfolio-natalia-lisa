@@ -1,9 +1,11 @@
 import { supabaseTableRows, supabaseRpc, isSupabaseConfigured } from '../lib/supabaseRest'
-import { resolveMediaSource } from './mediaRepository'
+import { cleanupPrunedPublishedStorageObjects, collectCandidatePathsFromValue, resolveMediaSource } from './mediaRepository'
 import type { EditorSnapshot } from '../types/editorSnapshot'
 import { deserializeEditorSnapshot, serializeEditorSnapshot, validateEditorSnapshot } from '../editor/editorSnapshot'
 import type { DraftMediaReference } from '../types/editor'
 import type { SnapshotMediaReference } from '../types/editorSnapshot'
+
+const MAX_RETAINED_PUBLISHED_REVISIONS = 5
 
 async function loadSupabaseClient() {
   return (await import('../lib/supabaseClient')).supabaseClient
@@ -242,51 +244,67 @@ function assertUsableMediaBlob(blob: Blob, expectedMimeType: string, label: stri
   if (expectedMimeType && blob.type && blob.type !== expectedMimeType) throw new Error(`${label} MIME mismatch: expected ${expectedMimeType}, received ${blob.type}.`)
 }
 
-async function prepareSupabasePublishedSnapshot(snapshot: EditorSnapshot): Promise<EditorSnapshot> {
+async function prepareSupabasePublishedSnapshot(snapshot: EditorSnapshot): Promise<{
+  preparedSnapshot: EditorSnapshot
+  cleanupAttemptPaths: () => Promise<void>
+}> {
   const supabaseClient = await loadSupabaseClient()
   const prepared = clone(snapshot)
   const attemptId = crypto.randomUUID()
-  prepared.media.references = await Promise.all(prepared.media.references.map(async (reference) => {
-    const expectedMimeType = reference.mimeType ?? ''
-    if (!expectedMimeType.startsWith('image/')) throw new Error(`Media ${reference.assetId} has an unsupported MIME type.`)
-    if (reference.bucket && reference.bucket !== 'portfolio-media') throw new Error(`Media ${reference.assetId} is stored in an unsupported bucket.`)
+  const createdAttemptPaths: string[] = []
+  const cleanupAttemptPaths = async () => {
+    if (createdAttemptPaths.length === 0) return
+    await supabaseClient.storage.from('portfolio-media').remove([...createdAttemptPaths]).catch(() => undefined)
+  }
 
-    if (reference.storagePath?.startsWith('published/')) {
-      const { data, error } = await supabaseClient.storage.from('portfolio-media').download(reference.storagePath)
-      if (error || !data) throw new Error(`Published media verification failed for ${reference.assetId}: ${error?.message ?? 'object not found'}`)
-      assertUsableMediaBlob(data, expectedMimeType, `Published media ${reference.assetId}`)
-      return { ...reference, uri: reference.storagePath, bucket: 'portfolio-media', storagePath: reference.storagePath }
-    }
+  try {
+    prepared.media.references = await Promise.all(prepared.media.references.map(async (reference) => {
+      const expectedMimeType = reference.mimeType ?? ''
+      if (!expectedMimeType.startsWith('image/')) throw new Error(`Media ${reference.assetId} has an unsupported MIME type.`)
+      if (reference.bucket && reference.bucket !== 'portfolio-media') throw new Error(`Media ${reference.assetId} is stored in an unsupported bucket.`)
 
-    const extension = extensionForMedia(expectedMimeType, reference.storagePath ?? reference.uri)
-    const destination = `published/${attemptId}/${reference.assetId}.${extension}`
+      if (reference.storagePath?.startsWith('published/')) {
+        const { data, error } = await supabaseClient.storage.from('portfolio-media').download(reference.storagePath)
+        if (error || !data) throw new Error(`Published media verification failed for ${reference.assetId}: ${error?.message ?? 'object not found'}`)
+        assertUsableMediaBlob(data, expectedMimeType, `Published media ${reference.assetId}`)
+        return { ...reference, uri: reference.storagePath, bucket: 'portfolio-media', storagePath: reference.storagePath }
+      }
 
-    if (reference.storagePath) {
-      if (!reference.storagePath.startsWith('draft/')) throw new Error(`Media ${reference.assetId} is outside the allowed draft/* staging prefix.`)
-      const { data: sourceBlob, error: sourceError } = await supabaseClient.storage.from('portfolio-media').download(reference.storagePath)
-      if (sourceError || !sourceBlob) throw new Error(`Draft media verification failed for ${reference.assetId}: ${sourceError?.message ?? 'object not found'}`)
-      assertUsableMediaBlob(sourceBlob, expectedMimeType, `Draft media ${reference.assetId}`)
-      const { error: copyError } = await supabaseClient.storage.from('portfolio-media').copy(reference.storagePath, destination)
-      if (copyError) throw new Error(`Media preparation failed for ${reference.assetId}: ${copyError.message}`)
-    } else {
-      if (reference.uri.startsWith('data:') || reference.uri.startsWith('blob:')) throw new Error(`Media ${reference.assetId} uses a transient or embedded URL.`)
-      const response = await fetch(reference.uri, { cache: 'no-store' })
-      if (!response.ok) throw new Error(`Media source could not be loaded for ${reference.assetId} (${response.status}).`)
-      const sourceBlob = await response.blob()
-      assertUsableMediaBlob(sourceBlob, expectedMimeType, `Media source ${reference.assetId}`)
-      const { error: uploadError } = await supabaseClient.storage.from('portfolio-media').upload(destination, sourceBlob, { upsert: false, contentType: expectedMimeType })
-      if (uploadError) throw new Error(`Media preparation failed for ${reference.assetId}: ${uploadError.message}`)
-    }
+      const extension = extensionForMedia(expectedMimeType, reference.storagePath ?? reference.uri)
+      const destination = `published/${attemptId}/${reference.assetId}.${extension}`
 
-    const { data: preparedBlob, error: preparedError } = await supabaseClient.storage.from('portfolio-media').download(destination)
-    if (preparedError || !preparedBlob) throw new Error(`Prepared media verification failed for ${reference.assetId}: ${preparedError?.message ?? 'object not found'}`)
-    assertUsableMediaBlob(preparedBlob, expectedMimeType, `Prepared media ${reference.assetId}`)
-    return { ...reference, uri: destination, bucket: 'portfolio-media', storagePath: destination }
-  }))
+      if (reference.storagePath) {
+        if (!reference.storagePath.startsWith('draft/')) throw new Error(`Media ${reference.assetId} is outside the allowed draft/* staging prefix.`)
+        const { data: sourceBlob, error: sourceError } = await supabaseClient.storage.from('portfolio-media').download(reference.storagePath)
+        if (sourceError || !sourceBlob) throw new Error(`Draft media verification failed for ${reference.assetId}: ${sourceError?.message ?? 'object not found'}`)
+        assertUsableMediaBlob(sourceBlob, expectedMimeType, `Draft media ${reference.assetId}`)
+        const { error: copyError } = await supabaseClient.storage.from('portfolio-media').copy(reference.storagePath, destination)
+        if (copyError) throw new Error(`Media preparation failed for ${reference.assetId}: ${copyError.message}`)
+        createdAttemptPaths.push(destination)
+      } else {
+        if (reference.uri.startsWith('data:') || reference.uri.startsWith('blob:')) throw new Error(`Media ${reference.assetId} uses a transient or embedded URL.`)
+        const response = await fetch(reference.uri, { cache: 'no-store' })
+        if (!response.ok) throw new Error(`Media source could not be loaded for ${reference.assetId} (${response.status}).`)
+        const sourceBlob = await response.blob()
+        assertUsableMediaBlob(sourceBlob, expectedMimeType, `Media source ${reference.assetId}`)
+        const { error: uploadError } = await supabaseClient.storage.from('portfolio-media').upload(destination, sourceBlob, { upsert: false, contentType: expectedMimeType })
+        if (uploadError) throw new Error(`Media preparation failed for ${reference.assetId}: ${uploadError.message}`)
+        createdAttemptPaths.push(destination)
+      }
 
-  const errors = publishValidationErrors(prepared, true)
-  if (errors.length) throw new PublishValidationError(errors)
-  return prepared
+      const { data: preparedBlob, error: preparedError } = await supabaseClient.storage.from('portfolio-media').download(destination)
+      if (preparedError || !preparedBlob) throw new Error(`Prepared media verification failed for ${reference.assetId}: ${preparedError?.message ?? 'object not found'}`)
+      assertUsableMediaBlob(preparedBlob, expectedMimeType, `Prepared media ${reference.assetId}`)
+      return { ...reference, uri: destination, bucket: 'portfolio-media', storagePath: destination }
+    }))
+
+    const errors = publishValidationErrors(prepared, true)
+    if (errors.length) throw new PublishValidationError(errors)
+    return { preparedSnapshot: prepared, cleanupAttemptPaths }
+  } catch (error) {
+    await cleanupAttemptPaths()
+    throw error
+  }
 }
 
 export class InMemoryEditorRevisionRepository implements EditorDraftRepository, GuestPublishedRepository, EditorPublishRepository, FavoriteRepository {
@@ -437,6 +455,7 @@ export class InMemoryEditorRevisionRepository implements EditorDraftRepository, 
       rollback_source_revision_id: null
     }
     this.records.push(revision)
+    this.prunePublishedRecords()
     return clone(revision)
   }
 
@@ -463,7 +482,23 @@ export class InMemoryEditorRevisionRepository implements EditorDraftRepository, 
       rollback_source_revision_id: target.id
     }
     this.records.push(revision)
+    this.prunePublishedRecords()
     return clone(revision)
+  }
+
+  private prunePublishedRecords(): void {
+    const published = this.records
+      .filter((record) => record.status === 'published')
+      .sort((left, right) => right.revision_number - left.revision_number)
+    if (published.length <= MAX_RETAINED_PUBLISHED_REVISIONS) return
+    const dropIds = new Set(published.slice(MAX_RETAINED_PUBLISHED_REVISIONS).map((record) => record.id))
+    this.records = this.records
+      .filter((record) => !dropIds.has(record.id))
+      .map((record) => (
+        record.status === 'published' && record.rollback_source_revision_id && dropIds.has(record.rollback_source_revision_id)
+          ? { ...record, rollback_source_revision_id: null }
+          : record
+      ))
   }
 
   async getPublishedRevision(): Promise<RevisionRecord | null> {
@@ -591,12 +626,24 @@ export class SupabaseEditorPublishRepository implements EditorPublishRepository 
     return { valid: errors.length === 0, errors, draft }
   }
 
+  private async collectExistingPublishedStorageCandidates(): Promise<{ publishedCount: number; candidatePaths: string[] }> {
+    const rows = await supabaseTableRows<{ id: string; snapshot: unknown }>('site_revisions', '?select=id,snapshot&status=eq.published&order=revision_number.desc')
+    const candidatePaths = new Set<string>()
+    for (const row of rows) {
+      for (const candidate of collectCandidatePathsFromValue(row.snapshot)) {
+        candidatePaths.add(candidate)
+      }
+    }
+    return { publishedCount: rows.length, candidatePaths: [...candidatePaths] }
+  }
+
   async publishDraft(input: PublishDraftInput): Promise<RevisionRecord> {
     const validation = await this.validateDraft(input.draftRevisionId)
     if (!validation.valid || !validation.draft) throw new PublishValidationError(validation.errors)
     if (validation.draft.lock_version !== input.expectedDraftLockVersion) throw new PublishConflictError('The Draft changed while Publish was being prepared.')
 
-    const preparedSnapshot = await prepareSupabasePublishedSnapshot(validation.draft.snapshot)
+    const prePublished = await this.collectExistingPublishedStorageCandidates().catch(() => ({ publishedCount: 0, candidatePaths: [] }))
+    const { preparedSnapshot, cleanupAttemptPaths } = await prepareSupabasePublishedSnapshot(validation.draft.snapshot)
     try {
       const rows = await supabaseRpc<RevisionRow[]>('publish_editor_draft', {
         p_draft_id: input.draftRevisionId,
@@ -606,8 +653,16 @@ export class SupabaseEditorPublishRepository implements EditorPublishRepository 
         p_note: input.note?.trim() || null
       })
       if (!rows[0]) throw new Error('Publish did not return an activated revision.')
-      return fromRow(rows[0])
+      const activated = fromRow(rows[0])
+      if (prePublished.publishedCount >= MAX_RETAINED_PUBLISHED_REVISIONS) {
+        await cleanupPrunedPublishedStorageObjects({
+          pruneCandidatePaths: prePublished.candidatePaths,
+          extraProtectedPaths: collectCandidatePathsFromValue(preparedSnapshot)
+        }).catch(() => undefined)
+      }
+      return activated
     } catch (error) {
+      await cleanupAttemptPaths()
       if (error instanceof PublishValidationError) throw error
       const message = error instanceof Error ? error.message : 'Publish failed.'
       if (/changed|older Published revision|40001|409/i.test(message)) throw new PublishConflictError(message)
@@ -617,6 +672,7 @@ export class SupabaseEditorPublishRepository implements EditorPublishRepository 
   }
 
   async rollbackRevision(input: RollbackRevisionInput): Promise<RevisionRecord> {
+    const prePublished = await this.collectExistingPublishedStorageCandidates().catch(() => ({ publishedCount: 0, candidatePaths: [] }))
     try {
       const rows = await supabaseRpc<RevisionRow[]>('rollback_published_revision', {
         p_target_revision_id: input.targetRevisionId,
@@ -624,7 +680,14 @@ export class SupabaseEditorPublishRepository implements EditorPublishRepository 
         p_note: input.note?.trim() || null
       })
       if (!rows[0]) throw new Error('Rollback did not return an activated revision.')
-      return fromRow(rows[0])
+      const activated = fromRow(rows[0])
+      if (prePublished.publishedCount >= MAX_RETAINED_PUBLISHED_REVISIONS) {
+        await cleanupPrunedPublishedStorageObjects({
+          pruneCandidatePaths: prePublished.candidatePaths,
+          extraProtectedPaths: collectCandidatePathsFromValue(activated.snapshot)
+        }).catch(() => undefined)
+      }
+      return activated
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Rollback failed.'
       if (/changed|40001|409/i.test(message)) throw new PublishConflictError(message)

@@ -582,3 +582,78 @@ export async function deleteOrphanedStorageFiles(
 
   return { deletedCount, freedBytes, skippedReferencedCount, failedBatches, errors }
 }
+
+export interface PrunedPublishedStorageCleanupResult {
+  deletedCount: number
+  freedBytes: number
+  skippedReferencedCount: number
+  skippedRecentCount: number
+}
+
+export async function cleanupPrunedPublishedStorageObjects(options: {
+  pruneCandidatePaths?: Iterable<string>
+  extraProtectedPaths?: Iterable<string>
+  gracePeriodMs?: number
+  nowMs?: number
+} = {}): Promise<PrunedPublishedStorageCleanupResult> {
+  if (!isSupabaseConfigured()) {
+    return { deletedCount: 0, freedBytes: 0, skippedReferencedCount: 0, skippedRecentCount: 0 }
+  }
+
+  const gracePeriodMs = options.gracePeriodMs ?? STORAGE_CLEANUP_GRACE_PERIOD_MS
+  const nowMs = options.nowMs ?? Date.now()
+  // Fail-closed: load all DB references (media_assets, drafts, remaining <=5 published, certificates) before touching Storage.
+  const { dbSet, sessionSet } = await fetchReferencedStoragePathSets(options.extraProtectedPaths)
+
+  const knownPrunedSet = new Set<string>()
+  if (options.pruneCandidatePaths) {
+    for (const rawPath of options.pruneCandidatePaths) {
+      if (typeof rawPath === 'string') addProtectedPathVariants(knownPrunedSet, rawPath)
+    }
+  }
+
+  // Strictly scan only 'published' so Manage Media ('draft/library/*'), Drafts ('draft/*'), and 'portfolio/*' are never touched.
+  const entries = await listPrefixObjects('published')
+  const safeToDelete: StorageOrphanFile[] = []
+  let skippedReferencedCount = 0
+  let skippedRecentCount = 0
+
+  for (const entry of entries) {
+    if (!entry.path.startsWith('published/') || entry.path.startsWith('published/certificates/')) {
+      skippedReferencedCount += 1
+      continue
+    }
+    if (isPathProtected(entry.path, dbSet) || isPathProtected(entry.path, sessionSet)) {
+      skippedReferencedCount += 1
+      continue
+    }
+    const wasPublishedCandidate = isPathProtected(entry.path, knownPrunedSet)
+    const createdMs = entry.createdAt ? Date.parse(entry.createdAt) : Number.NaN
+    const isRecent = !Number.isFinite(createdMs) || (nowMs - createdMs) < gracePeriodMs
+    if (!wasPublishedCandidate && isRecent) {
+      skippedRecentCount += 1
+      continue
+    }
+    safeToDelete.push({
+      path: entry.path,
+      prefix: 'published',
+      sizeBytes: entry.sizeBytes,
+      createdAt: entry.createdAt,
+      isRecent
+    })
+  }
+
+  let deletedCount = 0
+  let freedBytes = 0
+  for (let index = 0; index < safeToDelete.length; index += STORAGE_REMOVE_BATCH_SIZE) {
+    const batch = safeToDelete.slice(index, index + STORAGE_REMOVE_BATCH_SIZE)
+    const { error } = await supabaseClient.storage
+      .from(PORTFOLIO_MEDIA_BUCKET)
+      .remove(batch.map((item) => item.path))
+    if (error) continue
+    deletedCount += batch.length
+    freedBytes += batch.reduce((sum, item) => sum + item.sizeBytes, 0)
+  }
+
+  return { deletedCount, freedBytes, skippedReferencedCount, skippedRecentCount }
+}

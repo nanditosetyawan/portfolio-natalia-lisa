@@ -16,7 +16,7 @@ Aplikasi portofolio berbasis **Vue 3 + TypeScript + Vite** dengan **Guest Runtim
 
 - **Node.js 22** atau lebih baru + **npm**
 - **Git**
-- Akun **Supabase Cloud** (paket Free sudah cukup — tidak membutuhkan fitur Paid Backup karena seluruh skema tercatat di `supabase/migrations/0001..0041`)
+- Akun **Supabase Cloud** (paket Free sudah cukup — tidak membutuhkan fitur Paid Backup karena seluruh skema tercatat di `supabase/migrations/0001..0043`)
 
 ---
 
@@ -52,13 +52,13 @@ Bucket dibuat satu kali lewat Dashboard Storage (karena migrasi `0011` hanya mem
 4. Biarkan **File size limit** dan **Allowed MIME types** kosong (validasi ukuran & MIME sudah dijaga oleh aplikasi dan RPC).
 5. Klik **Save**.
 
-### Langkah 4 — Jalankan Seluruh Migrasi Database (`0001` s.d. `0041`)
+### Langkah 4 — Jalankan Seluruh Migrasi Database (`0001` s.d. `0043`)
 
-Seluruh 22 tabel, fungsi RPC, trigger, RLS policy, dan jadwal `pg_cron` (`messages-auto-delete`) tercatat lengkap di folder `supabase/migrations/` (`0001_initial_schema.sql` sampai `0041_support_decoration_instances_v3.sql`).
+Seluruh 22 tabel, fungsi RPC, trigger, RLS policy, dan jadwal `pg_cron` (`messages-auto-delete`) tercatat lengkap di folder `supabase/migrations/` (`0001_initial_schema.sql` sampai `0043_prune_old_published_revisions.sql`).
 
 Pilih salah satu cara berikut:
 
-#### Cara A — Pakai Supabase CLI *(Direkomendasikan, otomatis urut 0001 → 0041)*
+#### Cara A — Pakai Supabase CLI *(Direkomendasikan, otomatis urut 0001 → 0043)*
 
 ```powershell
 npx supabase login
@@ -69,8 +69,8 @@ npx supabase db push
 #### Cara B — Manual via SQL Editor di Supabase Dashboard
 
 1. Buka **SQL Editor → New query** di Supabase Dashboard.
-2. Jalankan seluruh file di `supabase/migrations/` **secara berurutan** dari `0001_initial_schema.sql` sampai `0041_support_decoration_instances_v3.sql`.
-   - *Tips cepat di Windows PowerShell:* Anda bisa menggabungkan file menjadi beberapa batch urut jika tidak ingin copy-paste satu per satu, tetap pastikan urutan nomor `0001` → `0041` terjaga.
+2. Jalankan seluruh file di `supabase/migrations/` **secara berurutan** dari `0001_initial_schema.sql` sampai `0043_prune_old_published_revisions.sql`.
+   - *Tips cepat di Windows PowerShell:* Anda bisa menggabungkan file menjadi beberapa batch urut jika tidak ingin copy-paste satu per satu, tetap pastikan urutan nomor `0001` → `0043` terjaga.
 3. **Catatan portabilitas pada `0023_release_candidate_security_hardening.sql` (baris 16):** baris `revoke execute on function public.rls_auto_enable()` merujuk fungsi bawaan template Supabase Cloud. Jika template Supabase masa depan tidak memiliki fungsi tersebut dan muncul error `function public.rls_auto_enable() does not exist`, cukup lewati baris 16 saja lalu lanjutkan sisanya.
 
 > **Cek singkat setelah migrasi:** pastikan di **Database → Tables (`public`)** muncul 22 tabel (termasuk `site_revisions`, `admin_memberships`, `media_assets`, `certificates`, `messages`, `editor_favorites`, `design_system_workspaces`).
@@ -133,18 +133,23 @@ Saat database masih baru (`admin_memberships` masih kosong), akun pertama yang m
 
 ## Backup, Restore & Pindah ke Akun Supabase Baru
 
-Karena paket gratis Supabase tidak menyertakan fitur backup berbayar, lakukan backup rutin langsung dari aplikasi:
+Karena paket gratis Supabase tidak menyertakan fitur backup berbayar, lakukan backup rutin langsung dari aplikasi dalam **1 klik**:
 
 1. Buka **`/#/admin/maintenance`** → klik **Export**.
-2. Unduh **JSON backup** atau **ZIP package** (berisi Published, Drafts, Favorites, Active Theme, Design Tokens, dan manifest referensi media — tanpa kredensial dan tanpa binary gambar).
-3. Simpan juga file media asli yang Anda unggah (atau unduh dari bucket `portfolio-media` di Supabase Dashboard).
+2. Klik **Download Full Archive (.zip)** untuk mengunduh satu arsip `.zip` lengkap yang membungkus:
+   - **Published site** aktif + **semua Draft (s.d. 10)** + **Favorites (s.d. 8)** + **Design System** (`activeTheme`, tokens, presets).
+   - **Seluruh Media Galeri** (baik yang terpasang di Draft/Published maupun file WEBP/GIF & dokumen sertifikat yang berstatus *Unused* di Galeri) sebagai biner asli di folder `media/`.
+   - **Data Manage Certifikat** (`certificates` & `certificate_images`), **Contact Links** (`WhatsApp`, `LinkedIn`, `CV`, & `Email Tujuan`), dan **seluruh Messages** (loved & unloved dengan tanggal masuk `created_at` dan jadwal auto-destroy `expires_at`).
+   - Tersedia pula **Drafts Archive (.zip)** dan **Favorites Archive (.zip)** bila hanya ingin mengarsipkan koleksi draft tertentu.
 
 ### Urutan Restore di Akun Supabase Baru
-1. Jalankan **Langkah 2 s.d. Langkah 7** di atas (buat project baru → buat bucket publik `portfolio-media` → jalankan migrasi `0001..0041` → set `.env` → buat & login Admin pertama).
-2. Jika backup merujuk gambar di Storage (`published/*`), pastikan objek gambar tersebut tersedia di bucket `portfolio-media` dengan path yang sama (atau unggah ulang gambar lewat Media Library setelah import).
-3. Buka **`/#/admin/maintenance`** → klik **Validate & Restore** → pilih file `.json` / `.zip` backup Anda.
-4. Klik **Restore Design System** (opsional) dan/atau **Import Snapshot as New Draft** → buka Draft hasil import di `/#/admin/edit` → klik **Publish**.
-5. Fitur **Reset System** di `/#/admin/maintenance` (konfirmasi ketik `RESET`) menghapus revisi Published & Publish History sehingga Guest kembali ke Default Snapshot v3, sambil **tetap menjaga Draft, Favorite, Media, dan Certificates** aman.
+1. Jalankan **Langkah 2 s.d. Langkah 7** di atas (buat project baru → buat bucket publik `portfolio-media` → jalankan migrasi `0001..0043` → set `.env` → buat & login Admin pertama).
+2. Buka **`/#/admin/maintenance`** → klik **Validate & Restore** → pilih file **`.zip`** Full Archive Anda *(proses validasi & unggah membaca ZIP per-potongan/`File.slice` sehingga tetap ringan pada perangkat RAM kecil)*.
+3. Klik **`Restore Full Archive (1-Click)`** (centang opsi *Also restore & publish exported live site* bila ingin langsung mempublikasikan site live). Seluruh gambar/GIF otomatis diunggah ulang via Web UI, seluruh Draft & Favorites terpasang kembali, Contact link terisi otomatis, dan Messages terpulihkan dengan sisa waktu auto-destroy asli.
+   - *(Opsional)* Gunakan dropdown **Snapshot to import as Draft** + **`Import Snapshot as New Draft`** bila hanya ingin mengimpor 1 revisi tertentu saja.
+4. **Retensi Otomatis Riwayat Publish (`Maks 5`) & Reset System**:
+   - Setiap Publish atau Rollback ke-6 dst., sistem otomatis menyimpan hanya **5 revisi Published terbaru** (`0043`) dan membersihkan salinan Storage `published/<uuid>/...` yang sudah tidak direferensikan, sementara **Manage Media (`draft/library/*`, `published/certificates/*`), seluruh Drafts, dan aset yang masih dipakai tetap aman**. Menghapus Draft juga hanya menghapus baris draft dan tidak merusak file di Manage Media.
+   - Fitur **Reset System** di `/#/admin/maintenance` (konfirmasi ketik `RESET`) menghapus revisi Published & Publish History sehingga Guest kembali ke Default Snapshot v3, sambil **tetap menjaga Draft, Favorite, Media, Certificates, Contact, dan Messages** aman.
 
 Lihat juga panduan pemulihan lebih detail di [RECOVERY-GUIDE.md](RECOVERY-GUIDE.md).
 

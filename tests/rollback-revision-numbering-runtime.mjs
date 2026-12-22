@@ -197,9 +197,14 @@ try {
 
     const db = {
       site_revisions: [],
+      media_assets: [],
+      certificate_images: [],
       storage: new Map(),
       storageWrites: [],
-      rpcCalls: []
+      storageDeletes: [],
+      rpcCalls: [],
+      failReferencedRpc: false,
+      failNextPublishRpc: false
     };
     window.__rollbackFixMock = db;
 
@@ -212,6 +217,18 @@ try {
     const currentPublishedRevision = () => {
       const pubs = db.site_revisions.filter((r) => r.status === 'published').sort((a, b) => b.revision_number - a.revision_number);
       return pubs[0]?.revision_number ?? null;
+    };
+    const prunePublishedExcessMock = () => {
+      const pubs = db.site_revisions.filter((r) => r.status === 'published').sort((a, b) => b.revision_number - a.revision_number);
+      if (pubs.length <= 5) return;
+      const staleIds = new Set(pubs.slice(5).map((r) => r.id));
+      db.site_revisions = db.site_revisions
+        .filter((r) => !staleIds.has(r.id))
+        .map((r) => (
+          r.status === 'published' && r.rollback_source_revision_id && staleIds.has(r.rollback_source_revision_id)
+            ? { ...r, rollback_source_revision_id: null }
+            : r
+        ));
     };
 
     const origFetch = window.__origFetch ?? window.fetch.bind(window);
@@ -311,6 +328,10 @@ try {
       if (p.endsWith('/rest/v1/rpc/publish_editor_draft') && method === 'POST') {
         const body = parseJsonBody(init);
         db.rpcCalls.push('publish_editor_draft');
+        if (db.failNextPublishRpc) {
+          db.failNextPublishRpc = false;
+          return json({ message: 'Simulated network drop on publish RPC' }, 500);
+        }
         const currentPub = currentPublishedRevision();
         if (currentPub !== body.p_expected_published_revision) {
           return json({ code: 'PT409', message: 'The Published revision changed while this Draft was being prepared.' }, 409);
@@ -346,6 +367,7 @@ try {
           rollback_source_revision_id: null
         };
         db.site_revisions.push(publishedRow);
+        prunePublishedExcessMock();
         return json([publishedRow]);
       }
 
@@ -385,7 +407,78 @@ try {
           rollback_source_revision_id: target.id
         };
         db.site_revisions.push(rolledRow);
+        prunePublishedExcessMock();
         return json([rolledRow]);
+      }
+
+      if (p.endsWith('/rest/v1/rpc/discard_editor_draft') && method === 'POST') {
+        const body = parseJsonBody(init);
+        db.rpcCalls.push('discard_editor_draft');
+        db.site_revisions = db.site_revisions.filter((r) => !(r.status === 'draft' && r.id === body.p_draft_id));
+        return json(null);
+      }
+
+      if (p.endsWith('/rest/v1/rpc/list_referenced_storage_paths') && method === 'POST') {
+        db.rpcCalls.push('list_referenced_storage_paths');
+        if (db.failReferencedRpc) return json({ message: 'Simulated referenced paths failure' }, 500);
+        const referenced = new Set();
+        for (const rev of db.site_revisions) {
+          for (const ref of rev.snapshot?.media?.references ?? []) {
+            if (ref?.storagePath) referenced.add(ref.storagePath);
+            if (ref?.uri) referenced.add(ref.uri);
+          }
+        }
+        for (const asset of db.media_assets) {
+          if (asset?.storage_path) referenced.add(asset.storage_path);
+          if (asset?.source_url) referenced.add(asset.source_url);
+        }
+        for (const ci of db.certificate_images) {
+          if (ci?.storagePath) referenced.add(ci.storagePath);
+        }
+        return json([...referenced].sort());
+      }
+
+      if (p === '/storage/v1/object/list/portfolio-media' && method === 'POST') {
+        const body = parseJsonBody(init) ?? {};
+        const prefix = String(body.prefix || '').split('/').filter(Boolean).join('/');
+        const directPrefix = prefix ? prefix + '/' : '';
+        const folders = new Set();
+        const files = [];
+        for (const [objPath, obj] of db.storage.entries()) {
+          if (!objPath.startsWith(directPrefix)) continue;
+          const rest = objPath.slice(directPrefix.length);
+          const slashIdx = rest.indexOf('/');
+          if (slashIdx >= 0) {
+            folders.add(rest.slice(0, slashIdx));
+          } else if (rest) {
+            const iso = obj.created_at || new Date().toISOString();
+            files.push({
+              name: rest,
+              id: 'id-' + objPath,
+              created_at: iso,
+              updated_at: iso,
+              metadata: { size: obj.bytes?.byteLength ?? 16, mimetype: obj.mimeType || 'image/webp' }
+            });
+          }
+        }
+        return json([
+          ...[...folders].sort().map((name) => ({ name, id: null, created_at: null, metadata: null })),
+          ...files.sort((a, b) => a.name.localeCompare(b.name))
+        ]);
+      }
+
+      if (p === '/storage/v1/object/portfolio-media' && method === 'DELETE') {
+        const body = parseJsonBody(init) ?? {};
+        const prefixes = Array.isArray(body.prefixes) ? body.prefixes : [];
+        db.storageDeletes.push([...prefixes]);
+        const removed = [];
+        for (const key of prefixes) {
+          if (db.storage.has(key)) {
+            db.storage.delete(key);
+            removed.push({ name: key });
+          }
+        }
+        return json(removed);
       }
 
       if (p.endsWith('/rest/v1/rpc/get_active_published_snapshot')) {
@@ -609,16 +702,186 @@ try {
     `Guest Home after Rollback did not hydrate #5: ${JSON.stringify(guestAfterRollback)}`
   )
 
+  // Step 7: Auto-Prune > 5 Published Revisions + Post-Publish Storage Cleanup + Manage Media & Draft Discard Isolation
+  const retentionCheck = await evaluate(`(async () => {
+    const repoMod = await import('/src/repositories/editorRevisionRepository.ts');
+    const mediaRepo = await import('/src/repositories/mediaRepository.ts');
+    const snapshotMod = await import('/src/editor/editorSnapshot.ts');
+    const siteMod = await import('/src/data/default/site.ts');
+    const db = window.__rollbackFixMock;
+
+    // 7a. InMemory parity check: 7 publishes + rollback keeps max 5 published and preserves drafts
+    const memRepo = new repoMod.InMemoryEditorRevisionRepository('retention-admin');
+    const memBase = snapshotMod.createEditorSnapshot(siteMod.createDefaultSiteSnapshot());
+    let expectedPub = null;
+    for (let idx = 1; idx <= 7; idx++) {
+      const s = structuredClone(memBase);
+      s.content.portfolio.title = 'Mem Rev ' + idx;
+      const d = await memRepo.saveDraft({ snapshot: s, mediaReferences: [], expectedBaseRevision: expectedPub, createNew: true });
+      const p = await memRepo.publishDraft({ draftRevisionId: d.revision.id, expectedPublishedRevision: expectedPub, expectedDraftLockVersion: d.revision.lock_version });
+      expectedPub = p.revision_number;
+    }
+    const memHistoryAfter7 = await memRepo.getHistory();
+    const memTargetOldest = memHistoryAfter7.find((r) => r.revision_number === 3);
+    const memRb = await memRepo.rollbackRevision({ targetRevisionId: memTargetOldest.id, expectedPublishedRevision: expectedPub });
+    const memHistoryAfterRb = await memRepo.getHistory();
+
+    // 7b. Supabase pipeline check: protect Manage Media, Cert Docs, Drafts, & active <=5 Published while auto-deleting pruned >5 Storage files
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 5, 6, 7, 8]);
+    const nowIso = new Date().toISOString();
+    db.media_assets.push(
+      { id: 'lib-1', storage_path: 'draft/library/manage-stock.webp', source_url: null },
+      { id: 'lib-doc-1', storage_path: 'draft/library/documents/cert-stock.webp', source_url: null }
+    );
+    db.certificate_images.push({ storagePath: 'published/certificates/cert-keep.webp' });
+    db.storage.set('draft/library/manage-stock.webp', { bytes: pngBytes, mimeType: 'image/webp', created_at: nowIso });
+    db.storage.set('draft/library/documents/cert-stock.webp', { bytes: pngBytes, mimeType: 'image/webp', created_at: nowIso });
+    db.storage.set('published/certificates/cert-keep.webp', { bytes: pngBytes, mimeType: 'image/webp', created_at: nowIso });
+
+    const activePubBefore = (await repoMod.editorPublishRepository.getHistory())[0];
+    let curPub = activePubBefore.revision_number;
+    const rev1Path = (await repoMod.editorPublishRepository.getHistory()).find((r) => r.revision_number === 2)?.snapshot.media.references[0]?.storagePath;
+    const rev2Path = (await repoMod.editorPublishRepository.getHistory()).find((r) => r.revision_number === 3)?.snapshot.media.references[0]?.storagePath;
+
+    // Currently DB has 3 published rows: [2, 3, 5] where rev 5 is a Rollback that shares rev 2's storage path (rev1Path).
+    // Publish 3 more (steps 6..8 -> [3, 5, 7, 9, 11]): rev 2 prunes, YET rev1Path stays PROTECTED because active Rollback #5 still uses it!
+    // Publish 2 more (steps 9..10 -> [7, 9, 11, 13, 15]): now rev 3 & rev 5 ALSO prune -> BOTH rev1Path and rev2Path are deleted cleanly from Storage!
+    let lastDraftId = null;
+    let rev1ProtectedWhileRollback5Alive = false;
+    for (let step = 6; step <= 10; step++) {
+      const f = new File([new Blob([pngBytes], { type: 'image/png' })], 'pub-' + step + '.png', { type: 'image/png' });
+      const staged = await repoMod.editorDraftRepository.uploadDraftMedia(f, 'scope-' + step);
+      const snap = structuredClone(memBase);
+      snap.content.portfolio.title = 'Pipeline Rev ' + step;
+      const pRef = snap.media.references.find((r) => r.assetId === 'media-profile-primary');
+      if (pRef) {
+        pRef.uri = staged.storagePath;
+        pRef.bucket = 'portfolio-media';
+        pRef.storagePath = staged.storagePath;
+        pRef.mimeType = 'image/png';
+      }
+      const d = await repoMod.editorDraftRepository.saveDraft({ snapshot: snap, mediaReferences: [staged], expectedBaseRevision: curPub, createNew: true });
+      lastDraftId = d.revision.id;
+      const p = await repoMod.editorPublishRepository.publishDraft({
+        draftRevisionId: d.revision.id,
+        expectedPublishedRevision: curPub,
+        expectedDraftLockVersion: d.revision.lock_version,
+        note: 'pipeline ' + step
+      });
+      curPub = p.revision_number;
+      if (step === 8) {
+        rev1ProtectedWhileRollback5Alive = Boolean(rev1Path) && db.storage.has(rev1Path);
+      }
+    }
+
+    // Also test fail-closed guard on cleanupPrunedPublishedStorageObjects when RPC fails
+    db.failReferencedRpc = true;
+    let failClosedCaught = false;
+    try {
+      await mediaRepo.cleanupPrunedPublishedStorageObjects({ pruneCandidatePaths: ['published/certificates/cert-keep.webp'] });
+    } catch {
+      failClosedCaught = true;
+    }
+    db.failReferencedRpc = false;
+
+    // Also test discarding a draft leaves Manage Media & Storage untouched
+    const draftsBeforeDiscard = await repoMod.editorDraftRepository.countDrafts();
+    await repoMod.editorDraftRepository.discardDraft(lastDraftId);
+    const draftsAfterDiscard = await repoMod.editorDraftRepository.countDrafts();
+
+    // Also test publish failure rollback: if publish_editor_draft RPC fails, copied published/<attemptId>/* is deleted immediately
+    const failPng = new File([new Blob([pngBytes], { type: 'image/png' })], 'pub-fail.png', { type: 'image/png' });
+    const failStaged = await repoMod.editorDraftRepository.uploadDraftMedia(failPng, 'scope-fail');
+    const failSnap = structuredClone(memBase);
+    failSnap.content.portfolio.title = 'Pipeline Fail Test';
+    const failPRef = failSnap.media.references.find((r) => r.assetId === 'media-profile-primary');
+    if (failPRef) {
+      failPRef.uri = failStaged.storagePath;
+      failPRef.bucket = 'portfolio-media';
+      failPRef.storagePath = failStaged.storagePath;
+      failPRef.mimeType = 'image/png';
+    }
+    const failDraft = await repoMod.editorDraftRepository.saveDraft({ snapshot: failSnap, mediaReferences: [failStaged], expectedBaseRevision: curPub, createNew: true });
+    const storageKeysBeforeFailedPublish = [...db.storage.keys()].sort();
+    db.failNextPublishRpc = true;
+    let failedPublishCleanedAttempt = false;
+    try {
+      await repoMod.editorPublishRepository.publishDraft({
+        draftRevisionId: failDraft.revision.id,
+        expectedPublishedRevision: curPub,
+        expectedDraftLockVersion: failDraft.revision.lock_version,
+        note: 'expected fail'
+      });
+    } catch {
+      const storageKeysAfterFailedPublish = [...db.storage.keys()].sort();
+      failedPublishCleanedAttempt = JSON.stringify(storageKeysAfterFailedPublish) === JSON.stringify(storageKeysBeforeFailedPublish);
+    }
+    db.failNextPublishRpc = false;
+    await repoMod.editorDraftRepository.discardDraft(failDraft.revision.id);
+
+    const remainingPublished = db.site_revisions.filter((r) => r.status === 'published').map((r) => r.revision_number).sort((a, b) => a - b);
+    const latestPubPath = (await repoMod.editorPublishRepository.getHistory())[0]?.snapshot.media.references[0]?.storagePath;
+    return {
+      memCount7: memHistoryAfter7.length,
+      memNums7: memHistoryAfter7.map((r) => r.revision_number).sort((a, b) => a - b),
+      memCountRb: memHistoryAfterRb.length,
+      memRbSourceNulled: memHistoryAfterRb.find((r) => r.revision_number === memRb.revision_number)?.rollback_source_revision_id === null,
+      memDraftsIntact: (await memRepo.countDrafts()) === 7,
+      dbRemainingPublishedCount: remainingPublished.length,
+      dbRemainingPublishedNums: remainingPublished,
+      rev1ProtectedWhileRollback5Alive,
+      prunedRev1StorageDeleted: Boolean(rev1Path) && !db.storage.has(rev1Path),
+      prunedRev2StorageDeleted: Boolean(rev2Path) && !db.storage.has(rev2Path),
+      latestPubStorageKept: Boolean(latestPubPath) && db.storage.has(latestPubPath),
+      manageMediaKept: db.storage.has('draft/library/manage-stock.webp') && db.storage.has('draft/library/documents/cert-stock.webp'),
+      certDocKept: db.storage.has('published/certificates/cert-keep.webp'),
+      mediaAssetsRowCount: db.media_assets.length,
+      failClosedCaught,
+      failedPublishCleanedAttempt,
+      draftDiscardedOnly: draftsBeforeDiscard - draftsAfterDiscard === 1 && db.storage.has('draft/library/manage-stock.webp'),
+      deletedBatches: db.storageDeletes
+    };
+  })()`)
+
+  assert(
+    retentionCheck.memCount7 === 5
+      && JSON.stringify(retentionCheck.memNums7) === JSON.stringify([3, 4, 5, 6, 7])
+      && retentionCheck.memCountRb === 5
+      && retentionCheck.memRbSourceNulled === true
+      && retentionCheck.memDraftsIntact === true
+      && retentionCheck.dbRemainingPublishedCount === 5
+      && JSON.stringify(retentionCheck.dbRemainingPublishedNums) === JSON.stringify([7, 9, 11, 13, 15])
+      && retentionCheck.rev1ProtectedWhileRollback5Alive === true
+      && retentionCheck.prunedRev1StorageDeleted === true
+      && retentionCheck.prunedRev2StorageDeleted === true
+      && retentionCheck.latestPubStorageKept === true
+      && retentionCheck.manageMediaKept === true
+      && retentionCheck.certDocKept === true
+      && retentionCheck.mediaAssetsRowCount === 2
+      && retentionCheck.failClosedCaught === true
+      && retentionCheck.failedPublishCleanedAttempt === true
+      && retentionCheck.draftDiscardedOnly === true,
+    `Published retention & Manage Media isolation check failed: ${JSON.stringify(retentionCheck)}`
+  )
+
   assert(runtimeExceptions.length === 0, `Uncaught browser exceptions: ${runtimeExceptions.join(' | ')}`)
   assert(!viteErrors.toLowerCase().includes('error'), `Vite stderr errors: ${viteErrors}`)
   assert(!browserErrors.includes('FATAL'), `Chromium fatal errors: ${browserErrors}`)
 
   console.log(JSON.stringify({
     status: 'PASS',
-    scope: 'Finding #6 rollback numbering & publishDraft Storage path',
+    scope: 'Finding #6 rollback numbering, max-5 published auto-prune & Manage Media isolation',
     inMemory: inMemoryResult,
     pipeline: { draft1: pipelineData.draft1Rev, pub1: pipelineData.pubOneRev, pub2: pipelineData.pubTwoRev, draft4: pipelineData.draft4Rev },
     rollback: { activeRev: postRollback.activeRev, uniqueRevisionCount: postRollback.uniqueRevisionCount, conflictCaught: postRollback.conflictCaught },
+    retention: {
+      memNums7: retentionCheck.memNums7,
+      dbRemainingPublishedNums: retentionCheck.dbRemainingPublishedNums,
+      prunedRev1StorageDeleted: retentionCheck.prunedRev1StorageDeleted,
+      manageMediaKept: retentionCheck.manageMediaKept,
+      certDocKept: retentionCheck.certDocKept,
+      failClosedCaught: retentionCheck.failClosedCaught
+    },
     storageAttemptUuidPaths: pipelineData.pubOnePaths.length
   }))
 } finally {
