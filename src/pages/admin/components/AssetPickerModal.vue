@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { Search, X } from 'lucide-vue-next'
-import { EDITOR_IMAGE_FILE_ACCEPT, isCertificateDocumentAsset, validateMediaUploadFile } from '../../../lib/mediaUploadRules'
+import { EDITOR_IMAGE_FILE_ACCEPT, VIDEO_MEDIA_FILE_ACCEPT, isCertificateDocumentAsset, validateMediaUploadFile } from '../../../lib/mediaUploadRules'
 import { useMediaLibraryStore } from '../../../stores/mediaLibrary'
 import type { MediaLibraryAsset, MediaLibraryFilter } from '../../../types/mediaLibrary'
 import AssetVirtualGrid from './AssetVirtualGrid.vue'
@@ -11,7 +11,7 @@ const props = withDefaults(defineProps<{
   targetLabel?: string
   currentAssetId?: string | null
   mode?: 'insert' | 'replace' | 'browse'
-  category?: 'image' | 'document'
+  category?: 'image' | 'document' | 'video'
   allowUpload?: boolean
   centered?: boolean
   eyebrow?: string
@@ -57,6 +57,7 @@ const assets = computed(() => library
   .queryAssets({ search: search.value, filter: filter.value, sort: 'newest' })
   .filter((asset) => {
     if (props.category === 'document') return isCertificateDocumentAsset(asset)
+    if (props.category === 'video') return asset.mimeType.startsWith('video/')
     return props.mode === 'browse' || (asset.mimeType.startsWith('image/') && !isCertificateDocumentAsset(asset))
   }))
 const selectedAsset = computed(() => assets.value.find((asset) => asset.id === selectedId.value) ?? library.assets.find((asset) => asset.id === selectedId.value) ?? null)
@@ -86,11 +87,12 @@ function applyAsset(asset = selectedAsset.value): void {
 }
 
 async function handlePickerFileUpload(file: File): Promise<void> {
+  if (uploading.value || library.mutating) return
   uploadError.value = ''
   uploading.value = true
   try {
-    validateMediaUploadFile(file, 'image')
-    const asset = await library.upload(file)
+    validateMediaUploadFile(file, props.category === 'video' ? 'video' : 'image')
+    const asset = await library.upload(file, props.category === 'video' ? { category: 'video' } : {})
     // Add to Media Library only; user explicitly adds it to the Editor via Add Image / double-click.
     search.value = ''
     filter.value = 'all'
@@ -173,8 +175,9 @@ watch(assets, (nextAssets) => {
           :primary-id="selectedId"
           :busy="library.loading"
           :show-upload-card="allowUpload && mode !== 'browse'"
-          :uploading="uploading"
-          :upload-accept="EDITOR_IMAGE_FILE_ACCEPT"
+          :uploading="uploading || library.mutating"
+          :upload-progress="library.uploadProgress"
+          :upload-accept="props.category === 'video' ? VIDEO_MEDIA_FILE_ACCEPT : EDITOR_IMAGE_FILE_ACCEPT"
           @select="selectAsset($event)"
           @activate="applyAsset($event)"
           @favorite="library.toggleFavorite($event.id)"

@@ -88,6 +88,7 @@ function clearObjectScope(root: HTMLElement, objectId: string): void {
   for (const animation of scope.animations) animation.cancel()
   scope.animations.clear()
   for (const element of scope.elements) {
+    delete element.dataset.animationBoundSignature
     delete element.dataset.animationEntrance
     delete element.dataset.animationHover
     delete element.dataset.animationClick
@@ -126,7 +127,8 @@ function animationTiming(
   context: MotionEffectContext,
   effect: MotionEffectDefinition<string>,
   extraDelay = 0,
-  forceSingleIteration = false
+  forceSingleIteration = false,
+  fillOverride?: FillMode
 ): KeyframeAnimationOptions {
   return {
     duration: Math.max(1, settings.durationMs ?? 300),
@@ -134,7 +136,7 @@ function animationTiming(
     easing: effect.easing?.(context) ?? settings.easing ?? 'ease',
     iterations: forceSingleIteration ? 1 : configuration.loop ? Infinity : 1,
     direction: configuration.direction,
-    fill: configuration.fillMode
+    fill: fillOverride ?? configuration.fillMode
   }
 }
 
@@ -149,7 +151,8 @@ function playEffect(
   extraDelay = 0,
   reverse = false,
   forceSingleIteration = false,
-  contextOverride?: MotionEffectContext
+  contextOverride?: MotionEffectContext,
+  fillOverride?: FillMode
 ): Animation | null {
   if (!effect) return null
   const context = contextOverride ?? effectContext(element, snapshot, objectId)
@@ -160,10 +163,17 @@ function playEffect(
     previous.cancel()
     scope.animations.delete(previous)
   }
-  const animation = element.animate(reverse ? [...frames].reverse() : frames, animationTiming(settings, configuration, context, effect, extraDelay, forceSingleIteration))
+  const animation = element.animate(reverse ? [...frames].reverse() : frames, animationTiming(settings, configuration, context, effect, extraDelay, forceSingleIteration, fillOverride))
   scope.animations.add(animation)
   const release = () => scope.animations.delete(animation)
   animation.addEventListener('cancel', release, { once: true })
+  // Never trap an element permanently invisible when a single-run reveal plays in reverse.
+  if (!configuration.loop && !reverse && (configuration.direction === 'reverse' || configuration.direction === 'alternate-reverse')) {
+    animation.addEventListener('finish', () => {
+      animation.cancel()
+      release()
+    }, { once: true })
+  }
   return animation
 }
 
@@ -179,6 +189,10 @@ function delayed(scope: AnimationObjectScope, callback: () => void, delay: numbe
   scope.timers.add(timer)
 }
 
+function animationConfigSignature(settings: AnimationSettings | undefined, breakpoint: ResponsiveBreakpoint): string {
+  return `${breakpoint}|${settings?.enabled ? 1 : 0}|${settings?.name ?? ''}|${settings?.durationMs ?? ''}|${settings?.delayMs ?? ''}|${settings?.easing ?? ''}`
+}
+
 function playEntrance(
   scope: AnimationObjectScope,
   element: HTMLElement,
@@ -188,11 +202,13 @@ function playEntrance(
   configuration: AnimationConfiguration,
   extraDelay = 0,
   force = false,
-  context?: MotionEffectContext
+  context?: MotionEffectContext,
+  signature = ''
 ): Animation | null {
   if (configuration.entrance === 'none') return null
-  if (!force && configuration.playOnce && element.dataset.animationEntrancePlayed === 'true') return null
-  if (configuration.playOnce) element.dataset.animationEntrancePlayed = 'true'
+  const playedKey = signature || 'true'
+  if (!force && configuration.playOnce && element.dataset.animationEntrancePlayed === playedKey) return null
+  if (configuration.playOnce) element.dataset.animationEntrancePlayed = playedKey
   return playEffect(scope, element, snapshot, objectId, settings, configuration, entranceEffectRegistry.find((effect) => effect.id === configuration.entrance), extraDelay, false, force, context)
 }
 
@@ -204,10 +220,17 @@ function playText(
   settings: AnimationSettings,
   configuration: AnimationConfiguration,
   extraDelay = 0,
-  context?: MotionEffectContext
+  context?: MotionEffectContext,
+  force = false,
+  signature = ''
 ): Animation | null {
   if (configuration.text === 'none') return null
-  return playEffect(scope, element, snapshot, objectId, settings, configuration, textEffectRegistry.find((effect) => effect.id === configuration.text), extraDelay, false, true, context)
+  const playedKey = signature || 'true'
+  if (!force && configuration.playOnce && element.dataset.animationTextPlayed === playedKey) return null
+  if (configuration.playOnce) element.dataset.animationTextPlayed = playedKey
+  const hasWaitingDelay = ((settings.delayMs ?? 0) + extraDelay) > 0 && (configuration.entrance !== 'none' || configuration.scroll !== 'none')
+  const fillOverride = hasWaitingDelay ? (configuration.fillMode === 'none' ? 'none' : 'forwards') : undefined
+  return playEffect(scope, element, snapshot, objectId, settings, configuration, textEffectRegistry.find((effect) => effect.id === configuration.text), extraDelay, false, true, context, fillOverride)
 }
 
 function attachHover(
@@ -287,7 +310,8 @@ function attachScroll(
   snapshot: EditorSnapshot,
   objectId: string,
   settings: AnimationSettings,
-  configuration: AnimationConfiguration
+  configuration: AnimationConfiguration,
+  signature = ''
 ): void {
   if (configuration.scroll === 'none') return
   if (configuration.scroll === 'parallax') {
@@ -296,17 +320,45 @@ function attachScroll(
   }
   const effect = scrollEffectRegistry.find((candidate) => candidate.id === configuration.scroll)
   if (!effect) return
+  const playedKey = signature || 'true'
+  if (configuration.scrollPlayback === 'once' && element.dataset.animationScrollPlayed === playedKey) return
   if (typeof IntersectionObserver === 'undefined') {
+    if (configuration.scrollPlayback === 'once') element.dataset.animationScrollPlayed = playedKey
     playEffect(scope, element, snapshot, objectId, settings, configuration, effect, 0, false, true)
     return
   }
+  const rect = element.getBoundingClientRect()
+  const viewportHeight = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 900)
+  const viewportWidth = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1440)
+  const effectiveOffset = Math.min(configuration.scrollOffset, Math.round(viewportHeight * 0.12))
+  const observableHeight = Math.max(1, viewportHeight - effectiveOffset)
+  const effectiveThreshold = rect.height > 0
+    ? Math.min(configuration.scrollThreshold, Math.max(0.01, (observableHeight * configuration.scrollThreshold) / Math.max(rect.height, observableHeight)))
+    : configuration.scrollThreshold
+  const initiallyVisible = (rect.top < viewportHeight && rect.bottom > 0 && rect.left < viewportWidth && rect.right > 0)
+    || (rect.width === 0 && rect.height === 0)
+    || rect.left < -1000
   let active: Animation | null = null
+  const triggerScrollEffect = () => {
+    if (configuration.scrollPlayback === 'once') element.dataset.animationScrollPlayed = playedKey
+    active?.cancel()
+    active = playEffect(scope, element, snapshot, objectId, settings, configuration, effect, 0, false, true)
+  }
+  if (initiallyVisible) {
+    if (configuration.scrollPlayback === 'once') element.dataset.animationScrollPlayed = playedKey
+    if (configuration.entrance === 'none') triggerScrollEffect()
+    if (configuration.scrollPlayback === 'once') return
+  }
+  let skipInitialIntersect = initiallyVisible
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (entry.target !== element) continue
+      if (skipInitialIntersect) {
+        skipInitialIntersect = false
+        continue
+      }
       if (entry.isIntersecting) {
-        active?.cancel()
-        active = playEffect(scope, element, snapshot, objectId, settings, configuration, effect, 0, false, true)
+        triggerScrollEffect()
         if (configuration.scrollPlayback === 'once') observer.unobserve(element)
       } else if (configuration.scrollPlayback === 'replay') {
         active?.cancel()
@@ -314,8 +366,8 @@ function attachScroll(
       }
     }
   }, {
-    threshold: configuration.scrollThreshold,
-    rootMargin: `0px 0px -${configuration.scrollOffset}px 0px`
+    threshold: effectiveThreshold,
+    rootMargin: `0px 0px -${effectiveOffset}px 0px`
   })
   observer.observe(element)
   scope.cleanups.push(() => observer.disconnect())
@@ -339,7 +391,7 @@ function previewTracks(
     return delay
   }
   if (configuration.entrance !== 'none') playEntrance(scope, element, snapshot, objectId, settings, configuration, nextDelay(), true, context)
-  if (configuration.text !== 'none') playText(scope, element, snapshot, objectId, settings, configuration, nextDelay(), context)
+  if (configuration.text !== 'none') playText(scope, element, snapshot, objectId, settings, configuration, nextDelay(), context, true)
   const hover = hoverEffectRegistry.find((effect) => effect.id === configuration.hover)
   if (hover) playEffect(scope, element, snapshot, objectId, settings, configuration, hover, nextDelay(), false, true, context)
   const click = clickEffectRegistry.find((effect) => effect.id === configuration.click)
@@ -360,17 +412,18 @@ function triggerEntranceWhenVisible(
   snapshot: EditorSnapshot,
   objectId: string,
   settings: AnimationSettings | undefined,
-  configuration: AnimationConfiguration
+  configuration: AnimationConfiguration,
+  signature = ''
 ): void {
   const trigger = () => {
     if (configuration.timelineMode === 'sequential') {
-      playEntrance(scope, element, snapshot, objectId, settings ?? {}, configuration)
+      playEntrance(scope, element, snapshot, objectId, settings ?? {}, configuration, 0, false, undefined, signature)
       if (configuration.text !== 'none') {
-        playText(scope, element, snapshot, objectId, settings ?? {}, configuration, (settings?.durationMs ?? 300) + configuration.timelineDelay)
+        playText(scope, element, snapshot, objectId, settings ?? {}, configuration, (settings?.durationMs ?? 300) + configuration.timelineDelay, undefined, false, signature)
       }
     } else {
-      playEntrance(scope, element, snapshot, objectId, settings ?? {}, configuration, configuration.timelineDelay)
-      playText(scope, element, snapshot, objectId, settings ?? {}, configuration, configuration.timelineDelay)
+      playEntrance(scope, element, snapshot, objectId, settings ?? {}, configuration, configuration.timelineDelay, false, undefined, signature)
+      playText(scope, element, snapshot, objectId, settings ?? {}, configuration, configuration.timelineDelay, undefined, false, signature)
     }
   }
 
@@ -408,19 +461,38 @@ export function applyAnimationObject(
   objectId: string,
   options: AnimationRuntimeOptions = {}
 ): void {
-  clearObjectScope(root, objectId)
-  if (resolveFixedUxPolicy(objectId)?.excludedCapabilities?.includes('animation')) return
+  if (resolveFixedUxPolicy(objectId)?.excludedCapabilities?.includes('animation')) {
+    clearObjectScope(root, objectId)
+    return
+  }
   const breakpoint = options.breakpoint ?? responsiveBreakpointForWidth(resolveBreakpointWidth(root))
   const settings = effectiveSettings(snapshot, objectId, breakpoint)
   const disabled = animationsGloballyDisabled(snapshot)
   const reduced = options.respectReducedMotion !== false && prefersReducedMotion()
   root.dataset.animationsDisabled = disabled ? 'global' : reduced ? 'reduced-motion' : 'false'
-  if (disabled || reduced || !hasAnimation(settings)) return
+  if (disabled || reduced || !hasAnimation(settings)) {
+    clearObjectScope(root, objectId)
+    return
+  }
+  const element = resolveSnapshotObjectDomTarget(root, snapshot, objectId)
+  const signature = animationConfigSignature(settings, breakpoint)
+  const existingScope = scopes.get(root)?.objects.get(objectId)
+  // Keep active/completed animations untouched across repeated DOM reapply passes on the same node & config.
+  if (
+    options.autoplayEntrance !== false
+    && element
+    && element.isConnected
+    && existingScope?.elements.has(element)
+    && element.dataset.animationBoundSignature === signature
+  ) {
+    return
+  }
+  clearObjectScope(root, objectId)
   const configuration = decodeAnimationConfiguration(settings?.name)
   const scope = objectScopeFor(root, objectId)
-  const element = resolveSnapshotObjectDomTarget(root, snapshot, objectId)
   if (element) {
     scope.elements.add(element)
+    element.dataset.animationBoundSignature = signature
     element.dataset.animationEntrance = configuration.entrance
     element.dataset.animationHover = configuration.hover
     element.dataset.animationClick = configuration.click
@@ -428,9 +500,9 @@ export function applyAnimationObject(
     element.dataset.animationText = configuration.text
     if (configuration.hover !== 'none') attachHover(scope, element, snapshot, objectId, settings ?? {}, configuration)
     if (configuration.click !== 'none') attachClick(scope, element, snapshot, objectId, settings ?? {}, configuration)
-    if (configuration.scroll !== 'none') attachScroll(scope, element, snapshot, objectId, settings ?? {}, configuration)
+    if (configuration.scroll !== 'none') attachScroll(scope, element, snapshot, objectId, settings ?? {}, configuration, signature)
     if (options.autoplayEntrance !== false) {
-      triggerEntranceWhenVisible(scope, element, snapshot, objectId, settings ?? {}, configuration)
+      triggerEntranceWhenVisible(scope, element, snapshot, objectId, settings ?? {}, configuration, signature)
     }
   }
 }
@@ -440,12 +512,22 @@ export function applyAnimationRuntime(
   snapshot: EditorSnapshot,
   options: AnimationRuntimeOptions = {}
 ): void {
-  restoreAnimationRuntime(root)
   const disabled = animationsGloballyDisabled(snapshot)
   const reduced = options.respectReducedMotion !== false && prefersReducedMotion()
   root.dataset.animationsDisabled = disabled ? 'global' : reduced ? 'reduced-motion' : 'false'
-  if (disabled || reduced) return
-  for (const entity of snapshotObjectReferences(snapshot)) applyAnimationObject(root, snapshot, entity.entityId, options)
+  if (disabled || reduced) {
+    restoreAnimationRuntime(root)
+    return
+  }
+  const refs = snapshotObjectReferences(snapshot)
+  const activeIds = new Set(refs.map((entity) => entity.entityId))
+  const existingObjects = scopes.get(root)?.objects
+  if (existingObjects) {
+    for (const staleId of [...existingObjects.keys()]) {
+      if (!activeIds.has(staleId)) clearObjectScope(root, staleId)
+    }
+  }
+  for (const entity of refs) applyAnimationObject(root, snapshot, entity.entityId, options)
 }
 
 export function previewAnimation(

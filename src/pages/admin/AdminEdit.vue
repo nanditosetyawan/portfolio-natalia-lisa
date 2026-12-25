@@ -29,6 +29,7 @@ import PropertyControl from './components/PropertyControl.vue'
 import PropertyInputControl from './components/property-controls/PropertyInputControl.vue'
 import EditorObjectNavigator from './components/EditorObjectNavigator.vue'
 import AssetPickerModal from './components/AssetPickerModal.vue'
+import FramePickerModal, { type FrameApplyPayload } from './components/FramePickerModal.vue'
 import DesignSystemPanel from './components/DesignSystemPanel.vue'
 import ElementsPickerPanel, { type ElementsSectionOption } from './components/ElementsPickerPanel.vue'
 import { useEditorStore } from '../../stores/editor'
@@ -36,6 +37,7 @@ import { useMediaLibraryStore } from '../../stores/mediaLibrary'
 import { useDesignSystemStore } from '../../stores/designSystem'
 import { useAuthStore } from '../../stores/auth'
 import { loadDefaultRuntimeTemplate } from '../../runtime/defaultRuntimeSnapshot'
+import { isVideoMediaSource } from '../../utils/videoMediaPlayer'
 import {
   editorPublishErrors,
   editorPublishStatus,
@@ -237,6 +239,14 @@ interface ResizeOverlayBox {
   scale: number
 }
 
+interface SelectionOverlayBox extends ResizeOverlayBox {
+  key: string
+  primary: boolean
+  locked: boolean
+  hidden: boolean
+  background: boolean
+}
+
 interface CornerResizeState {
   pointerId: number
   objectId: string
@@ -324,6 +334,9 @@ const editorReady = ref(false)
 const showOpenModal = ref(false)
 const showUnsavedModal = ref(false)
 const showAssetPicker = ref(false)
+const showMediaKindChoice = ref(false)
+const assetPickerCategory = ref<'image' | 'video'>('image')
+const showFramePicker = ref(false)
 const assetPickerMode = ref<AssetPickerMode>('insert')
 const assetPickerTargetObjectId = ref<string | null>(null)
 const assetPickerInsertionContext = ref<MediaInsertionContext | null>(null)
@@ -371,6 +384,7 @@ let selectionBoxMoved = false
 let selectionBoxAdditive = false
 let previewDrag: PreviewDragState | null = null
 const resizeOverlayBox = ref<ResizeOverlayBox | null>(null)
+const selectionOverlayBoxes = ref<SelectionOverlayBox[]>([])
 let cornerResize: CornerResizeState | null = null
 let handleRotate: HandleRotateState | null = null
 const liveRotateDraft = ref<{ objectId: string; deg: number } | null>(null)
@@ -1000,6 +1014,35 @@ function presentationForProperty(
   return presentation
 }
 
+const VIDEO_CANVAS_PROPERTY_KEYS = new Set([
+  'media.preview',
+  'media.replace',
+  'media.remove',
+  'media.width',
+  'media.height',
+  'media.aspectRatioLocked',
+  'media.positionX',
+  'media.positionY',
+  'media.rotate',
+  'layer.bringFront',
+  'layer.sendBack',
+  'animation.type',
+  'animation.duration',
+  'animation.delay',
+  'animation.ease',
+  'animation.playOnce',
+  'animation.preview',
+  'animation.globalDisabled'
+])
+
+const isSelectedCanvasVideo = computed(() => {
+  const entity = selectedEntity.value
+  if (!entity || !entity.ux?.dynamicInstance || entity.type !== 'Image') return false
+  const assignment = selectedMediaAssignment.value
+  const reference = assignment ? editor.draftSnapshot.media.references.find((candidate) => candidate.assetId === assignment.assetId) : undefined
+  return isVideoMediaSource(selectedPhotoArea.value?.source, reference?.mimeType)
+})
+
 const inspectorPanelProperties = computed<InspectorPanelProperty[]>(() => {
   const objectType = selectedEntity.value?.type
   if (!objectType) return []
@@ -1016,8 +1059,10 @@ const inspectorPanelProperties = computed<InspectorPanelProperty[]>(() => {
     return fontProperty ? readPanelValue(fontProperty) : ''
   })()
   const isDecoration = selectedEntity.value?.kind === 'decoration'
+  const restrictVideo = isSelectedCanvasVideo.value
   const result: InspectorPanelProperty[] = []
   for (const property of selectedPanelProperties.value) {
+    if (restrictVideo && !VIDEO_CANVAS_PROPERTY_KEYS.has(property.metadata.propertyKey)) continue
     const resolvedPresentation = presentationForProperty(property.metadata, objectType, ux, isDecoration)
     const presentation = resolvedPresentation.adapter === 'font-family'
       ? { ...resolvedPresentation, options: inspectorFontOptions(readPanelValue(property)) }
@@ -1668,7 +1713,7 @@ function reapplyPreviewSnapshotDom(): void {
   try {
     applyEditorPreviewSnapshot(previewStage.value, { autoplayEntrance: false })
     setDesignThemeVariables()
-    decoratePreviewEntitiesDom(previewStage.value)
+    decoratePreviewEntities()
   } finally {
     reapplyingPreviewDom = false
   }
@@ -2377,8 +2422,11 @@ function isPanelPropertyApplicable(property: PanelProperty): boolean {
     )
   }
   if (property.metadata.databaseMapping.kind === 'action'
-    && ['remove-media', 'duplicate-media-reference', 'reveal-media-library'].includes(property.metadata.databaseMapping.action)
+    && ['duplicate-media-reference', 'reveal-media-library'].includes(property.metadata.databaseMapping.action)
     && !selectedMediaAssignment.value) return false
+  if (property.metadata.databaseMapping.kind === 'action'
+    && property.metadata.databaseMapping.action === 'remove-media'
+    && !selectedMediaAssignment.value && !selectedPhotoArea.value) return false
   if (property.metadata.databaseMapping.kind === 'action'
     && ['upload-media', 'choose-media'].includes(property.metadata.databaseMapping.action)
     && mediaInsertionAvailabilityError()) return false
@@ -2538,6 +2586,7 @@ const propertyButtonActionHandlers: Partial<Record<PropertyAction, (property: Pa
   'choose-media': () => openMediaAssetPicker('insert'),
   'replace-media': () => openMediaAssetPicker('replace'),
   'remove-media': (property) => removeSelectedMedia(property.metadata.commandType),
+  'choose-frame': () => { showFramePicker.value = true },
   'duplicate-media-reference': (property) => duplicateSelectedMediaReference(property.metadata.commandType),
   'reveal-media-library': () => revealSelectedMedia(),
   'preview-animation': () => previewSelectedAnimation(false),
@@ -2863,6 +2912,12 @@ function openMediaAssetPicker(mode: AssetPickerMode): void {
     assetPickerInsertionContext.value = null
   }
   assetPickerMode.value = mode
+  showMediaKindChoice.value = true
+}
+
+function chooseMediaKind(kind: 'image' | 'video'): void {
+  showMediaKindChoice.value = false
+  assetPickerCategory.value = kind
   showAssetPicker.value = true
   refreshMediaLibraryForPicker()
 }
@@ -2886,7 +2941,14 @@ async function removeSelectedMedia(commandType: EditorCommandType): Promise<void
   const entity = selectedEntity.value
   const target = selectedPhotoArea.value
   const assignment = selectedMediaAssignment.value
-  if (!entity || !target || !assignment) return
+  if (!entity || !target) return
+  if (!assignment) {
+    setObjectHidden(entity.id, true)
+    clearSelection()
+    saveStatus.value = `Frame ${entity.label} disembunyikan dari halaman.`
+    productFeedback.success('Frame disembunyikan', 'Frame kosong disembunyikan dari halaman. Anda bisa memunculkannya kembali lewat panel Layers.')
+    return
+  }
   if (isDynamicInstance(editor.draftSnapshot, entity.id)) {
     const accepted = await productFeedback.confirm({
       title: 'Remove this image?',
@@ -2955,6 +3017,65 @@ async function removeSelectedMedia(commandType: EditorCommandType): Promise<void
 async function duplicateSelectedMediaReference(commandType: EditorCommandType): Promise<void> {
   void commandType
   await duplicateSelectedObjects()
+}
+
+async function applyFramePreset({ preset }: FrameApplyPayload): Promise<void> {
+  const context = createMediaInsertionContext()
+  if (!context) {
+    saveStatus.value = mediaInsertionAvailabilityError() || 'Select a page section first.'
+    showFramePicker.value = false
+    return
+  }
+  try {
+    assertCanInsertEditorInstance(editor.draftSnapshot, context.section)
+    const placeholderAssetId = `frame-placeholder-${preset.id}`
+    const result = insertImageInstanceChanges(editor.draftSnapshot, {
+      section: context.section,
+      reference: {
+        assetId: placeholderAssetId,
+        bucket: 'public',
+        storagePath: '',
+        uri: '/social-preview.webp',
+        mimeType: 'image/webp',
+        width: 600,
+        height: 450,
+        alt: `Frame ${preset.label}`
+      },
+      label: `Frame ${preset.label}`,
+      layout: context.layout,
+      objectPosition: '50% 50%'
+    })
+    const changes = [
+      ...result.changes,
+      { propertyPath: `media.styles.${result.instance.instanceId}.outlineEnabled`, nextValue: false },
+      { propertyPath: `media.styles.${result.instance.instanceId}.outlineWidth`, nextValue: 0 },
+      { propertyPath: `media.styles.${result.instance.instanceId}.borderRadius`, nextValue: preset.borderRadius },
+      { propertyPath: `backgrounds.${result.instance.instanceId}.boxShadow`, nextValue: '' }
+    ]
+    if (!editor.setProperties(result.instance.instanceId, changes, {
+      interaction: `Tambah Frame ${preset.label}`,
+      objectIds: [result.instance.instanceId],
+      instanceId: result.instance.instanceId
+    }, 'INSERT_INSTANCE')) return
+    mediaPreviewUrls.set(placeholderAssetId, '/social-preview.webp')
+    markEditorChanged()
+    await nextTick()
+    editor.registerObjects(editorEntities.value)
+    reconcileEditorInstances([result.instance.instanceId])
+    const el = preferredPreviewElement(result.instance.instanceId)
+    if (el) {
+      el.style.borderRadius = preset.borderRadius
+      el.style.clipPath = preset.clipPath
+    }
+    selectRegisteredObject(result.instance.instanceId)
+    saveStatus.value = `Frame "${preset.label}" ditambahkan ke ${context.section}.`
+    productFeedback.success('Frame ditambahkan', `Frame ${preset.label} berhasil ditambahkan ke ${context.section}.`)
+  } catch (error) {
+    saveStatus.value = error instanceof Error ? error.message : 'Frame gagal ditambahkan.'
+    productFeedback.error('Frame gagal ditambahkan', saveStatus.value)
+  } finally {
+    showFramePicker.value = false
+  }
 }
 
 function revealSelectedMedia(): void {
@@ -3177,22 +3298,32 @@ async function publishCurrentDraft(note: string): Promise<void> {
     editorPublishErrors.value = error.errors
     throw error
   }
-  if (!editor.draftRevisionId || editor.draftLockVersion === null) {
-    const error = new PublishValidationError(['Save this workspace as a Draft before publishing.'])
-    editorPublishStatus.value = 'Failed'
-    editorPublishErrors.value = error.errors
-    throw error
-  }
-  if (editorHasChanges.value || editor.hasUnsavedChanges) {
-    const error = new PublishValidationError(['Save Draft before publishing unsaved content.'])
-    editorPublishStatus.value = 'Failed'
-    editorPublishErrors.value = error.errors
-    throw error
-  }
+
+  clearAutoSaveTimer()
+  if (inlineTextEdit.value) await commitInlineTextEdit()
 
   editor.isPublishing = true
-  editorPublishStatus.value = 'Publishing...'
   try {
+    if (inFlightSavePromise) {
+      editorPublishStatus.value = 'Saving...'
+      await inFlightSavePromise
+    }
+    if (!editor.draftRevisionId || editor.draftLockVersion === null || editorHasChanges.value || editor.hasUnsavedChanges) {
+      editorPublishStatus.value = 'Saving...'
+      await saveDraft()
+    }
+    if (editorHasChanges.value || editor.hasUnsavedChanges) {
+      editorPublishStatus.value = 'Saving...'
+      await saveDraft()
+    }
+    if (!editor.draftRevisionId || editor.draftLockVersion === null) {
+      throw new PublishValidationError(['Save this workspace as a Draft before publishing.'])
+    }
+    if (editorHasChanges.value || editor.hasUnsavedChanges) {
+      throw new PublishValidationError(['Draft still has unsaved changes. Please retry Publish.'])
+    }
+
+    editorPublishStatus.value = 'Publishing...'
     const validation = await editorPublishRepository.validateDraft(editor.draftRevisionId)
     if (!validation.valid) throw new PublishValidationError(validation.errors)
     const published = await editorPublishRepository.publishDraft({
@@ -3422,32 +3553,16 @@ function elementVisualAngleDeg(element: HTMLElement): number {
   return Number.isFinite(angle) ? angle : 0
 }
 
-function updateResizeOverlay(): void {
-  const stage = previewStage.value
-  if ((!canResizeSelectedMedia.value && !canRotateSelected.value) || !stage) {
-    resizeOverlayBox.value = null
-    return
-  }
-  const overlayTargetId = canResizeSelectedMedia.value
-    ? editor.selectedObjectId
-    : rotationTargetId(selectedEntity.value)
-  const element = preferredPreviewElement(overlayTargetId)
-  if (!element || !element.isConnected || !element.getClientRects().length) {
-    resizeOverlayBox.value = null
-    return
-  }
-  const scale = previewScale.value || 1
+function measureStageOverlayBox(element: HTMLElement | null, stage: HTMLElement, scale: number): ResizeOverlayBox | null {
+  if (!element || !element.isConnected || !element.getClientRects().length) return null
   const stageRect = stage.getBoundingClientRect()
   const rect = element.getBoundingClientRect()
   const width = element.offsetWidth || (rect.width / scale)
   const height = element.offsetHeight || (rect.height / scale)
-  if (width <= 0 || height <= 0) {
-    resizeOverlayBox.value = null
-    return
-  }
+  if (width <= 0 || height <= 0) return null
   const centerX = ((rect.left + rect.right) / 2 - stageRect.left) / scale
   const centerY = ((rect.top + rect.bottom) / 2 - stageRect.top) / scale
-  const next: ResizeOverlayBox = {
+  return {
     left: centerX - width / 2,
     top: centerY - height / 2,
     width,
@@ -3455,16 +3570,70 @@ function updateResizeOverlay(): void {
     angleDeg: elementVisualAngleDeg(element),
     scale
   }
-  const prev = resizeOverlayBox.value
+}
+
+function sameOverlayBoxes(left: ResizeOverlayBox, right: ResizeOverlayBox): boolean {
+  return left.left === right.left
+    && left.top === right.top
+    && left.width === right.width
+    && left.height === right.height
+    && left.angleDeg === right.angleDeg
+    && left.scale === right.scale
+}
+
+function updateSelectionOverlayBoxes(stage: HTMLElement | null, scale: number): void {
+  if (!stage || !editorReady.value || !editor.selectedObjectIds.length) {
+    if (selectionOverlayBoxes.value.length) selectionOverlayBoxes.value = []
+    return
+  }
+  const next: SelectionOverlayBox[] = []
+  stage.querySelectorAll<HTMLElement>('.editor-preview-selected').forEach((element, index) => {
+    const box = measureStageOverlayBox(element, stage, scale)
+    if (!box) return
+    const id = element.dataset.editorObjectId || `sel-${index}`
+    next.push({
+      ...box,
+      key: `${id}:${index}`,
+      primary: element.classList.contains('editor-preview-selected--primary'),
+      locked: element.classList.contains('editor-preview-locked') || Boolean(element.dataset.editorObjectId && editor.objectState(element.dataset.editorObjectId).locked),
+      hidden: element.classList.contains('editor-preview-hidden') || Boolean(element.dataset.editorObjectId && editor.objectState(element.dataset.editorObjectId).hidden),
+      background: element.dataset.editorObjectType === 'Background'
+    })
+  })
+  const prev = selectionOverlayBoxes.value
   if (
-    prev
-    && prev.left === next.left
-    && prev.top === next.top
-    && prev.width === next.width
-    && prev.height === next.height
-    && prev.angleDeg === next.angleDeg
-    && prev.scale === next.scale
+    prev.length === next.length
+    && prev.every((item, idx) => {
+      const candidate = next[idx]!
+      return item.key === candidate.key
+        && item.primary === candidate.primary
+        && item.locked === candidate.locked
+        && item.hidden === candidate.hidden
+        && item.background === candidate.background
+        && sameOverlayBoxes(item, candidate)
+    })
   ) return
+  selectionOverlayBoxes.value = next
+}
+
+function updateResizeOverlay(): void {
+  const stage = previewStage.value
+  const scale = previewScale.value || 1
+  updateSelectionOverlayBoxes(stage ?? null, scale)
+  if ((!canResizeSelectedMedia.value && !canRotateSelected.value) || !stage) {
+    resizeOverlayBox.value = null
+    return
+  }
+  const overlayTargetId = canResizeSelectedMedia.value
+    ? editor.selectedObjectId
+    : rotationTargetId(selectedEntity.value)
+  const next = measureStageOverlayBox(preferredPreviewElement(overlayTargetId), stage, scale)
+  if (!next) {
+    resizeOverlayBox.value = null
+    return
+  }
+  const prev = resizeOverlayBox.value
+  if (prev && sameOverlayBoxes(prev, next)) return
   resizeOverlayBox.value = next
 }
 
@@ -4871,6 +5040,7 @@ function cancelInlineTextEdit(): void {
   edit.element.innerText = edit.originalValue
   finishInlineElement(edit)
   edit.element.blur()
+  updateResizeOverlay()
   saveStatus.value = 'Inline text edit cancelled.'
 }
 
@@ -5409,10 +5579,27 @@ function cancelLibrarySwitch(): void {
       <div ref="canvasScroll" class="canvas-scroll" data-lenis-prevent :class="{ 'is-panning': isPanning }" @scroll="persistPreviewScroll" @wheel="handleCanvasWheel" @pointerdown="beginCanvasPan" @click="handleCanvasScrollClick">
         <div class="preview-frame" :style="previewFrameStyle">
           <div ref="previewStage" class="preview-stage" :style="previewStageStyle" :data-canvas-width="activeCanvasWidth" :data-responsive-breakpoint="activeBreakpoint">
-            <div ref="previewRuntime" class="editor-preview-runtime" data-editor-mode="true" :data-responsive-breakpoint="activeBreakpoint" @dragstart.prevent @pointerdown.capture="beginPreviewPointer" @click.capture="selectPreviewEntity" @dblclick.capture="beginInlineTextEdit">
+            <div ref="previewRuntime" class="editor-preview-runtime" data-editor-mode="true" :data-responsive-breakpoint="activeBreakpoint" @dragstart.prevent @pointerdown.capture="beginPreviewPointer" @click.capture="selectPreviewEntity" @dblclick.capture="beginInlineTextEdit" @input.capture="inlineTextEdit ? updateResizeOverlay() : undefined">
               <HomePage editor-preview />
               <ContactDetail editor-preview />
             </div>
+            <div
+              v-for="box in selectionOverlayBoxes"
+              :key="box.key"
+              class="editor-selection-box"
+              :class="{ 'is-primary': box.primary, 'is-locked': box.locked, 'is-hidden': box.hidden, 'is-background': box.background }"
+              aria-hidden="true"
+              :style="{
+                left: `${box.left}px`,
+                top: `${box.top}px`,
+                width: `${box.width}px`,
+                height: `${box.height}px`,
+                transform: `rotate(${box.angleDeg}deg)`,
+                '--selection-scale': String(box.scale),
+                '--selection-border': `${Math.max(1.5, 2 / box.scale)}px`,
+                '--selection-primary-border': `${Math.max(2, 2.8 / box.scale)}px`
+              }"
+            />
             <div
               v-if="resizeOverlayBox"
               class="editor-resize-overlay"
@@ -5489,13 +5676,46 @@ function cancelLibrarySwitch(): void {
       </footer>
     </main>
 
+    <div v-if="showMediaKindChoice" class="modal-backdrop" role="presentation" @click.self="showMediaKindChoice = false">
+      <section class="media-kind-modal" role="dialog" aria-modal="true" aria-label="Pilih Jenis Media">
+        <header class="media-kind-header">
+          <div>
+            <span class="media-kind-eyebrow">Media Library</span>
+            <h2>Pilih Jenis Media</h2>
+            <p>Pilih format media yang ingin dimasukkan atau diunggah.</p>
+          </div>
+          <button type="button" class="media-kind-close" aria-label="Tutup" @click="showMediaKindChoice = false">✕</button>
+        </header>
+        <div class="media-kind-options">
+          <button type="button" class="media-kind-card" @click="chooseMediaKind('image')">
+            <span class="media-kind-badge">Gambar / GIF</span>
+            <strong>Foto, Ilustrasi &amp; Animasi</strong>
+            <small>WEBP (maks 2 MB) · GIF (maks 10 MB)</small>
+          </button>
+          <button type="button" class="media-kind-card" @click="chooseMediaKind('video')">
+            <span class="media-kind-badge">Video</span>
+            <strong>Klip Video Portofolio</strong>
+            <small>MP4, WEBM, MOV · Maks 6 video (40 MB)</small>
+          </button>
+        </div>
+      </section>
+    </div>
+
     <AssetPickerModal
       :open="showAssetPicker"
       :mode="assetPickerMode"
+      :category="assetPickerCategory"
       :target-label="assetPickerMode === 'replace' ? selectedEntity?.label : assetPickerInsertionContext?.section"
       :current-asset-id="assetPickerMode === 'replace' ? selectedMediaAssignment?.assetId : null"
       @close="closeMediaAssetPicker"
       @apply="void applyPickerAsset($event)"
+    />
+
+    <FramePickerModal
+      :open="showFramePicker"
+      :target-label="selectedEntity?.label"
+      @close="showFramePicker = false"
+      @apply="applyFramePreset"
     />
 
     <ElementsPickerPanel
@@ -5673,6 +5893,11 @@ function cancelLibrarySwitch(): void {
 .canvas-scroll { width: 100%; height: calc(100% - 2.2rem); min-width: 0; min-height: 0; overflow-x: auto; overflow-y: auto; touch-action: pan-x pan-y; background: #fff; scrollbar-gutter: stable; }.canvas-scroll.is-panning,.canvas-scroll.is-panning :deep(*) { cursor: grabbing !important; user-select: none !important; }
 .preview-frame { position: relative; margin: 1.5rem auto 7rem; background: #fff; box-shadow: 0 1rem 2rem rgba(73,54,47,.12); }
 .preview-stage { position: relative; transform-origin: top left; }
+.editor-selection-box { position: absolute; z-index: 1499; pointer-events: none; box-sizing: border-box; outline: var(--selection-border, 2px) solid rgba(184,91,105,.78); outline-offset: 0; }
+.editor-selection-box.is-primary { outline-width: var(--selection-primary-border, 2.8px); outline-color: rgba(184,91,105,.98); }
+.editor-selection-box.is-locked { outline-style: dashed; outline-color: rgba(139,100,65,.95); }
+.editor-selection-box.is-hidden { outline-style: dotted; }
+.editor-selection-box.is-background { outline-offset: calc(-3px / var(--selection-scale, 1)); }
 .editor-resize-overlay { position: absolute; z-index: 1500; pointer-events: none; box-sizing: border-box; }
 .editor-resize-handle { position: absolute; width: var(--resize-handle-size, 12px); height: var(--resize-handle-size, 12px); padding: 0; border: var(--resize-handle-border, 2px) solid #b85b69; border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgba(45,32,28,.28); pointer-events: auto; transform: translate(-50%, -50%); transition: transform .1s ease, background-color .1s ease; }
 .editor-resize-handle:hover { background: #fff0ed; transform: translate(-50%, -50%) scale(1.18); }
@@ -5688,12 +5913,12 @@ function cancelLibrarySwitch(): void {
 .editor-rotate-badge { position: absolute; top: calc(100% + var(--rotate-handle-offset, 26px) + var(--rotate-handle-size, 28px) + 6px); left: 50%; padding: 2px 7px; border-radius: 999px; background: #3f2b25; color: #fffaf4; font: 700 12px/1.2 system-ui,sans-serif; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
 .editor-preview-runtime :deep([data-editor-object-id]) { cursor: pointer; outline-offset: 3px; user-select: none; }
 .editor-preview-runtime :deep(.snapshot-dynamic-decoration) { pointer-events: auto !important; cursor: pointer; }
-.editor-preview-runtime :deep([data-editor-object-id]:hover) { outline: 1px dashed rgba(184,91,105,.55); }
-.editor-preview-runtime :deep(.editor-preview-selected) { outline: 1.5px solid rgba(184,91,105,.78) !important; outline-offset: 3px !important; }.editor-preview-runtime :deep(.editor-preview-selected--primary) { outline-width: 3px !important; outline-color: rgba(184,91,105,.98) !important; outline-offset: 4px !important; }
+.editor-preview-runtime :deep([data-editor-object-id]:not(.editor-preview-selected):hover) { outline: 1px dashed rgba(184,91,105,.55); }
+.editor-preview-runtime :deep(.editor-preview-selected) { outline: none; }.editor-preview-runtime :deep(.editor-preview-selected--primary) { outline: none; }
 .editor-preview-runtime :deep(.editor-media-drop-target) { outline: 4px solid rgba(172,78,94,.98) !important; outline-offset: 6px !important; border-radius: 9px; background: rgba(255,244,236,.12) !important; box-shadow: 0 0 0 5px rgba(255,255,255,.72),0 0 0 9px rgba(172,78,94,.18); }
-.editor-preview-runtime :deep(.editor-preview-locked) { cursor: default; }.editor-preview-runtime :deep(.editor-preview-locked.editor-preview-selected) { outline-style: dashed !important; outline-color: rgba(139,100,65,.95) !important; }
-.editor-preview-runtime :deep(.editor-preview-hidden) { opacity: .08 !important; pointer-events: none; }.editor-preview-runtime :deep(.editor-preview-hidden.editor-preview-selected) { opacity: .2 !important; outline-style: dotted !important; }
-.editor-preview-runtime :deep(.editor-inline-text-edit) { min-width: 1ch; cursor: text !important; user-select: text !important; outline: 2px solid rgba(184,91,105,.92) !important; outline-offset: 3px !important; border-radius: 3px; caret-color: #8d363a; background: transparent !important; }
+.editor-preview-runtime :deep(.editor-preview-locked) { cursor: default; }
+.editor-preview-runtime :deep(.editor-preview-hidden) { opacity: 0 !important; visibility: hidden !important; pointer-events: none; }.editor-preview-runtime :deep(.editor-preview-hidden.editor-preview-selected) { opacity: .2 !important; visibility: visible !important; }
+.editor-preview-runtime :deep(.editor-inline-text-edit) { min-width: 1ch; cursor: text !important; user-select: text !important; outline: none !important; caret-color: #8d363a; background: transparent !important; }
 .editor-preview-runtime :deep(img), .editor-preview-runtime :deep(a) { -webkit-user-drag: none; user-select: none; }
 .editor-preview-runtime :deep(.editor-preview-dragging) { cursor: move !important; will-change: translate; }
 .editor-preview-runtime :deep(.editor-responsive-stack > *) { grid-area: 1 / 1; }
@@ -5705,6 +5930,19 @@ function cancelLibrarySwitch(): void {
 .editor-status-bar { position: absolute; z-index: 1003; inset: auto 0 0; display: flex; align-items: stretch; gap: 0; height: 2.2rem; overflow-x: auto; border-top: 1px solid rgba(73,54,47,.14); background: rgba(246,244,232,.98); color: #765f55; scrollbar-width: thin; }.editor-status-bar span { display: flex; align-items: center; gap: .35rem; flex: 0 0 auto; min-width: 82px; padding: 0 .7rem; border-right: 1px solid rgba(73,54,47,.1); white-space: nowrap; font-size: .61rem; }.editor-status-bar strong { color: #9a806f; font-size: .55rem; letter-spacing: .04em; text-transform: uppercase; }.editor-status-bar .performance-status { margin-left: auto; color: #55725d; }
 .canvas-container button:focus-visible,.canvas-container select:focus-visible,.canvas-container input:focus-visible,.navigator-toggle:focus-visible,.object-actions button:focus-visible,.accordion-toggle:focus-visible,.inspector-category-nav button:focus-visible,.discard-draft-button:focus-visible,.reset-override-button:focus-visible,.design-system-button:focus-visible,.design-reference-control button:focus-visible,.design-reference-control select:focus-visible { outline: 2px solid #b85b69; outline-offset: 2px; }
 .modal-backdrop { position: fixed; z-index: 2000; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgba(73,54,47,.35); }
+.media-kind-modal { position: relative; width: min(100%, 580px); min-height: 310px; display: flex; flex-direction: column; justify-content: space-between; gap: 1.35rem; padding: 1.75rem 1.85rem; border: 1px solid rgba(91,67,57,.16); border-radius: 24px; background: #f8f4eb; color: #4e3932; box-shadow: 0 1.5rem 4rem rgba(49,37,32,.26); }
+.media-kind-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.media-kind-eyebrow { color: #b05b68; font-size: .6rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; }
+.media-kind-header h2 { margin: .18rem 0 .28rem; font: 700 1.45rem/1.12 Georgia, serif; color: #4e3932; }
+.media-kind-header p { margin: 0; color: #836d61; font-size: .78rem; line-height: 1.4; }
+.media-kind-close { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 1px solid rgba(91,67,57,.14); border-radius: 50%; background: #fffdf8; color: #5a3e35; font-size: .95rem; cursor: pointer; flex: 0 0 auto; }
+.media-kind-close:hover { border-color: #b85b69; color: #8f3e4c; }
+.media-kind-options { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.media-kind-card { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; min-height: 138px; padding: 1.15rem 1.2rem; border: 1px solid rgba(91,67,57,.14); border-radius: 16px; background: #fffdf8; color: #4e3932; text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, transform .12s ease, box-shadow .15s ease; }
+.media-kind-card:hover { border-color: #b85b69; background: #fff; transform: translateY(-2px); box-shadow: 0 10px 24px rgba(73,54,47,.1); }
+.media-kind-badge { display: inline-flex; padding: .24rem .6rem; border-radius: 999px; background: #f4dfe0; color: #8f3e4c; font-size: .64rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.media-kind-card strong { font-size: .92rem; font-weight: 800; color: #4e3932; margin-top: .15rem; }
+.media-kind-card small { color: #836d61; font-size: .72rem; line-height: 1.35; }
 .source-modal { position: relative; width: min(100%,620px); padding: 2rem; border-radius: 24px; background: #f6f4e8; color: #49362f; box-shadow: 0 1.5rem 4rem rgba(73,54,47,.25); }
 .source-modal h2 { margin: 0; color: #5a3e35; }.source-modal p { color: #7b5f3b; }.modal-close { position: absolute; top: 1rem; right: 1rem; border: 0; background: transparent; font-size: 1.25rem; color: #7b5f3b; cursor: pointer; }
 .source-options { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }.source-options button { display: grid; gap: .55rem; min-height: 140px; border: 1px solid #e8ded0; border-radius: 16px; padding: 1.2rem; background: #fff5eb; color: #5a3e35; text-align: left; cursor: pointer; }.source-options span { color: #7b5f3b; font-size: .85rem; font-weight: 400; }

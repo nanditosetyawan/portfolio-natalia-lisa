@@ -86,6 +86,7 @@
 
       <!-- ── Section title — FROZEN (position:absolute, no transform) ── -->
       <h2
+        ref="titleRef"
         class="experience-title"
         :data-entity-id="site.current.content.experience.id"
         :style="{
@@ -116,7 +117,7 @@
         Each .exp-card is position:absolute on Guest desktop and translated via DOM ref.
         Text (.exp-text) and Photo frame (.exp-image-frame) are strictly independent entities.
       ── -->
-      <div class="exp-cards-viewport">
+      <div ref="cardsViewportRef" class="exp-cards-viewport">
         <div
           v-for="(item, i) in items"
           :key="item.id"
@@ -211,6 +212,8 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, type CSSProperties, type ComponentPublicInstance } from 'vue'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import type { ExperienceFrameId } from '../../data/default/experience'
 import PhotoArea from '../../components/PhotoArea.vue'
 import { applyExperienceStickyDecorations, clearExperienceStickyDecorations } from '../../runtime/dynamicInstanceRuntime'
@@ -219,6 +222,8 @@ import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 import { resolveGuestViewportUnits, useInjectedTouchDesktopMode, useInjectedTouchDevice } from '../../composables/useTouchDesktopMode'
+
+gsap.registerPlugin(ScrollTrigger)
 
 const props = defineProps<{ editorPreview?: boolean }>()
 
@@ -266,54 +271,44 @@ const placeholderStyle = (frameId: ExperienceFrameId) => {
 }
 
 // ──────────────────────────────────────────────
-// ZERO-RERENDER SCROLL DRIVER (Guest Desktop ONLY)
-// Updates .exp-card transforms & .tl-active-dot directly on DOM nodes
-// on scroll events (no idle 60fps loop, no reactive Vue re-renders,
-// no useSnapshotDomReapply() thrashing).
+// GSAP SCROLLTRIGGER CHOREOGRAPHY (Guest Desktop ONLY)
+// Connects Experience 1 -> 2 -> 3 -> ... smoothly below the frozen header,
+// snaps to exact centered stops so cards never rest halfway or collide with
+// the section title or navbar, while keeping Editor & Touch devices natural.
 // ──────────────────────────────────────────────
 const sectionRef = ref<HTMLElement | null>(null)
 const stickyViewportRef = ref<HTMLElement | null>(null)
+const titleRef = ref<HTMLElement | null>(null)
+const cardsViewportRef = ref<HTMLElement | null>(null)
 const dotRef = ref<HTMLElement | null>(null)
 const cardRefs: Array<HTMLElement | null> = []
 const isDesktop = ref(false)
 const isEditorRuntime = ref(false)
 const isEditorMode = computed(() => Boolean(props.editorPreview) || isEditorRuntime.value)
 const useNaturalFlow = computed(() => isEditorMode.value || isTouchDevice.value)
-let rafId = 0
-let lastAppliedProgress = -1
+let gsapContext: gsap.Context | null = null
+let experienceTimeline: gsap.core.Timeline | null = null
+let experienceTrigger: ScrollTrigger | null = null
+let resizeFrameId = 0
 
 function setCardRef(el: Element | ComponentPublicInstance | null, index: number): void {
   cardRefs[index] = el instanceof HTMLElement ? el : null
 }
 
-function applyScrollPositions(force = false): void {
-  rafId = 0
-  if (useNaturalFlow.value || !isDesktop.value) {
-    for (const card of cardRefs) {
-      if (card && card.style.transform) card.style.transform = ''
-    }
-    if (sectionRef.value) clearExperienceStickyDecorations(sectionRef.value)
-    return
-  }
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+
+function dotStopVh(index: number, count: number): number {
+  if (count <= 1) return 50
+  return 47 + (index / (count - 1)) * 6
+}
+
+function syncStageClipAndDecor(progress: number): void {
   const section = sectionRef.value
   const count = items.value.length
   if (!section || !count) return
-  const rect = section.getBoundingClientRect()
-  const cardHeight = rect.height / count
-  const raw = cardHeight > 0 ? -rect.top / cardHeight : 0
-  const progress = Math.max(0, Math.min(count - 1, raw))
-  if (!force && Math.abs(progress - lastAppliedProgress) < 0.0005) return
-  lastAppliedProgress = progress
 
-  for (let i = 0; i < count; i += 1) {
-    const card = cardRefs[i]
-    if (card) card.style.transform = `translate3d(0, ${(i - progress) * 100}vh, 0)`
-  }
-  if (dotRef.value) {
-    const t = progress - Math.floor(progress)
-    const dotTop = progress >= count - 1 ? 50 : 50 + 14 * Math.sin(Math.PI * t)
-    dotRef.value.style.top = `${dotTop}vh`
-  }
   const sticky = stickyViewportRef.value
   const stickyHeight = sticky?.offsetHeight || window.innerHeight
   const firstCard = cardRefs[0]
@@ -323,46 +318,227 @@ function applyScrollPositions(force = false): void {
   const contentHeight = Math.max(240, stickyHeight - paddingTop - paddingBottom)
   const stickyCardCenter = paddingTop + contentHeight / 2
   const cardOffsetScale = Math.min(1.05, Math.max(0.6, contentHeight / 672))
+
+  if (cardsViewportRef.value && titleRef.value) {
+    const titleBottom = titleRef.value.offsetTop + titleRef.value.offsetHeight
+    const clipTop = Math.max(0, Math.min(paddingTop - 8, Math.round(titleBottom + 6)))
+    cardsViewportRef.value.style.clipPath = `inset(${clipTop}px 0px 0px 0px)`
+  }
+
   applyExperienceStickyDecorations(section, progress, stickyHeight, count, stickyCardCenter, cardOffsetScale)
 }
 
-function handleExperienceDecorSync(): void {
-  applyScrollPositions(true)
+function teardownGsapExperience(): void {
+  experienceTrigger?.kill()
+  experienceTrigger = null
+  experienceTimeline?.kill()
+  experienceTimeline = null
+  gsapContext?.revert()
+  gsapContext = null
 }
 
-function scheduleScrollSync(): void {
-  if (useNaturalFlow.value || !isDesktop.value || rafId) return
-  rafId = requestAnimationFrame(() => applyScrollPositions(false))
+function clearCardInlineStyles(): void {
+  if (cardsViewportRef.value) cardsViewportRef.value.style.clipPath = ''
+  for (const card of cardRefs) {
+    if (!card) continue
+    card.style.transform = ''
+    card.style.opacity = ''
+    card.style.visibility = ''
+    for (const inner of card.querySelectorAll<HTMLElement>('.exp-text, .exp-image-wrapper')) {
+      inner.style.transform = ''
+    }
+  }
+  if (dotRef.value) dotRef.value.style.top = '50vh'
+  if (sectionRef.value) clearExperienceStickyDecorations(sectionRef.value)
+}
+
+function buildGsapExperience(): void {
+  teardownGsapExperience()
+
+  if (useNaturalFlow.value || !isDesktop.value) {
+    clearCardInlineStyles()
+    return
+  }
+
+  const section = sectionRef.value
+  const count = items.value.length
+  const cards = cardRefs.slice(0, count).filter((card): card is HTMLElement => Boolean(card))
+  if (!section || !cards.length) return
+
+  const stickyHeight = stickyViewportRef.value?.offsetHeight || window.innerHeight
+  const stageSlidePx = Math.round(Math.max(44, Math.min(84, stickyHeight * 0.085)))
+
+  gsapContext = gsap.context(() => {
+    // Initialize deterministic starting pose (Card 0 crisp centered, Cards 1..N tucked smoothly below stage)
+    cards.forEach((card, i) => {
+      const innerEls = [...card.querySelectorAll<HTMLElement>('.exp-text, .exp-image-wrapper')]
+      gsap.set(card, {
+        y: i === 0 ? 0 : stageSlidePx,
+        autoAlpha: i === 0 ? 1 : 0,
+        force3D: true
+      })
+      gsap.set(innerEls, {
+        scale: i === 0 ? 1 : 0.97,
+        transformOrigin: 'center center'
+      })
+    })
+
+    if (dotRef.value) {
+      gsap.set(dotRef.value, { top: `${dotStopVh(0, count)}vh` })
+    }
+
+    if (count === 1) {
+      syncStageClipAndDecor(0)
+      return
+    }
+
+    const tl = gsap.timeline({ paused: true })
+    for (let i = 0; i < count; i += 1) {
+      const card = cards[i]
+      const innerEls = [...card.querySelectorAll<HTMLElement>('.exp-text, .exp-image-wrapper')]
+
+      // Exit cleanly across [i .. i + 0.42] before incoming card enters so opposing columns never collide
+      if (i < count - 1) {
+        tl.to(card, {
+          y: -stageSlidePx,
+          autoAlpha: 0,
+          duration: 0.42,
+          ease: 'power2.in',
+          force3D: true
+        }, i)
+        tl.to(innerEls, {
+          scale: 0.97,
+          duration: 0.42,
+          ease: 'power2.in'
+        }, i)
+      }
+
+      // Enter cleanly across [i - 0.56 .. i] (after previous card finished fading out at i - 0.58)
+      if (i > 0) {
+        tl.to(card, {
+          y: 0,
+          autoAlpha: 1,
+          duration: 0.56,
+          ease: 'power3.out',
+          force3D: true
+        }, i - 0.56)
+        tl.to(innerEls, {
+          scale: 1,
+          duration: 0.56,
+          ease: 'power3.out',
+          stagger: 0.04
+        }, i - 0.56)
+      }
+    }
+
+    // Center timeline dot dips on transition midpoint and glides subtly along rail across stops
+    if (dotRef.value) {
+      for (let i = 0; i < count - 1; i += 1) {
+        const startVh = dotStopVh(i, count)
+        const endVh = dotStopVh(i + 1, count)
+        const dipVh = Math.max(startVh, endVh) + 10
+        tl.to(dotRef.value, {
+          top: `${dipVh}vh`,
+          duration: 0.5,
+          ease: 'sine.inOut'
+        }, i)
+        tl.to(dotRef.value, {
+          top: `${endVh}vh`,
+          duration: 0.5,
+          ease: 'sine.out'
+        }, i + 0.5)
+      }
+    }
+
+    experienceTimeline = tl
+
+    const syncAtCurrentScroll = () => {
+      const rect = section.getBoundingClientRect()
+      const cardH = rect.height / count
+      const cardProgress = cardH > 0 ? Math.max(0, Math.min(count - 1, -rect.top / cardH)) : 0
+      tl.progress(cardProgress / (count - 1))
+      syncStageClipAndDecor(cardProgress)
+    }
+
+    const stepIncrement = 1 / (count - 1)
+    experienceTrigger = ScrollTrigger.create({
+      trigger: section,
+      start: 'top top',
+      end: 'bottom bottom',
+      scrub: true,
+      snap: {
+        snapTo: (value) => {
+          const nearest = Math.round(value / stepIncrement) * stepIncrement
+          // Do not trigger an extra GSAP snap tween when Lenis already rests within 0.005 of a card stop
+          return Math.abs(value - nearest) < 0.005 ? value : clamp01(nearest)
+        },
+        duration: { min: 0.24, max: 0.52 },
+        delay: 0.4,
+        ease: 'power3.out',
+        inertia: false
+      },
+      onUpdate: (self) => {
+        tl.progress(self.progress)
+        syncStageClipAndDecor(self.progress * (count - 1))
+      }
+    })
+
+    syncAtCurrentScroll()
+  }, section)
+}
+
+function handleExperienceDecorSync(): void {
+  const section = sectionRef.value
+  const count = items.value.length
+  if (!section || !count || useNaturalFlow.value || !isDesktop.value) return
+  const rect = section.getBoundingClientRect()
+  const cardH = rect.height / count
+  const progress = cardH > 0 ? Math.max(0, Math.min(count - 1, -rect.top / cardH)) : 0
+  syncStageClipAndDecor(progress)
 }
 
 function onResize(): void {
-  isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
-  applyScrollPositions(true)
+  if (resizeFrameId) cancelAnimationFrame(resizeFrameId)
+  resizeFrameId = requestAnimationFrame(() => {
+    resizeFrameId = 0
+    isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
+    buildGsapExperience()
+    ScrollTrigger.refresh()
+  })
 }
 
-watch([isTouchDesktopMode, isTouchDevice], onResize)
+watch([isTouchDesktopMode, isTouchDevice, useNaturalFlow], () => {
+  isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
+  void nextTick(() => {
+    buildGsapExperience()
+    ScrollTrigger.refresh()
+  })
+})
 
 watch(() => items.value.length, () => {
   cardRefs.length = items.value.length
-  void nextTick(() => applyScrollPositions(true))
+  void nextTick(() => {
+    buildGsapExperience()
+    ScrollTrigger.refresh()
+  })
 })
 
 onMounted(() => {
   isEditorRuntime.value = !!sectionRef.value?.closest('.editor-preview-runtime')
   isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
   stickyViewportRef.value?.addEventListener('experience-decor-sync', handleExperienceDecorSync)
-  applyScrollPositions(true)
+  void nextTick(() => {
+    buildGsapExperience()
+    ScrollTrigger.refresh()
+  })
   window.addEventListener('resize', onResize, { passive: true })
-  if (!isEditorMode.value) {
-    window.addEventListener('scroll', scheduleScrollSync, { passive: true })
-  }
 })
 
 onUnmounted(() => {
-  if (rafId) cancelAnimationFrame(rafId)
+  if (resizeFrameId) cancelAnimationFrame(resizeFrameId)
   stickyViewportRef.value?.removeEventListener('experience-decor-sync', handleExperienceDecorSync)
   window.removeEventListener('resize', onResize)
-  window.removeEventListener('scroll', scheduleScrollSync)
+  teardownGsapExperience()
 })
 </script>
 

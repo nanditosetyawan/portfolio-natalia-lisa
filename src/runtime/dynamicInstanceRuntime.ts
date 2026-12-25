@@ -6,6 +6,7 @@ import type {
 } from '../types/editorSnapshot'
 import { resolveMediaSource } from '../repositories/mediaRepository'
 import { findDecorationMotif } from '../editor/decorationCatalog'
+import { isVideoMediaSource, syncVideoContainerDom } from '../utils/videoMediaPlayer'
 
 export interface DynamicInstanceRuntimeOptions {
   resolveMediaUrl?: (assetId: string, reference: SnapshotMediaReference) => string
@@ -287,6 +288,45 @@ function dynamicLayer(section: HTMLElement, sectionId: string): HTMLElement {
   return layer
 }
 
+function resolveImageInstanceMedia(
+  instance: EditorInstance,
+  snapshot: EditorSnapshot,
+  options: DynamicInstanceRuntimeOptions
+) {
+  if (instance.source.kind !== 'media-assignment') {
+    return { assignment: undefined, reference: undefined, source: '', isVideo: false }
+  }
+  const { assignmentEntityId } = instance.source
+  const assignment = snapshot.media.assignments.find((candidate) => candidate.entityId === assignmentEntityId)
+  const reference = assignment
+    ? snapshot.media.references.find((candidate) => candidate.assetId === assignment.assetId)
+    : undefined
+  const source = assignment && reference
+    ? options.resolveMediaUrl?.(assignment.assetId, reference) ?? resolveMediaSource(reference)
+    : ''
+  return {
+    assignment,
+    reference,
+    source,
+    isVideo: isVideoMediaSource(source, reference?.mimeType)
+  }
+}
+
+function createVideoInstanceElement(instance: EditorInstance): HTMLElement {
+  const container = document.createElement('div')
+  container.className = 'snapshot-dynamic-instance snapshot-dynamic-video video-media-wrap'
+  container.dataset.snapshotInstanceId = instance.instanceId
+  container.dataset.snapshotMediaKind = 'video'
+  container.style.position = 'absolute'
+  container.style.inset = '0 auto auto 0'
+  container.style.width = '320px'
+  container.style.height = '240px'
+  container.style.maxWidth = 'none'
+  container.style.maxHeight = 'none'
+  container.style.pointerEvents = 'auto'
+  return container
+}
+
 function imageRenderer(): DynamicInstanceRenderer {
   return {
     type: 'image',
@@ -295,6 +335,7 @@ function imageRenderer(): DynamicInstanceRenderer {
       const image = document.createElement('img')
       image.className = 'snapshot-dynamic-instance snapshot-dynamic-image'
       image.dataset.snapshotInstanceId = instance.instanceId
+      image.dataset.snapshotMediaKind = 'image'
       image.decoding = 'async'
       image.loading = 'lazy'
       image.draggable = false
@@ -307,28 +348,36 @@ function imageRenderer(): DynamicInstanceRenderer {
       return image
     },
     update: ({ element, instance, snapshot, options }) => {
-      if (!(element instanceof HTMLImageElement)) return
+      const { assignment, reference, source, isVideo } = resolveImageInstanceMedia(instance, snapshot, options)
       if (instance.source.kind !== 'media-assignment') return
-      const { assignmentEntityId } = instance.source
-      const assignment = snapshot.media.assignments.find((candidate) => candidate.entityId === assignmentEntityId)
-      const reference = assignment
-        ? snapshot.media.references.find((candidate) => candidate.assetId === assignment.assetId)
-        : undefined
-      const source = assignment && reference
-        ? options.resolveMediaUrl?.(assignment.assetId, reference) ?? resolveMediaSource(reference)
-        : ''
-      if (source && element.getAttribute('src') !== source) {
-        element.dataset.mediaLoadState = 'loading'
-        element.src = source
-      }
-      if (!source) element.removeAttribute('src')
-      element.alt = reference?.alt?.trim() || instance.label
       element.dataset.mediaUsageId = instance.instanceId
       element.dataset.entityId = instance.instanceId
       if (assignment) element.dataset.mediaAssetId = assignment.assetId
       else delete element.dataset.mediaAssetId
       if (reference?.storagePath) element.dataset.mediaCanonicalPath = reference.storagePath
       else delete element.dataset.mediaCanonicalPath
+
+      if (isVideo) {
+        element.dataset.snapshotMediaKind = 'video'
+        if (source) {
+          syncVideoContainerDom(element, {
+            source,
+            label: reference?.alt?.trim() || instance.label,
+            objectFit: 'cover',
+            objectPosition: assignment?.objectPosition ?? '50% 50%'
+          })
+        }
+        return
+      }
+
+      if (!(element instanceof HTMLImageElement)) return
+      element.dataset.snapshotMediaKind = 'image'
+      if (source && element.getAttribute('src') !== source) {
+        element.dataset.mediaLoadState = 'loading'
+        element.src = source
+      }
+      if (!source) element.removeAttribute('src')
+      element.alt = reference?.alt?.trim() || instance.label
       element.style.objectPosition = assignment?.objectPosition ?? '50% 50%'
       if (reference?.width) element.width = reference.width
       else element.removeAttribute('width')
@@ -437,12 +486,14 @@ export function renderDynamicInstances(
     if (instance.type === 'decoration') decorationLayers.set(instance.sectionId, targetLayer)
     else imageLayers.set(instance.sectionId, targetLayer)
     let element = existing.get(instance.instanceId)
-    if (element?.tagName !== renderer.tagName) {
+    const isDynamicVideo = instance.type === 'image' && resolveImageInstanceMedia(instance, snapshot, options).isVideo
+    const desiredTag = isDynamicVideo ? 'DIV' : renderer.tagName
+    if (element?.tagName !== desiredTag) {
       element?.remove()
       element = undefined
     }
     if (!element) {
-      element = renderer.create(instance)
+      element = isDynamicVideo ? createVideoInstanceElement(instance) : renderer.create(instance)
       result.created.push(instance.instanceId)
     } else result.updated.push(instance.instanceId)
     element.dataset.snapshotInstanceId = instance.instanceId

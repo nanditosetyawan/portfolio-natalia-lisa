@@ -18,7 +18,9 @@
 
 import { onMounted, onUnmounted, ref, computed, nextTick, watch } from 'vue'
 import Lenis from 'lenis'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useEducationCollegeMagnet } from '../composables/useEducationCollegeMagnet'
+import { useExperienceStepSnap } from '../composables/useExperienceStepSnap'
 import { useSiteStore } from '../stores/site'
 import { useSnapshotDomReapply } from '../editor/propertyRuntime'
 import { activeGuestEditorSnapshot } from '../runtime/publishedRuntime'
@@ -99,7 +101,7 @@ const navbarStyle = computed(() => ({
 // STATE
 // ──────────────────────────────────────────
 const PILL_ACTIVE_LIGHT_BG = 'rgba(24, 14, 12, 0.18)'
-const PILL_ACTIVE_CHARCOAL_BG = 'rgba(52, 56, 55, 0.11)'
+const PILL_ACTIVE_CHARCOAL_BG = 'rgba(255, 255, 255, 0.58)'
 const PILL_ACTIVE_LIGHT_BORDER = 'transparent'
 const PILL_ACTIVE_DARK_BG = 'rgba(255, 244, 224, 0.16)'
 const PILL_ACTIVE_DARK_BORDER = 'rgba(255, 240, 190, 0.32)'
@@ -182,6 +184,9 @@ const navbarSurfaceStyle = computed(() => {
       ? (scrolledIsNearWhite.value ? PILL_ACTIVE_CHARCOAL_BG : PILL_ACTIVE_LIGHT_BG)
       : (isDarkSection.value ? PILL_ACTIVE_DARK_BG : 'rgba(90, 62, 53, 0.12)'),
     '--navbar-pill-border': isScrolled.value ? PILL_ACTIVE_LIGHT_BORDER : (isDarkSection.value ? PILL_ACTIVE_DARK_BORDER : 'rgba(90, 62, 53, 0.20)'),
+    '--navbar-pill-shadow': isScrolled.value && scrolledIsNearWhite.value
+      ? '0 2px 10px rgba(52, 56, 55, 0.08)'
+      : 'none',
     '--navbar-burger-default-text': defaultBurgerInk,
     '--navbar-burger-safe-dark-ink': safeBurgerDarkInkCss.value,
     '--navbar-burger-safe-light-ink': safeBurgerLightInkCss.value,
@@ -221,6 +226,7 @@ const drawerSurfaceStyle = computed(() => {
 let lenis: Lenis | null = null
 let lenisFrameId = 0
 const educationCollegeMagnet = useEducationCollegeMagnet()
+const experienceStepSnap = useExperienceStepSnap()
 
 // Scroll tracking — mirrors dom.ts reference pattern
 let lastScrollY       = 0
@@ -813,9 +819,14 @@ function initLenis() {
     duration: reduced ? 0 : 1.2,
     easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
     smoothWheel: !reduced,
-    virtualScroll: educationCollegeMagnet.handleVirtualScroll,
+    virtualScroll: (data) => {
+      if (educationCollegeMagnet.handleVirtualScroll(data) === false) return false
+      return experienceStepSnap.handleVirtualScroll(data)
+    },
   })
   educationCollegeMagnet.attachLenis(lenis)
+  experienceStepSnap.attachLenis(lenis)
+  lenis.on('scroll', ScrollTrigger.update)
 
   function lenisRaf(time: number) {
     if (!document.hidden) lenis?.raf(time)
@@ -836,6 +847,7 @@ function handleNavClick(event: Event, item: NavItem) {
   lastDownScrollAt  = null
   suppressHide     = true
   educationCollegeMagnet.setProgrammaticNavigation(true)
+  experienceStepSnap.setProgrammaticNavigation(true)
 
   // Update active nav item immediately on click; surface contrast stays driven by live viewport position
   const sec = sections.value.find(s => s.id === item.targetSectionId)
@@ -875,6 +887,7 @@ function handleNavClick(event: Event, item: NavItem) {
   navClickTimer = setTimeout(() => {
     suppressHide      = false
     educationCollegeMagnet.setProgrammaticNavigation(false)
+    experienceStepSnap.setProgrammaticNavigation(false)
     downScrollAccumMs = 0
     lastDownScrollAt  = null
     navClickTimer     = null
@@ -1114,6 +1127,7 @@ onUnmounted(() => {
   }
   observer?.disconnect()
   educationCollegeMagnet.destroy()
+  experienceStepSnap.destroy()
   if (mobileMenuOpen.value) lenis?.start()
   lenis?.destroy()
 })
@@ -1432,6 +1446,11 @@ onUnmounted(() => {
 .guest-navbar .active-pill {
   background: var(--navbar-pill-bg);
   border: 1px solid var(--navbar-pill-border);
+  box-shadow: var(--navbar-pill-shadow, none);
+}
+
+.guest-navbar.is-scrolled .active-pill {
+  backdrop-filter: blur(12px) saturate(1.2);
 }
 
 .guest-navbar .brand-text[data-nav-adapt="dark"],

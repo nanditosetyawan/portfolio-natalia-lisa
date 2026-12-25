@@ -133,8 +133,8 @@ const defaults: AnimationConfiguration = {
   fillMode: 'both',
   playOnce: true,
   scrollPlayback: 'once',
-  scrollOffset: 0,
-  scrollThreshold: 0,
+  scrollOffset: 64,
+  scrollThreshold: 0.15,
   timelineMode: 'parallel',
   timelineDelay: 0
 }
@@ -161,7 +161,6 @@ const textByCode = reverseMap(textCodes)
 const directionByCode = reverseMap(directionCodes)
 const fillByCode = reverseMap(fillCodes)
 const playbackByCode = reverseMap(playbackCodes)
-const timelineByCode = reverseMap(timelineCodes)
 
 const finite = (value: string | undefined, fallback: number, minimum: number, maximum: number): number => {
   const parsed = Number(value)
@@ -220,8 +219,8 @@ export function decodeAnimationConfiguration(name?: string): AnimationConfigurat
     scrollPlayback: playbackByCode[values.r] as ScrollPlayback ?? defaults.scrollPlayback,
     scrollOffset: finite(values.x, defaults.scrollOffset, 0, 1000),
     scrollThreshold: finite(values.q, defaults.scrollThreshold, 0, 1),
-    timelineMode: timelineByCode[values.m] as TimelineMode ?? defaults.timelineMode,
-    timelineDelay: finite(values.g, defaults.timelineDelay, 0, 60000)
+    timelineMode: 'parallel',
+    timelineDelay: 0
   })
 }
 
@@ -231,7 +230,8 @@ export function normalizeAnimationConfiguration(configuration: AnimationConfigur
     ...configuration,
     scrollOffset: Math.min(1000, Math.max(0, Number(configuration.scrollOffset) || 0)),
     scrollThreshold: Math.min(1, Math.max(0, Number(configuration.scrollThreshold) || 0)),
-    timelineDelay: Math.min(60000, Math.max(0, Number(configuration.timelineDelay) || 0))
+    timelineMode: 'parallel' as const,
+    timelineDelay: 0
   }
   if (normalized.loop) normalized.playOnce = false
   if (normalized.playOnce) normalized.loop = false
@@ -373,10 +373,10 @@ export const scrollEffectRegistry: readonly MotionEffectDefinition<Exclude<Scrol
 ]
 
 export const textEffectRegistry: readonly MotionEffectDefinition<Exclude<TextAnimationType, 'none'>>[] = [
-  { id: 'typewriter', label: 'Typewriter', keyframes: () => [{ clipPath: 'inset(0 100% 0 0)', opacity: 1 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], easing: ({ text }) => `steps(${Math.max(1, text.length)}, end)` },
-  { id: 'character', label: 'Character reveal', keyframes: () => [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], easing: ({ text }) => `steps(${Math.max(1, text.length)}, end)` },
-  { id: 'word', label: 'Word reveal', keyframes: () => [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], easing: ({ text }) => `steps(${Math.max(1, text.trim().split(/\s+/).length)}, end)` },
-  { id: 'line', label: 'Line reveal', keyframes: () => [{ clipPath: 'inset(0 0 100% 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], easing: ({ text }) => `steps(${Math.max(1, text.split(/\n/).length)}, end)` }
+  { id: 'typewriter', label: 'Typewriter', keyframes: () => [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], easing: ({ text }) => `steps(${Math.max(1, text.length)}, start)` },
+  { id: 'character', label: 'Character reveal', keyframes: () => [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], easing: ({ text }) => `steps(${Math.max(1, text.length)}, start)` },
+  { id: 'word', label: 'Word reveal', keyframes: () => [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], easing: ({ text }) => `steps(${Math.max(1, text.trim().split(/\s+/).length)}, start)` },
+  { id: 'line', label: 'Line reveal', keyframes: () => [{ clipPath: 'inset(0 0 100% 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], easing: ({ text }) => `steps(${Math.max(1, text.split(/\n/).length)}, start)` }
 ]
 
 export function validateEncodedAnimationName(name: string | undefined): string | null {

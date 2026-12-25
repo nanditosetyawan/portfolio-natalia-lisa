@@ -37,7 +37,7 @@ const containerTags = new Set(['SECTION', 'MAIN', 'ARTICLE', 'DIV', 'FIGURE', 'H
 function normalizedType(kind: ObjectDomTargetKind): EditorObjectType | undefined {
   const value = String(kind ?? '').toLocaleLowerCase()
   if (value === 'text' || value === 'content') return 'Text'
-  if (value === 'image' || value === 'media') return 'Image'
+  if (value === 'image' || value === 'media' || value === 'video') return 'Image'
   if (value === 'button' || value === 'navigation') return 'Button'
   if (value === 'container' || value === 'frame') return 'Container'
   if (value === 'background') return 'Background'

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, watch } from 'vue'
 import { useSnapshotDomReapply } from '../editor/propertyRuntime'
+import { isVideoMediaSource, syncVideoContainerDom } from '../utils/videoMediaPlayer'
 const props = defineProps<{
   frameId: string
   source: string
@@ -11,9 +12,12 @@ const props = defineProps<{
 }>()
 
 const imageRef = ref<HTMLImageElement | null>(null)
+const videoHostRef = ref<HTMLElement | null>(null)
 const naturalWidth = ref(0)
 const naturalHeight = ref(0)
 useSnapshotDomReapply()
+
+const isVideoSource = computed(() => isVideoMediaSource(props.source))
 
 const imageStyle = computed(() => ({
   objectPosition: props.objectPosition ?? 'center center',
@@ -35,6 +39,24 @@ watch(() => props.source, async () => {
     naturalHeight.value = imageRef.value.naturalHeight
   }
 })
+
+watch(
+  [() => props.source, () => props.alt, () => props.objectPosition, () => props.objectFit, videoHostRef],
+  () => {
+    if (!isVideoSource.value || !props.source || !videoHostRef.value) return
+    syncVideoContainerDom(videoHostRef.value, {
+      source: props.source,
+      label: props.alt,
+      objectFit: props.objectFit,
+      objectPosition: props.objectPosition,
+      onMetadata: (width, height) => {
+        naturalWidth.value = width
+        naturalHeight.value = height
+      }
+    })
+  },
+  { immediate: true, flush: 'post' }
+)
 </script>
 
 <template>
@@ -43,8 +65,15 @@ watch(() => props.source, async () => {
     :data-frame-id="frameId"
     :data-photo-area-id="omitEditorId ? undefined : frameId"
   >
+    <div
+      v-if="source && isVideoSource"
+      ref="videoHostRef"
+      class="photo-area-image photo-area-video"
+      :data-natural-width="naturalWidth || undefined"
+      :data-natural-height="naturalHeight || undefined"
+    />
     <img
-      v-if="source"
+      v-else-if="source"
       ref="imageRef"
       class="photo-area-image"
       :src="source"

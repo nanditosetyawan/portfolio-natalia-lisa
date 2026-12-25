@@ -234,9 +234,22 @@ function extensionForMedia(mimeType: string | undefined, source: string): string
     'image/jpeg': 'jpg',
     'image/png': 'png',
     'image/svg+xml': 'svg',
-    'image/webp': 'webp'
+    'image/webp': 'webp',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/quicktime': 'mov'
   }
   return byMime[mimeType ?? ''] ?? 'bin'
+}
+
+const PUBLISHABLE_VIDEO_MIME_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime'
+])
+
+function isSupportedPublishMediaMime(mimeType: string): boolean {
+  return mimeType.startsWith('image/') || PUBLISHABLE_VIDEO_MIME_TYPES.has(mimeType)
 }
 
 function assertUsableMediaBlob(blob: Blob, expectedMimeType: string, label: string): void {
@@ -260,7 +273,7 @@ async function prepareSupabasePublishedSnapshot(snapshot: EditorSnapshot): Promi
   try {
     prepared.media.references = await Promise.all(prepared.media.references.map(async (reference) => {
       const expectedMimeType = reference.mimeType ?? ''
-      if (!expectedMimeType.startsWith('image/')) throw new Error(`Media ${reference.assetId} has an unsupported MIME type.`)
+      if (!isSupportedPublishMediaMime(expectedMimeType)) throw new Error(`Media ${reference.assetId} has an unsupported MIME type.`)
       if (reference.bucket && reference.bucket !== 'portfolio-media') throw new Error(`Media ${reference.assetId} is stored in an unsupported bucket.`)
 
       if (reference.storagePath?.startsWith('published/')) {

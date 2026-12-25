@@ -94,7 +94,7 @@
     <div v-if="showPublishDialog" class="publish-modal-backdrop" role="presentation" @click.self="closePublishDialog">
       <section class="publish-modal" role="dialog" aria-modal="true" aria-labelledby="publish-dialog-title" tabindex="-1" @keydown.esc="closePublishDialog">
         <p class="publish-modal-kicker">Published Runtime</p>
-        <h2 id="publish-dialog-title">Publish this saved Draft?</h2>
+        <h2 id="publish-dialog-title">Publish this Draft?</h2>
         <p>Draft #{{ editor.draftRevisionNumber ?? '-' }} remains in the Draft Library. Favorites and Editor history will not be removed.</p>
         <label for="publish-note">Publish note <span>(optional)</span></label>
         <textarea id="publish-note" v-model="publishNote" maxlength="500" rows="3" placeholder="What changed in this revision?"></textarea>
@@ -215,12 +215,10 @@ const handleRedo = () => {
   markEditorChanged()
 }
 
-const publishDisabled = computed(() => !editor.draftRevisionId || editorHasChanges.value || editor.hasUnsavedChanges || editor.registeredPropertyErrors.length > 0 || isSaving.value || editor.isSavingDraft || editor.isPublishing)
+const publishDisabled = computed(() => editor.registeredPropertyErrors.length > 0 || editor.isPublishing)
 const publishDisabledReason = computed(() => {
   if (editor.registeredPropertyErrors.length) return `Resolve ${editor.registeredPropertyErrors.length} invalid editor properties before publishing.`
-  if (!editor.draftRevisionId) return 'Save this workspace as a Draft before publishing.'
-  if (editorHasChanges.value || editor.hasUnsavedChanges) return 'Save Draft before publishing.'
-  return editor.isPublishing ? 'Publish is in progress.' : 'Publish the saved Draft.'
+  return editor.isPublishing ? 'Publish is in progress.' : 'Save & publish the current Draft.'
 })
 
 async function openPublishDialog(): Promise<void> {

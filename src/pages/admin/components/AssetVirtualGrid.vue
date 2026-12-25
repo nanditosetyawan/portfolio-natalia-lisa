@@ -4,6 +4,7 @@ import { Check, Heart, ImageOff, Plus, SearchX, ShieldCheck } from 'lucide-vue-n
 import ProductEmptyState from '../../../components/ProductEmptyState.vue'
 import ProductSkeleton from '../../../components/ProductSkeleton.vue'
 import type { MediaLibraryAsset } from '../../../types/mediaLibrary'
+import { isVideoMediaSource, videoPosterSrc } from '../../../utils/videoMediaPlayer'
 
 const props = defineProps<{
   assets: MediaLibraryAsset[]
@@ -12,8 +13,18 @@ const props = defineProps<{
   busy?: boolean
   showUploadCard?: boolean
   uploading?: boolean
+  uploadProgress?: number | null
   uploadAccept?: string
 }>()
+
+const hasDeterminateProgress = computed(() => (
+  typeof props.uploadProgress === 'number' && Number.isFinite(props.uploadProgress)
+))
+const displayPercent = computed(() => (
+  hasDeterminateProgress.value
+    ? Math.min(100, Math.max(0, Math.round(props.uploadProgress ?? 0)))
+    : 0
+))
 
 const emit = defineEmits<{
   select: [asset: MediaLibraryAsset, mode: 'replace' | 'toggle' | 'range']
@@ -31,7 +42,7 @@ let resizeObserver: ResizeObserver | null = null
 let resizeFrameRequest = 0
 
 const GAP = 16
-const MIN_CARD_WIDTH = 190
+const MIN_CARD_WIDTH = 228
 const ROW_HEIGHT = 276
 const OVERSCAN = 2
 
@@ -53,8 +64,16 @@ const visibleAssets = computed(() => {
   }))
 })
 
+function handleUploadCardClick(event: MouseEvent): void {
+  if (props.uploading) event.preventDefault()
+}
+
 function handleUploadChange(event: Event): void {
   const input = event.target as HTMLInputElement
+  if (props.uploading) {
+    input.value = ''
+    return
+  }
   const file = input.files?.[0]
   input.value = ''
   if (file) emit('upload', file)
@@ -192,10 +211,13 @@ onBeforeUnmount(() => {
         class="asset-card asset-upload-card"
         :class="{ 'is-uploading': uploading }"
         :style="cardStyle(0)"
+        :aria-disabled="uploading ? 'true' : undefined"
+        :aria-busy="uploading ? 'true' : undefined"
         role="gridcell"
         aria-rowindex="1"
         aria-colindex="1"
         data-asset-upload-card="true"
+        @click="handleUploadCardClick"
       >
         <input
           type="file"
@@ -206,7 +228,17 @@ onBeforeUnmount(() => {
         />
         <span class="asset-upload-plus" aria-hidden="true"><Plus :size="36" :stroke-width="1.8" /></span>
         <strong>{{ uploading ? 'Uploading...' : 'Upload to Library' }}</strong>
-        <small>WEBP or GIF · then click Add Image</small>
+        <div v-if="uploading" class="upload-progress-row" role="progressbar" :aria-valuenow="displayPercent" aria-valuemin="0" aria-valuemax="100" aria-label="Uploading progress">
+          <div class="upload-progress-track">
+            <span
+              class="upload-progress-bar"
+              :class="{ 'is-determinate': hasDeterminateProgress }"
+              :style="hasDeterminateProgress ? { width: `${Math.max(4, displayPercent)}%` } : undefined"
+            />
+          </div>
+          <span class="upload-progress-pct">{{ displayPercent }}%</span>
+        </div>
+        <small>{{ uploadAccept?.includes('video') ? 'MP4, WEBM, MOV · maks 40 MB' : 'WEBP or GIF · then click Add Image' }}</small>
       </label>
       <article
         v-for="item in visibleAssets"
@@ -228,10 +260,11 @@ onBeforeUnmount(() => {
         @dragstart="beginDrag($event, item.asset)"
       >
         <div class="asset-thumbnail">
-          <img v-if="item.asset.thumbnailUrl" :src="item.asset.thumbnailUrl" :alt="item.asset.name" loading="lazy" decoding="async" />
+          <video v-if="(item.asset.thumbnailUrl || item.asset.sourceUrl) && isVideoMediaSource(item.asset.sourceUrl, item.asset.mimeType)" :src="videoPosterSrc(item.asset.thumbnailUrl || item.asset.sourceUrl)" muted preload="metadata" playsinline />
+          <img v-else-if="item.asset.thumbnailUrl" :src="item.asset.thumbnailUrl" :alt="item.asset.name" loading="lazy" decoding="async" />
           <ImageOff v-else :size="34" aria-hidden="true" />
           <span v-if="selectedIds.includes(item.asset.id)" class="asset-selected-badge" aria-hidden="true"><Check :size="13" :stroke-width="3" />Selected</span>
-          <span class="asset-kind">{{ item.asset.kind }}</span>
+          <span class="asset-kind">{{ isVideoMediaSource(item.asset.sourceUrl, item.asset.mimeType) ? 'VIDEO' : item.asset.kind }}</span>
           <button
             type="button"
             class="favorite-button"
@@ -265,7 +298,13 @@ onBeforeUnmount(() => {
 .asset-selected-badge { position: absolute; top: .5rem; left: .5rem; z-index: 3; display: inline-flex; align-items: center; gap: .22rem; padding: .24rem .55rem; border-radius: 999px; background: #9e2a3b; color: #fff; font-size: .64rem; font-weight: 800; letter-spacing: .04em; box-shadow: 0 2px 8px rgba(49,37,32,.36); pointer-events: none; }
 .asset-card:focus-visible { outline: 3px solid rgba(184,91,105,.38); outline-offset: 2px; }
 .asset-thumbnail { position: relative; display: grid; place-items: center; height: 164px; overflow: hidden; background: linear-gradient(135deg,#f0e9dc,#ddd2c0); color: #9d887d; }
-.asset-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+.asset-thumbnail img,.asset-thumbnail video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.upload-progress-row { display: flex; align-items: center; gap: .5rem; width: 84%; }
+.upload-progress-track { flex: 1; height: 6px; border-radius: 999px; background: rgba(184,91,105,.16); overflow: hidden; }
+.upload-progress-bar { display: block; width: 45%; height: 100%; border-radius: 999px; background: #a64c5c; animation: upload-indeterminate 1.1s ease-in-out infinite; }
+.upload-progress-bar.is-determinate { animation: none; transition: width .16s ease; }
+.upload-progress-pct { min-width: 2.35rem; text-align: right; font-size: .72rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #7a3e48; white-space: nowrap; }
+@keyframes upload-indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(240%); } }
 .asset-kind { position: absolute; left: .55rem; bottom: .5rem; padding: .22rem .45rem; border-radius: 999px; background: rgba(50,38,33,.78); color: #fff; font-size: .56rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .favorite-button { position: absolute; top: .5rem; right: .5rem; display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid rgba(255,255,255,.8); border-radius: 50%; background: rgba(255,253,247,.92); color: #7e6a60; cursor: pointer; }
 .favorite-button.active { color: #b14d61; }
@@ -278,7 +317,8 @@ onBeforeUnmount(() => {
 .asset-card-body .safety-published { color: #9f5964; }
 .asset-upload-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .55rem; padding: 1.25rem; border: 2px dashed rgba(184,91,105,.45); background: rgba(255,250,244,.85); color: #8d4b57; text-align: center; }
 .asset-upload-card:hover { border-color: #b85b69; background: #fff4ec; }
-.asset-upload-card.is-uploading { opacity: .65; cursor: wait; }
+.asset-upload-card.is-uploading { opacity: .8; cursor: not-allowed; pointer-events: none; border-style: solid; border-color: rgba(184,91,105,.38); background: #fff6f2; }
+.asset-upload-card.is-uploading .asset-upload-plus { opacity: .45; }
 .asset-upload-card input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .asset-upload-plus { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; border: 1.5px dashed rgba(184,91,105,.55); background: rgba(255,255,255,.92); color: #a64c5c; }
 .asset-upload-card strong { font-size: .82rem; font-weight: 800; color: #5b3d35; }

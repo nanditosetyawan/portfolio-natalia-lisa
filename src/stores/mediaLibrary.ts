@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { MAX_VIDEO_ASSETS } from '../lib/mediaUploadRules'
 import { createDefaultSiteSnapshot } from '../data/default/site'
 import { createEditorSnapshot } from '../editor/editorSnapshot'
 import {
@@ -137,6 +138,7 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
   const favoriteIds = ref<Set<string>>(safeFavoriteIds())
   const loading = ref(false)
   const mutating = ref(false)
+  const uploadProgress = ref<number | null>(null)
   const error = ref('')
   const lastLoadedAt = ref<string | null>(null)
 
@@ -243,7 +245,7 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
           kind: classifyAsset(name, mimeType, accumulator.usages),
           mimeType,
           sourceUrl,
-          thumbnailUrl: mimeType.startsWith('image/') ? sourceUrl : '',
+          thumbnailUrl: (mimeType.startsWith('image/') || mimeType.startsWith('video/')) ? sourceUrl : '',
           bucket,
           storagePath,
           folder: storagePath?.split('/').slice(0, -1).join('/') ?? 'Built-in',
@@ -284,16 +286,34 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
   }
 
   async function upload(file: File, options: { category?: 'library' | 'document' | 'video' } = {}): Promise<MediaLibraryAsset> {
+    if (mutating.value) {
+      throw new Error('Upload sedang berlangsung. Tunggu sampai selesai sebelum mengunggah lagi.')
+    }
+    if (options.category === 'video') {
+      const videoCount = assets.value.filter((candidate) => candidate.mimeType.startsWith('video/')).length
+      if (videoCount >= MAX_VIDEO_ASSETS) {
+        throw new Error(`Maksimal ${MAX_VIDEO_ASSETS} video di Media Gallery. Hapus video lama terlebih dahulu.`)
+      }
+    }
     mutating.value = true
+    uploadProgress.value = 0
     error.value = ''
     try {
-      const result = await uploadLibraryMedia(file, options)
+      const result = await uploadLibraryMedia(file, {
+        ...options,
+        onProgress: (percent) => {
+          uploadProgress.value = percent
+        }
+      })
+      uploadProgress.value = 98
       await refresh()
+      uploadProgress.value = 100
       const asset = assets.value.find((candidate) => candidate.id === result.row.id)
       if (!asset) throw new Error('Uploaded asset was not indexed.')
       return asset
     } finally {
       mutating.value = false
+      uploadProgress.value = null
     }
   }
 
@@ -384,6 +404,7 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
     favoriteCount,
     loading,
     mutating,
+    uploadProgress,
     error,
     lastLoadedAt,
     refresh,

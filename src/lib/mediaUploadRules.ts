@@ -32,24 +32,26 @@ const MEDIA_UPLOAD_RULES: Record<ValidatedMediaUpload['extension'], MediaUploadR
     extension: 'mp4',
     mimeType: 'video/mp4',
     kind: 'video',
-    maximumBytes: 25 * MEBIBYTE,
+    maximumBytes: 40 * MEBIBYTE,
     acceptedMimeTypes: ['video/mp4']
   },
   webm: {
     extension: 'webm',
     mimeType: 'video/webm',
     kind: 'video',
-    maximumBytes: 25 * MEBIBYTE,
+    maximumBytes: 40 * MEBIBYTE,
     acceptedMimeTypes: ['video/webm']
   },
   mov: {
     extension: 'mov',
     mimeType: 'video/quicktime',
     kind: 'video',
-    maximumBytes: 25 * MEBIBYTE,
+    maximumBytes: 40 * MEBIBYTE,
     acceptedMimeTypes: ['video/quicktime']
   }
 }
+
+export const MAX_VIDEO_ASSETS = 6
 
 export const MEDIA_LIBRARY_FILE_ACCEPT = '.webp,.gif,image/webp,image/gif'
 export const EDITOR_IMAGE_FILE_ACCEPT = '.webp,.gif,image/webp,image/gif'

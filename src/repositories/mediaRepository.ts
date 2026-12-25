@@ -1,5 +1,5 @@
 import { supabaseClient } from '../lib/supabaseClient'
-import { isSupabaseConfigured, supabasePublicStorageUrl, supabaseRestRequest, supabaseRpc, supabaseTableRows } from '../lib/supabaseRest'
+import { isSupabaseConfigured, supabasePublicStorageUrl, supabaseRestRequest, supabaseRpc, supabaseStorageUploadWithProgress, supabaseTableRows } from '../lib/supabaseRest'
 import { validateMediaUploadFile } from '../lib/mediaUploadRules'
 import type { LibraryMediaUpload, MediaAssetRow } from '../types/mediaLibrary'
 
@@ -111,8 +111,9 @@ export async function resolveMediaAssetPreview(row: MediaAssetRow): Promise<stri
 
 export async function uploadLibraryMedia(
   file: File,
-  options: { category?: 'library' | 'document' | 'video' } = {}
+  options: { category?: 'library' | 'document' | 'video'; onProgress?: (percent: number) => void } = {}
 ): Promise<LibraryMediaUpload> {
+  options.onProgress?.(0)
   const category = options.category ?? 'library'
   const validation = validateMediaUploadFile(file, category === 'document' ? 'document' : category === 'video' ? 'video' : 'library')
   const assetId = crypto.randomUUID()
@@ -140,18 +141,29 @@ export async function uploadLibraryMedia(
   }
 
   if (!isSupabaseConfigured()) {
+    options.onProgress?.(60)
     const previewUrl = URL.createObjectURL(file)
     localLibraryRows.set(assetId, row)
     localPreviewUrls.set(assetId, previewUrl)
+    options.onProgress?.(100)
     return { row: { ...row }, previewUrl }
   }
 
-  const { error } = await supabaseClient.storage.from(PORTFOLIO_MEDIA_BUCKET).upload(storagePath, file, {
-    upsert: false,
-    contentType: validation.mimeType,
-    cacheControl: '3600'
-  })
-  if (error) throw new Error(`Asset upload failed: ${error.message}`)
+  if (typeof XMLHttpRequest !== 'undefined') {
+    await supabaseStorageUploadWithProgress(PORTFOLIO_MEDIA_BUCKET, storagePath, file, {
+      cacheControl: '3600',
+      contentType: validation.mimeType,
+      onProgress: (percent) => options.onProgress?.(percent)
+    })
+  } else {
+    const { error } = await supabaseClient.storage.from(PORTFOLIO_MEDIA_BUCKET).upload(storagePath, file, {
+      upsert: false,
+      contentType: validation.mimeType,
+      cacheControl: '3600'
+    })
+    if (error) throw new Error(`Asset upload failed: ${error.message}`)
+  }
+  options.onProgress?.(97)
   try {
     await supabaseRestRequest('media_assets', { method: 'POST', body: row, prefer: 'return=minimal' })
   } catch (error) {
@@ -159,6 +171,7 @@ export async function uploadLibraryMedia(
     throw error
   }
   const previewUrl = await resolveMediaAssetPreview(row)
+  options.onProgress?.(100)
   return { row, previewUrl }
 }
 

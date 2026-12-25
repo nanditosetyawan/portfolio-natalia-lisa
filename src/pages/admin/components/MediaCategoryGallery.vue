@@ -28,7 +28,7 @@
           @click="triggerTabUpload"
         >
           <Upload class="upload-icon" aria-hidden="true" />
-          <span>{{ library.mutating ? 'Mengunggah…' : 'Upload' }}</span>
+          <span>{{ library.mutating ? `Mengunggah… ${library.uploadProgress ?? 0}%` : 'Upload' }}</span>
         </button>
       </div>
     </div>
