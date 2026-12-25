@@ -82,7 +82,41 @@ const messageFieldUxPolicy: EditorObjectUxMetadata = {
   disableDelete: true
 }
 
-function resolveFixedUxPolicy(id: string, section?: string, objectType?: EditorObjectType): EditorObjectUxMetadata | undefined {
+export function isNavbarEntityId(id: string): boolean {
+  return id === 'navigation-brand' || id.startsWith('navigation-')
+}
+
+const navbarUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: [
+    'position',
+    'rotate',
+    'layout',
+    'animation',
+    'hover-animation',
+    'click-animation',
+    'scroll-animation',
+    'text-animation',
+    'timeline-animation'
+  ],
+  excludedProperties: [
+    'font.shadow',
+    'effects.shadow',
+    'runtime.textAlign',
+    'font.positionX',
+    'font.positionY',
+    'font.rotate',
+    'effects.blur',
+    'effects.opacity',
+    'layer.bringFront',
+    'layer.sendBack',
+    'runtime.zIndex',
+    'layout.visibility',
+    'responsive.visibility'
+  ]
+}
+
+export function resolveFixedUxPolicy(id: string, section?: string, objectType?: EditorObjectType): EditorObjectUxMetadata | undefined {
+  if (isNavbarEntityId(id) || section === 'Navigation') return navbarUxPolicy
   if (contactDetailUxPolicies[id]) return contactDetailUxPolicies[id]
   if (isContactMessageFieldEntityId(id)) return messageFieldUxPolicy
   if (isPhotoFrameEntityId(id)) {

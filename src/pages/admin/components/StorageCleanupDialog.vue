@@ -174,8 +174,8 @@
               {{ deleting
                 ? 'Menghapus…'
                 : targetOrphans.length > 0
-                  ? `Clean Storage (${targetOrphans.length} · ${formatStorageBytes(targetTotalBytes)})`
-                  : 'Clean Storage' }}
+                  ? `Clean Trash (${targetOrphans.length} · ${formatStorageBytes(targetTotalBytes)})`
+                  : 'Clean Trash' }}
             </span>
           </button>
         </div>

@@ -43,27 +43,6 @@
         <div class="workspace-body">
           <!-- Left Side: Upload Zone -->
           <div class="dropzone-section">
-            <div class="upload-target-switch" role="group" aria-label="Kategori tujuan unggah">
-              <button
-                type="button"
-                class="upload-target-btn"
-                :class="{ active: uploadTarget === 'library' }"
-                :aria-pressed="uploadTarget === 'library'"
-                @click="setUploadTarget('library')"
-              >
-                Gambar / GIF
-              </button>
-              <button
-                type="button"
-                class="upload-target-btn"
-                :class="{ active: uploadTarget === 'document' }"
-                :aria-pressed="uploadTarget === 'document'"
-                data-upload-target-document
-                @click="setUploadTarget('document')"
-              >
-                Dokumen (WEBP Sertifikat)
-              </button>
-            </div>
             <div
               class="dropzone-card"
               :class="{ 'drag-active': isDragActive }"
@@ -77,6 +56,34 @@
               @keydown.enter.prevent="triggerFileSelect"
               @keydown.space.prevent="triggerFileSelect"
             >
+              <div
+                class="upload-target-switch"
+                role="group"
+                aria-label="Kategori tujuan unggah"
+                @click.stop
+                @keydown.enter.stop
+                @keydown.space.stop
+              >
+                <button
+                  type="button"
+                  class="upload-target-btn"
+                  :class="{ active: uploadTarget === 'library' }"
+                  :aria-pressed="uploadTarget === 'library'"
+                  @click.stop="setUploadTarget('library')"
+                >
+                  Gambar / GIF
+                </button>
+                <button
+                  type="button"
+                  class="upload-target-btn"
+                  :class="{ active: uploadTarget === 'document' }"
+                  :aria-pressed="uploadTarget === 'document'"
+                  data-upload-target-document
+                  @click.stop="setUploadTarget('document')"
+                >
+                  Dokumen
+                </button>
+              </div>
               <input
                 type="file"
                 ref="fileInput"
@@ -435,25 +442,30 @@ async function submitUploads(): Promise<void> {
 }
 
 .upload-target-switch {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
-  padding: 5px;
-  border-radius: 14px;
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
   background: #EFE9DD;
   border: 1px solid rgba(90, 62, 53, 0.14);
 }
 
 .upload-target-btn {
-  min-height: 38px;
-  padding: 0.5rem 0.85rem;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  min-height: 28px;
+  padding: 0.28rem 0.68rem;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
   color: #6B5348;
-  font-size: 0.82rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -465,7 +477,7 @@ async function submitUploads(): Promise<void> {
 .upload-target-btn.active {
   background: #8D363A;
   color: #FFFDF8;
-  box-shadow: 0 4px 12px rgba(141, 54, 58, 0.22);
+  box-shadow: 0 2px 6px rgba(141, 54, 58, 0.2);
 }
 
 .media-grid {
@@ -670,6 +682,7 @@ async function submitUploads(): Promise<void> {
 .workspace-body {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: stretch;
   gap: 24px;
 }
 
@@ -677,13 +690,17 @@ async function submitUploads(): Promise<void> {
 .queue-section {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .dropzone-card {
+  position: relative;
+  flex: 1;
+  box-sizing: border-box;
   background: #FAF9F5;
   border: 2px dashed #D2C4B4;
   border-radius: 24px;
-  padding: 60px 40px;
+  padding: 64px 40px 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -705,6 +722,13 @@ async function submitUploads(): Promise<void> {
 
 .hidden-file-input {
   display: none;
+}
+
+.dropzone-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
 }
 
 .upload-icon-container {
@@ -772,6 +796,8 @@ async function submitUploads(): Promise<void> {
 
 /* Queue Styles */
 .queue-card {
+  flex: 1;
+  box-sizing: border-box;
   background: #FAF9F5;
   border-radius: 24px;
   padding: 24px;

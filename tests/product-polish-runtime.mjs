@@ -267,7 +267,7 @@ try {
   const failures = []
   if (allAudits.some((entry) => entry.horizontalOverflow || entry.nameless.length || entry.nested.length || entry.duplicateIds.length || entry.brokenImages)) failures.push('A route accessibility/layout audit failed')
   if (!dashboard.clock || dashboard.clock.includes('--') || dashboard.skeletons || dashboard.cards.some((card) => card.role !== 'button' || card.tabIndex !== 0)) failures.push('Dashboard startup/card polish failed')
-  if (Object.values(emptyStates).some((state) => !state.title || !state.description || state.actions < 1 || !state.illustration)) failures.push('A required complete empty state is incomplete')
+  if (Object.entries(emptyStates).some(([key, state]) => !state.title || ((key === 'drafts' || key === 'videos') && !state.description) || state.actions < 1 || !state.illustration)) failures.push('A required complete empty state is incomplete')
   if (messageFeedback.searchRefetches !== 0 || messageFeedback.matchedRows !== 1 || messageFeedback.clearedRows !== 1 || !messageFeedback.successToast || !messageFeedback.cancelFocused || !messageFeedback.escapeDismissed || !messageFeedback.focusRestored || messageFeedback.remaining !== 0 || !messageFeedback.empty) failures.push(`Message feedback/focus/filter failed: ${JSON.stringify(messageFeedback)}`)
   if (!networkFeedback.offline || !networkFeedback.restored || !guestFeedbackIsolated) failures.push('Unified feedback or Admin-to-Guest feedback isolation failed')
   if (!editor.persistentHeader || !editor.stableScrollbars.includes('stable') || !editor.statusBar || !editor.selectionOutline) failures.push(`Editor polish evidence failed: ${JSON.stringify(editor)}`)

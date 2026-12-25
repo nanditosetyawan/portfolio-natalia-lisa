@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { FileText, LoaderCircle, RefreshCw } from 'lucide-vue-next'
+import { FileText, LoaderCircle, Plus, RefreshCw } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import ProductEmptyState from '../../components/ProductEmptyState.vue'
 import ProductSkeleton from '../../components/ProductSkeleton.vue'
@@ -103,12 +103,25 @@ onMounted(() => void load())
 
 <template>
   <section class="library-page">
-    <header class="library-heading">
-      <div><p class="eyebrow">Workspace</p><h1>Draft Library</h1><p>Saved editor workspaces, ready to continue.</p></div>
-      <button class="new-draft" type="button" @click="openNew">New draft</button>
-    </header>
+    <div class="library-command">
+      <div class="library-command__copy">
+        <h2 class="library-command__title">Saved editor workspaces</h2>
+        <p class="library-command__desc">Resume a saved draft in the Editor or start a clean copy from Published.</p>
+      </div>
+      <div class="library-command__actions">
+        <button class="refresh-drafts" type="button" :disabled="loading" @click="void load()">
+          <LoaderCircle v-if="loading" class="spin" :size="15" aria-hidden="true" />
+          <RefreshCw v-else :size="15" aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
+        <button class="new-draft" type="button" @click="openNew">
+          <Plus :size="16" stroke-width="2.25" aria-hidden="true" />
+          <span>New draft</span>
+        </button>
+      </div>
+    </div>
     <p v-if="errorMessage && drafts.length" class="notice notice-error" role="alert">{{ errorMessage }} <button type="button" @click="void load(false)">Retry</button></p>
-    <div class="library-meta"><span>{{ drafts.length }} / 10 drafts</span><button type="button" :disabled="loading" @click="void load()"><LoaderCircle v-if="loading" class="spin" :size="15" /><RefreshCw v-else :size="15" />Refresh</button></div>
+    <div class="library-meta"><span>{{ drafts.length }} / 10 drafts</span></div>
 
     <ProductSkeleton v-if="loading" variant="cards" :count="3" label="Loading saved Drafts" />
     <ProductEmptyState v-else-if="errorMessage && !drafts.length" title="Drafts could not be loaded" :description="errorMessage" eyebrow="Connection issue" :icon="RefreshCw" tone="error">
@@ -135,7 +148,23 @@ onMounted(() => void load())
 </template>
 
 <style scoped>
-.library-page{max-width:1180px;margin:0 auto;color:#49362f}.library-heading{display:flex;justify-content:space-between;align-items:end;gap:1rem;margin-bottom:1.5rem}.eyebrow{margin:0;color:#b45f69;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.library-heading h1{margin:.25rem 0;font-size:2rem;color:#5a3e35}.library-heading p{margin:0;color:#7b5f3b}.new-draft,.library-meta button{min-height:2.55rem;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;border:1px solid #decfc5;border-radius:999px;background:#fff5eb;color:#5a3e35;padding:.65rem 1rem;cursor:pointer;font-weight:800}.new-draft{border-color:#b85b69;color:#fff;background:#b85b69}.library-meta{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;color:#7b5f3b;font-size:.85rem}.draft-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:1rem}.notice{padding:.8rem 1rem;border:1px solid #d99898;border-radius:16px;background:#fff2ee;color:#8d363a;margin-bottom:1rem}.notice button{border:0;color:inherit;background:transparent;font-weight:800;text-decoration:underline;cursor:pointer}.spin{animation:library-spin .8s linear infinite}@keyframes library-spin{to{transform:rotate(360deg)}}
-@media(max-width:640px){.library-heading{align-items:start;flex-direction:column}.new-draft{width:100%}.library-meta{align-items:center}.draft-grid{grid-template-columns:1fr}}
+.library-page{max-width:1180px;margin:0 auto;padding-bottom:2rem;color:#49362f}
+.library-command{display:flex;justify-content:space-between;align-items:center;gap:1.25rem;margin-bottom:1.15rem;padding:1.15rem 1.35rem;border:1px solid #e5d8cf;border-radius:16px;background:#faf9f5}
+.library-command__copy{min-width:0;display:grid;gap:.2rem}
+.library-command__title{margin:0;font-size:1.1rem;font-weight:700;color:#49362f;letter-spacing:-.01em}
+.library-command__desc{margin:0;color:#7b5f3b;font-size:.875rem;line-height:1.45;max-width:68ch}
+.library-command__actions{display:flex;align-items:center;gap:.65rem;flex-shrink:0}
+.new-draft,.refresh-drafts{min-height:2.65rem;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border-radius:12px;padding:.55rem 1.05rem;cursor:pointer;font-size:.85rem;font-weight:700;transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.refresh-drafts{border:1px solid #decfc5;background:#fff;color:#5a3e35}
+.refresh-drafts:hover:not(:disabled){border-color:#cdb6a8;background:#fff5eb}
+.refresh-drafts:disabled{opacity:.6;cursor:wait}
+.new-draft{border:1px solid #7b2329;color:#fffdf8;background:#8d363a}
+.new-draft:hover{background:#7b2329;box-shadow:0 4px 12px rgba(123,35,41,.18)}
+.new-draft:focus-visible,.refresh-drafts:focus-visible{outline:2px solid #8d363a;outline-offset:2px}
+.library-meta{display:flex;justify-content:flex-start;align-items:center;margin-bottom:1.1rem;padding:0 .15rem;color:#7b5f3b;font-size:.85rem}
+.draft-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1.35rem}
+.notice{padding:.8rem 1rem;border:1px solid #d99898;border-radius:14px;background:#fff2ee;color:#8d363a;margin-bottom:1rem}.notice button{border:0;color:inherit;background:transparent;font-weight:800;text-decoration:underline;cursor:pointer}.spin{animation:library-spin .8s linear infinite}@keyframes library-spin{to{transform:rotate(360deg)}}
+@media(max-width:720px){.library-command{flex-direction:column;align-items:stretch;padding:1rem}.library-command__actions{width:100%}.library-command__actions button{flex:1}}
+@media(max-width:640px){.draft-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>

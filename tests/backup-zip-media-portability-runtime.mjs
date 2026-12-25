@@ -1269,7 +1269,8 @@ try {
     })()`)
     await sessC.waitFor(`document.querySelectorAll('.message-row').length === 2`)
     const messagesUiText = await sessC.evaluate(`document.querySelector('.messages-list')?.innerText || ''`)
-    assert(messagesUiText.includes('Saved') && /Expires in (19|20|21) days/i.test(messagesUiText), `AdminMessages UI did not preserve Saved/Expiry badges: ${messagesUiText}`)
+    const hasSavedListHeart = await sessC.evaluate(`Boolean(document.querySelector('.message-save-btn--active'))`)
+    assert(hasSavedListHeart && !messagesUiText.includes('Saved') && /Expires in (19|20|21) days/i.test(messagesUiText), `AdminMessages UI did not preserve saved heart/expiry state cleanly: ${messagesUiText}`)
 
     // Verify AdminMessages love button blocks rapid double-click while PATCH is in flight + restoreFullBackup rolls back created drafts on mid-restore error
     const resilienceChecks = await sessC.evaluate(`(async () => {

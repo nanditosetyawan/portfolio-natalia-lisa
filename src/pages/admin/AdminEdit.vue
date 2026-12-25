@@ -816,6 +816,9 @@ async function insertDecorationFromPicker(payload: { sectionId: string; motifId:
   }
 }
 const canDeleteSelection = computed(() => selectedRuntimeObjects.value.some((object) => !editor.objectState(object.id).locked && !object.ux?.disableDelete))
+const canReorderSelectionLayer = computed(() => selectedRuntimeObjects.value.some((object) => (
+  object.capabilities.includes('position') && !editor.objectState(object.id).locked
+)))
 const propertySearch = computed({
   get: () => editor.draftSnapshot.session.propertySearch,
   set: (value: string) => {
@@ -5470,8 +5473,8 @@ function cancelLibrarySwitch(): void {
         <button type="button" :disabled="!canDuplicateSelection" @click="void duplicateSelectedObjects(); contextMenu.open = false">Duplicate <kbd>Ctrl+D</kbd></button>
         <button type="button" :disabled="!canCopyStyle" @click="copySelectedStyle(); contextMenu.open = false">Copy Style <kbd>Ctrl+C</kbd></button>
         <button type="button" :disabled="!canPasteStyle" @click="pasteSelectedStyle(); contextMenu.open = false">Paste Style <kbd>Ctrl+V</kbd></button>
-        <button type="button" @click="moveSelectionLayer('front')">Bring Front</button>
-        <button type="button" @click="moveSelectionLayer('back')">Send Back</button>
+        <button type="button" :disabled="!canReorderSelectionLayer" @click="moveSelectionLayer('front')">Bring Front</button>
+        <button type="button" :disabled="!canReorderSelectionLayer" @click="moveSelectionLayer('back')">Send Back</button>
         <button type="button" class="danger" :disabled="!canDeleteSelection" @click="void deleteSelectedObjects(); contextMenu.open = false">Delete <kbd>Del</kbd></button>
       </menu>
       <footer class="editor-status-bar" aria-label="Editor status">

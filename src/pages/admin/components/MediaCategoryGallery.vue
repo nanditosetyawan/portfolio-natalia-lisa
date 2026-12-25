@@ -7,7 +7,30 @@
         <span>Kembali</span>
       </button>
       <h2 class="page-title">{{ config.title }}</h2>
-      <span class="item-count">{{ items.length }} item</span>
+      <div class="header-actions">
+        <span class="item-count">{{ items.length }} item</span>
+        <input
+          ref="tabUploadInput"
+          type="file"
+          multiple
+          :accept="config.accept"
+          class="hidden-upload-input"
+          :aria-label="`Upload ${config.itemLabel}`"
+          tabindex="-1"
+          data-media-tab-upload-input
+          @change="handleTabUploadSelected"
+        />
+        <button
+          type="button"
+          class="tab-upload-btn"
+          data-media-tab-upload
+          :disabled="library.mutating"
+          @click="triggerTabUpload"
+        >
+          <Upload class="upload-icon" aria-hidden="true" />
+          <span>{{ library.mutating ? 'Mengunggah…' : 'Upload' }}</span>
+        </button>
+      </div>
     </div>
 
     <ProductEmptyState
@@ -37,8 +60,8 @@
       :eyebrow="config.eyebrow"
       :icon="config.icon"
     >
-      <button type="button" @click="$router.push(props.mediaType === 'document' ? { name: 'admin-media', query: { upload: 'document' } } : { name: 'admin-media' })">
-        {{ props.mediaType === 'document' ? 'Unggah WEBP Sertifikat' : 'Unggah media' }}
+      <button type="button" @click="triggerTabUpload">
+        {{ props.mediaType === 'document' ? 'Upload WEBP Sertifikat' : `Upload ${config.itemLabel}` }}
       </button>
       <button type="button" @click="refreshLibrary">Muat ulang</button>
     </ProductEmptyState>
@@ -279,11 +302,18 @@ import {
   Trash2,
   Eye,
   Pencil,
+  Upload,
   X,
   ArrowLeft
 } from 'lucide-vue-next'
 import { useMediaLibraryStore } from '../../../stores/mediaLibrary'
-import { isCertificateDocumentAsset } from '../../../lib/mediaUploadRules'
+import {
+  CERTIFICATE_DOCUMENT_FILE_ACCEPT,
+  isCertificateDocumentAsset,
+  MEDIA_LIBRARY_FILE_ACCEPT,
+  validateMediaUploadFile,
+  VIDEO_MEDIA_FILE_ACCEPT
+} from '../../../lib/mediaUploadRules'
 import type { MediaLibraryAsset } from '../../../types/mediaLibrary'
 import ProductEmptyState from '../../../components/ProductEmptyState.vue'
 import ProductSkeleton from '../../../components/ProductSkeleton.vue'
@@ -307,11 +337,13 @@ const configs = {
     title: 'Galeri Gambar',
     itemLabel: 'Gambar',
     emptyTitle: 'Belum ada gambar',
-    emptyDesc: 'Unggah gambar dari halaman Manage Media agar koleksi Anda tampil di sini.',
+    emptyDesc: 'Klik tombol Upload di kanan atas untuk menambahkan gambar ke koleksi Anda.',
     eyebrow: 'Galeri gambar',
     errorTitle: 'Galeri gambar belum dapat dimuat',
     skeletonLabel: 'Memuat galeri gambar',
     icon: ImageIcon,
+    accept: MEDIA_LIBRARY_FILE_ACCEPT,
+    uploadCategory: 'library' as const,
     filter: (asset: MediaLibraryAsset) => asset.mimeType.startsWith('image/') && !isCertificateDocumentAsset(asset),
     gradients: [
       'linear-gradient(135deg, #a8c5a0 0%, #7aab70 100%)',
@@ -326,11 +358,13 @@ const configs = {
     title: 'Galeri Video',
     itemLabel: 'Video',
     emptyTitle: 'Belum ada video',
-    emptyDesc: 'Unggah video dari halaman Manage Media agar koleksi Anda tampil di sini.',
+    emptyDesc: 'Klik tombol Upload di kanan atas untuk menambahkan video ke koleksi Anda.',
     eyebrow: 'Galeri video',
     errorTitle: 'Galeri video belum dapat dimuat',
     skeletonLabel: 'Memuat galeri video',
     icon: VideoIcon,
+    accept: VIDEO_MEDIA_FILE_ACCEPT,
+    uploadCategory: 'video' as const,
     filter: (asset: MediaLibraryAsset) => asset.mimeType.startsWith('video/'),
     gradients: [
       'linear-gradient(135deg, #1a2a3a 0%, #0d1e2e 100%)',
@@ -348,6 +382,8 @@ const configs = {
     errorTitle: 'Galeri dokumen belum dapat dimuat',
     skeletonLabel: 'Memuat galeri dokumen',
     icon: FileText,
+    accept: CERTIFICATE_DOCUMENT_FILE_ACCEPT,
+    uploadCategory: 'document' as const,
     filter: (asset: MediaLibraryAsset) => isCertificateDocumentAsset(asset),
     gradients: [
       'linear-gradient(135deg, #efe7da 0%, #dfd2bf 100%)',
@@ -377,6 +413,44 @@ const editTarget = ref<MediaItem | null>(null)
 const editName = ref('')
 const viewTarget = ref<MediaItem | null>(null)
 const actionError = ref('')
+const tabUploadInput = ref<HTMLInputElement | null>(null)
+
+function triggerTabUpload(): void {
+  if (library.mutating) return
+  actionError.value = ''
+  tabUploadInput.value?.click()
+}
+
+async function handleTabUploadSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  if (!files.length || library.mutating) return
+  if (files.length > 5) {
+    actionError.value = 'Maksimal upload sekaligus adalah 5 file.'
+    productFeedback.error('Upload belum dapat dilanjutkan', actionError.value)
+    return
+  }
+  actionError.value = ''
+  try {
+    const purpose = config.value.uploadCategory === 'document'
+      ? 'document'
+      : config.value.uploadCategory === 'video'
+        ? 'video'
+        : 'library'
+    for (const file of files) validateMediaUploadFile(file, purpose)
+    for (const file of files) {
+      await library.upload(file, { category: config.value.uploadCategory })
+    }
+    productFeedback.success(
+      'Upload selesai',
+      `${files.length} ${config.value.itemLabel.toLowerCase()} berhasil ditambahkan.`
+    )
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : 'Upload media gagal.'
+    productFeedback.error('Upload media gagal', actionError.value)
+  }
+}
 
 function formatBytes(value: number | null): string {
   if (value === null) return 'Not available'
@@ -522,14 +596,61 @@ onMounted(() => void refreshLibrary())
   flex: 1;
 }
 
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
 .item-count {
   font-size: 0.75rem;
   font-weight: 600;
   color: #7B5F3B;
   background: #FFF5EB;
-  padding: 4px 12px;
+  padding: 5px 12px;
   border-radius: 20px;
   border: 1px solid #E8DED0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.3rem;
+  padding: 0.45rem 0.95rem;
+  border: 1px solid #7B2329;
+  border-radius: 10px;
+  background: #8D363A;
+  color: #FFFDF8;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.tab-upload-btn:hover:not(:disabled) {
+  background: #7B2329;
+}
+
+.tab-upload-btn:focus-visible {
+  outline: 2px solid #8D363A;
+  outline-offset: 2px;
+}
+
+.tab-upload-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.upload-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.hidden-upload-input {
+  display: none;
 }
 
 /* Media Grid */

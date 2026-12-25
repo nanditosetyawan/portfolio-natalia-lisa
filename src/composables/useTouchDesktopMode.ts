@@ -105,6 +105,7 @@ export function provideTouchDesktopMode(enabled: boolean): Readonly<Ref<boolean>
     if (active.value !== next) active.value = next
     if (touchDevice.value !== nextTouch) touchDevice.value = nextTouch
     syncHtmlClass(next)
+    if (next) syncGuestViewportMeta(true)
   }
 
   const queries = typeof window.matchMedia === 'function'

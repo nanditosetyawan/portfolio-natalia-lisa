@@ -100,9 +100,8 @@ onMounted(loadHistory)
       <button type="button" @click="void loadHistory()">Retry</button>
       <button type="button" @click="router.push('/admin/drafts')">Open Draft Library</button>
     </ProductEmptyState>
-    <ProductEmptyState v-else-if="!history.length" title="No Published revisions yet" description="Save a Draft, review it in the Editor, then Publish when it is ready for Guest Runtime." :icon="Clock3">
+    <ProductEmptyState v-else-if="!history.length" title="No Published revisions yet" :icon="Clock3">
       <button type="button" @click="router.push('/admin/drafts')">Open Draft Library</button>
-      <button type="button" @click="router.push('/admin/edit')">Open Editor</button>
     </ProductEmptyState>
 
     <div v-else class="history-list">

@@ -86,9 +86,8 @@ onMounted(() => void load())
       <button type="button" @click="void load()">Retry</button>
       <button type="button" @click="router.push('/admin/drafts')">Open Draft Library</button>
     </ProductEmptyState>
-    <ProductEmptyState v-else-if="!favorites.length" title="No Favorite Drafts yet" description="Mark a saved Draft with the heart action to keep it close without duplicating its Snapshot." :icon="Heart">
+    <ProductEmptyState v-else-if="!favorites.length" title="No Favorite Drafts yet" :icon="Heart">
       <button type="button" @click="router.push('/admin/drafts')">Browse Drafts</button>
-      <button type="button" @click="void load()">Refresh</button>
     </ProductEmptyState>
     <div v-else class="draft-grid">
       <DraftLibraryCard

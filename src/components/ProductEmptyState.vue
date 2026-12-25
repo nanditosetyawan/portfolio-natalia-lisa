@@ -4,12 +4,13 @@ import { Sparkles } from 'lucide-vue-next'
 
 withDefaults(defineProps<{
   title: string
-  description: string
+  description?: string
   eyebrow?: string
   icon?: Component
   compact?: boolean
   tone?: 'default' | 'error'
 }>(), {
+  description: '',
   eyebrow: 'Workspace',
   icon: () => Sparkles,
   compact: false,
@@ -22,7 +23,7 @@ withDefaults(defineProps<{
     <span class="product-empty-state__illustration" aria-hidden="true"><component :is="icon" :size="compact ? 25 : 30" /></span>
     <p>{{ eyebrow }}</p>
     <h2>{{ title }}</h2>
-    <span>{{ description }}</span>
+    <span v-if="description">{{ description }}</span>
     <div v-if="$slots.default" class="product-empty-state__actions"><slot /></div>
   </section>
 </template>

@@ -8847,3 +8847,388 @@ PASS
   - `node tests/admin-certificates-retention-runtime.mjs` — **PASS**.
 - **Current Project Status**: Automatic fail-closed background Storage cleanup active on Dashboard & Manage Media with zero DB changes; all checks passed.
 - **Next Required Step**: None.
+
+---
+
+## Request #315
+
+- **Date/Time**: 2026-12-23
+- **User Instruction**: Buat blueprint solusi untuk masalah kontras warna font navbar (`Lisa Natalia`, `Main`, `About`, `Activity`, `Contact`) yang bisa disetel Admin hingga menyatu dengan background / kaca pill `is-scrolled`, serta jelaskan apakah perubahan harus otomatis, per-section di Admin, dan apakah transisinya wajib mulus.
+- **Execution Mode**: Read-only architecture inspection & planning (`GuestNavbar.vue`, `propertyRuntime.ts`, `navbar.ts`, `useAdminEntityRegistry.ts`, `AGENTS.md` §26). Zero source/DB edits performed.
+- **Root Cause Observed**: Custom entity colors injected via inline `element.style.color` (`propertyRuntime.ts`) override `GuestNavbar.vue` state classes (`.is-dark-bg`, `.is-light-bg`, `.is-scrolled`), locking dark/same-hue admin colors onto transparent `.is-scrolled` glass (`0.38-0.45` light opacity) and transparent top bars.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Adaptive Navbar Contrast Blueprint presented; awaiting user choice between Smart Auto-Contrast (Option A) vs High-Opacity Forced-Color Pill (Option B) before implementation.
+- **Next Required Step**: Wait for user confirmation on Option A vs Option B.
+
+---
+
+## Request #316
+
+- **Date/Time**: 2026-12-25
+- **User Instruction**: Eksekusi end-to-end **Opsi A ("Smart Auto-Contrast Per Section + Adaptive Frosted Glass Pill")** pada navbar menggunakan alur multi-subagent (`Perancang`, `Proyeksi Tingkah User`, `Pengawas Kode`, `Pengawas UI`, dan `Judgment`) dengan prinsip Ponytail.
+- **Execution Mode**: Multi-subagent design, loophole projection, Ponytail implementation, Visual QA, Code Audit, and post-fix verification (`0` DB migrations).
+- **Specifications & Design References Consulted**: `AGENTS.md`, `PROJECT-IMPLEMENTATION-LOG.md` (tail 50), `GuestNavbar.vue`, `useTouchDesktopMode.ts`, `router/index.ts`, `propertyRegistry.ts`, and `tests/button-panel-runtime.mjs`.
+- **Work Completed**:
+  - Created `src/utils/navContrast.ts` providing pure CSS color parsing (`#RGB`/`#RGBA`/`#RRGGBB`/`#RRGGBBAA` with strict hex validation, `rgb`/`rgba`, `hsl`/`hsla`, `transparent`/`white`/`black`), alpha compositing, luminance/WCAG contrast calculations, gradient & `url(...)` background evaluation (`resolveCompositeSectionColor`), glass polarity scoring (`chooseGlassMode`), safe ink selection (`pickSafeInkByPolarity`), and surface adaptation (`resolveElementAdaptPolarity`).
+  - Updated `src/components/GuestNavbar.vue`:
+    - Preserves custom Admin `[data-entity-id]` colors when `>= 4.5:1` WCAG AA contrast passes, and overrides failing brand, link, hover, button-hover, burger, and mobile drawer items cleanly via reactive `--navbar-*` variables, `[data-nav-adapt]`, `[data-nav-hover-safe]`, `[data-nav-btn-hover-adapt]`, and `--navbar-btn-hover-ink` without mutating inline `element.style.color`.
+    - Chooses dynamic `Light Frost` vs `Dark Frost` glass tints for scrolled desktop pill, mobile circular burger bubble, and left liquid mobile drawer (`0` `X` close button preserved; tap outside / Escape to close).
+    - Probes live visible section backgrounds (`[data-editor-section-id][data-entity-id$="-section-bg"]` + `.exp-sticky-viewport`), watches runtime DOM edits via `MutationObserver` (`rAF`-throttled + ref equality guards), re-measures `.active-pill` across `.navbar-inner`/`.navbar-menu` layout morph transitions via `ResizeObserver` + `transitionend` (`observedInnerEl` cleaned on `onUnmounted`), and locks `.is-touch-desktop-mode.is-scrolled .navbar-inner { max-width: 920px }` without impacting laptop/MacBook/desktop views.
+    - Applied post-Judgment P2 fixes and Ponytail trims (deduplicated `surfaces` & `drawerItemStyles` computed map, removed unused `DARK_INK_FALLBACK`, `LIGHT_INK_FALLBACK`, and unused `--navbar-color-*` vars).
+  - Updated `src/composables/useTouchDesktopMode.ts` (`sync()` calls `syncGuestViewportMeta(true)` when phone touch-desktop activates).
+  - Created `tests/navbar-contrast-unit.mjs` and `tests/navbar-contrast-runtime.mjs` covering parser edge cases, dark/light/mixed glass polarity, laptop `1280x800`, desktop `1440x900` active pill centering (`centerDelta <= 2`, `widthDelta <= 2`), CDP real-pointer mid-taupe `#968076` hover contrast (`>= 4.5:1`), mobile `390x844` burger & left drawer, and phone touch-desktop `1440px` scaling (`width=1440` viewport meta).
+- **Files Created**: `src/utils/navContrast.ts`, `tests/navbar-contrast-unit.mjs`, `tests/navbar-contrast-runtime.mjs`.
+- **Files Modified**: `src/components/GuestNavbar.vue`, `src/composables/useTouchDesktopMode.ts`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched (`0` DB migrations).
+- **Visual Verification Results**: `Fresh Visual QA Auditor` subagent inspected regenerated screenshots (`01`–`08` including desktop dark/light frost pill centering and phone touch-desktop `390x844` scaled `1440px` view) -> **VISUAL PASS**.
+- **Validation Performed (After Final Edit)**:
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/touch-desktop-mode-unit.mjs` — **PASS**.
+  - `npm run build` (`vue-tsc && vite build`) — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS**.
+  - `npm run test:regression` (`auth-session-sync-runtime`, `admin-certificates-retention-runtime`, `rollback-revision-numbering-runtime`, `storage-cleanup-runtime`, `production-pwa-runtime`) — **PASS**.
+- **Current Project Status**: Choice A adaptive navbar contrast verified and complete across desktop, laptop, mobile, and touch-desktop modes.
+- **Next Required Step**: None.
+
+---
+
+## Request #317
+
+- **Date/Time**: 2026-12-25
+- **User Instruction**: Periksa penyebab subagent audit sebelumnya stuck, serta perbaiki UI fallback offline (`public/offline.html`) dengan mengecilkan ukuran font utama dan menghapus teks kecil `Offline`, teks pesan koneksi internet, dan tombol `Try again`.
+- **Execution Mode**: Subagent lifecycle inspection/cleanup + minimal HTML/CSS edit (`ponytail`, `0` DB migrations) + visual/runtime verification.
+- **Work Completed**:
+  - Audited stalled previous subagents (`39c47e07-a8a0-45f9-a910-32ca28cbecf5` and `e3b83dba-3a26-463e-94c7-9e448e6a6076`): both remained stuck in `running` state from `21:07:22-24+07:00` during session pause after deep accumulated context (`~319k` cache-read tokens / 57 image-heavy turns); killed both cleanly and ran fresh lightweight Visual QA (`47c684cf`) and Judgment (`0f86ef53`) subagents.
+  - Simplified `public/offline.html`: kept only `<h1>The portfolio is temporarily offline.</h1>` styled with smaller responsive serif typography (`font: 600 clamp(1.15rem, 2.4vw, 1.6rem)/1.35 Georgia, serif`), and removed `<p>Offline</p>`, `<p>Please check your internet connection and try again.</p>`, `<button>Try again</button>`, plus unused CSS rules.
+- **Files Modified**: `public/offline.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Visual Verification Results**: `Fresh Visual QA Auditor` (`47c684cf`) inspected `artifacts/phase-036-offline-fallback.png` captured by `tests/production-pwa-runtime.mjs` -> **VISUAL PASS** (confirmed calm smaller serif headline only, zero eyebrow/subtitle/button). Temporary screenshots cleaned after verification.
+- **Validation Performed (After Final Edit)**:
+  - `npm run build` — **PASS**.
+  - `npm run test:regression` (includes `tests/production-pwa-runtime.mjs` verifying offline fallback `"text": "The portfolio is temporarily offline."` & online recovery) — **PASS**.
+  - `tests/production-hardening-runtime.mjs` — **ERROR (`ENOENT`)** spawning legacy hardcoded `ms-playwright\chromium-1234\chrome-win64\chrome.exe` (pre-existing browser path mismatch in that test script, unrelated to `public/offline.html`).
+- **Current Project Status**: Minimal offline fallback UI verified and active; regression suite passes.
+- **Next Required Step**: None.
+
+---
+
+## Request #318
+
+- **Date/Time**: 2026-12-25
+- **User Instruction**: Penjelasan teknis (tahap pembahasan/cek dulu, read-only) mengenai mengapa background pill Dynamic Island saat scroll berubah antara putih/krem dan hitam/cokelat tua di Hero maupun About, pengaruh pengubahan warna teks di Draft terhadap perubahan pill, serta opsi agar pill saat scroll tetap berwarna putih konsisten.
+- **Execution Mode**: Read-only code inspection & architectural discussion (`src/components/GuestNavbar.vue`, `src/utils/navContrast.ts`, `src/data/default/visual/navbar.ts`, `src/runtime/defaultRuntimeSnapshot.ts`, `AGENTS.md` §§4, 6, 25). Zero source/DB edits performed.
+- **Observed Root Causes**:
+  - `GuestNavbar.vue` (`syncNavbarContrast`) & `navContrast.ts` (`chooseGlassMode`) memilih antara `PILL_LIGHT_GLASS_RGBA` (`rgba(255, 252, 246, 0.82)`) dan `PILL_DARK_GLASS_RGBA` (`rgba(24, 16, 14, 0.78)`) berdasarkan voting warna custom teks navbar yang memiliki inline `style.color` (`glassProbeItems`), baru jatuh ke luminansi section (`sectionIsDark`) ketika belum ada warna teks yang di-custom.
+  - Item navbar yang belum diubah (`style.color === ""`) tidak ikut dalam `glassProbeItems`, sehingga mengubah satu/beberapa item saja ke warna gelap memicu Light Frost di Hero, sementara mengubah satu/beberapa item ke warna terang mengunci Dark Frost bahkan ketika scroll masuk ke About/section terang.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Root-cause explanation and options (always-white scrolled glass + contrast adaptation vs section-only polarity) prepared for user decision.
+- **Next Required Step**: Wait for user decision on desired pill fill behavior before making code changes.
+
+---
+
+## Request #319
+
+- **Date/Time**: 2026-12-25
+- **User Instruction**: Ulangi penjelasan penyebab warna font navbar saat scroll berubah antara putih dan cokelat/hitam (di Hero, About, serta saat ubah 1 warna di Draft), lalu implementasikan dan cek versi **sebelum scroll mengikuti warna custom user (`element.style.color`)** dan **saat di-scroll seluruh font tetap putih (`#FFFFFF`)**.
+- **Execution Mode**: Architectural clarification + Ponytail implementation + Visual QA + runtime/regression verification (`0` DB migrations).
+- **Specifications & Design References Consulted**: `GuestNavbar.vue`, `src/utils/navContrast.ts`, `src/data/default/visual/navbar.ts`, `src/runtime/defaultRuntimeSnapshot.ts`.
+- **Work Completed**:
+  - Updated `syncNavbarContrast()` in `src/components/GuestNavbar.vue`:
+    - When `!isScrolled.value` (top of page / Hero & Editor preview): removed forced text color overrides (`nextBrandAdapt = undefined`, `nextBurgerAdapt = undefined`, `nextNavAdapt = {}`) so every item with a custom `style.color` keeps the user's exact color before scroll (while uncustomized empty items still read `--navbar-default-text` matching section polarity).
+    - When `isScrolled.value === true` (desktop pill, touch-desktop pill, and mobile scrolled burger): locked frosted glass to `Dark Frost` (`PILL_DARK_GLASS_RGBA`, `alpha = 0.78-0.82`) and adapted navbar fonts (`LISA NATALIA`, `Main`, `About`, `Activity`, `Contact`, plus scrolled burger bars) to white (`vConfig.colors.scrolledText` `#FFFFFF`, `>= 9.95:1`–`17.12:1` contrast on both dark Hero/Contact and bright cream About/Education/SHS/Experience/Certificate), restoring user's custom colors immediately on scrolling back to top (`scrollY <= 18`). Protected any link with custom opaque light `ownBg` fallback contrast.
+    - Cleaned unused `glassProbeItems`, `brandVisible`, `visible`, and `isNavElementVisible` (`vue-tsc` clean).
+  - Updated `tests/navbar-contrast-runtime.mjs` to assert: custom `#2d5a42` & `#7b2329` preserved verbatim unscrolled (`scrollY = 0`), ALL 5 scrolled items stay `rgb(255, 255, 255)` over Hero (`16.4:1`), Light About (`9.95:1`), Contact (`17.12:1`), and Phone Touch-Desktop (`16.4:1`), custom colors immediately restore when scrolled back to top, and mobile scrolled burger stays `rgb(255, 255, 255)`.
+- **Files Modified**: `src/components/GuestNavbar.vue`, `tests/navbar-contrast-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Visual Verification Results**: `Visual QA Auditor` (`867b298f`) inspected screenshots `01`–`08` -> **VISUAL PASS** (confirmed unscrolled green/maroon custom colors, white scrolled pill text across dark/light sections, crisp dark glass burger/drawer, and unclipped phone touch-desktop `1440px` parity). Temporary screenshots cleaned afterward.
+- **Validation Performed (After Final Source Edit)**:
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/touch-desktop-mode-unit.mjs` — **PASS**.
+  - `npm run build` (`vue-tsc && vite build`, `2.77s`) — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS**.
+  - `npm run test:regression` (`auth-session-sync-runtime`, `admin-certificates-retention-runtime` on clean re-run after 1 transient post-modal timing failure during parallel load, `rollback-revision-numbering-runtime`, `storage-cleanup-runtime`, `production-pwa-runtime`) — **PASS**.
+- **Current Project Status**: Unscrolled-custom / scrolled-white navbar behavior implemented, tested across desktop, mobile, and phone touch-desktop, and visually verified.
+- **Next Required Step**: Confirm whether user prefers keeping this unscrolled-custom / scrolled-white version or toggling any before-scroll extreme low-contrast guard.
+
+---
+
+## Request #320
+
+- **Date/Time**: 2026-12-25
+- **User Instruction**: Sederhanakan kontrol pengeditan navbar di Editor (`/admin/edit`): hilangkan kontrol `Shadow`, `Text alignment`, posisi `X`/`Y`, `Rotasi`, `Bring Front`/`Send Back` (agar navbar selalu paling atas), `Box Paragraf`, `Blur` dan `Opacity` pada `Effects`, serta seluruh `Animation` dan `Visibility` untuk navbar.
+- **Execution Mode**: Ponytail UX-policy restriction across object registry, animation runtime, context menu guard, runtime assertions, and visual QA (`0` DB migrations).
+- **Specifications & Design References Consulted**: User screenshot of `/admin/edit` navbar `TYPOGRAPHY` inspector (`media_1798212123016_f6b39607.jpg`), `src/editor/objectRegistry.ts`, `src/editor/propertyRegistry.ts`, `src/editor/inspectorPresentation.ts`, `src/editor/propertyRuntime.ts`, `src/runtime/animationRuntime.ts`, `src/pages/admin/AdminEdit.vue`.
+- **Work Completed**:
+  - Updated `src/editor/objectRegistry.ts`: added `isNavbarEntityId(id)` (`navigation-brand` and `navigation-*`) and exported `resolveFixedUxPolicy(...)` applying `navbarUxPolicy`:
+    - Excluded capabilities: `'position'`, `'rotate'`, `'layout'`, `'animation'`, `'hover-animation'`, `'click-animation'`, `'scroll-animation'`, `'text-animation'`, `'timeline-animation'` (which removes canvas drag/nudge/rotate handles, `X`/`Y`/`Rotate`, `Box Paragraf` including responsive layout controls, `Visibility`, and all `Animation` / motion interactions on both `navigation-brand` Text and `navigation-*` Button objects).
+    - Excluded properties: `'font.shadow'`, `'effects.shadow'` (Button/Text shadow), `'runtime.textAlign'`, `'font.positionX'`, `'font.positionY'`, `'font.rotate'`, `'effects.blur'`, `'effects.opacity'`, `'layer.bringFront'`, `'layer.sendBack'`, `'runtime.zIndex'`, `'layout.visibility'`, `'responsive.visibility'`.
+  - Updated `src/runtime/animationRuntime.ts`: guarded `applyAnimationObject()` and `previewAnimation()` via `resolveFixedUxPolicy(objectId)?.excludedCapabilities?.includes('animation')` so legacy saved navbar animations do not play either.
+  - Updated `src/pages/admin/AdminEdit.vue`: added `canReorderSelectionLayer` computed guard disabling `Bring Front` / `Send Back` in the canvas right-click `.editor-context-menu` when objects lack `'position'` capability.
+  - Extended `tests/navbar-contrast-runtime.mjs` to assert on live `/admin/edit` (`navigation-brand` and `navigation-main`) that all removed tabs/controls (even when `ADVANCED` accordion is opened), rotate handles, and context-menu reorder actions are absent/disabled while remaining font/button controls stay intact.
+- **Files Modified**: `src/editor/objectRegistry.ts`, `src/runtime/animationRuntime.ts`, `src/pages/admin/AdminEdit.vue`, `tests/navbar-contrast-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched (`0` DB migrations).
+- **Visual Verification Results**: `Visual QA Auditor` (`9bcf7995-ccf2-4cec-b319-19d696b33a80`) verified 4 Inspector captures (`brand.png`, `brand-effects.png`, `nav-main-top.png`, `nav-main.png`) -> **VISUAL PASS** (confirmed `LISA NATALIA` & `Main` categories/panels match requested exclusions and canvas rotate handles are gone). Temporary screenshots cleaned.
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `2.50s`) — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS**.
+  - `node tests/button-panel-runtime.mjs` — **PASS** (normal non-navbar button controls preserved).
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/touch-desktop-mode-unit.mjs` — **PASS**.
+  - `npm run test:regression` (`auth-session-sync-runtime`, `admin-certificates-retention-runtime`, `rollback-revision-numbering-runtime`, `storage-cleanup-runtime`, `production-pwa-runtime`) — **PASS**.
+  - `node tests/editor-tab-persistence-runtime.mjs` — **PASS**.
+  - `node tests/font-weight-runtime.mjs` — **PASS**.
+  - `node tests/finding16-site-url-editor-object-runtime.mjs` — **PASS**.
+  - `git diff --check` — **PASS**.
+  - Legacy pre-existing failures observed out of scope: `tests/editor-object-system-runtime.mjs` (`ENOENT` hardcoded `ms-playwright\chromium-1234`) and `tests/editor-ux-polish-runtime.mjs` (pre-existing `cert-a` card ID mismatch).
+- **Current Project Status**: Navbar Inspector & runtime restrictions complete, clean, and verified without affecting non-navbar elements.
+- **Next Required Step**: None.
+
+---
+
+## Request #321
+
+- **Date/Time**: 2026-12-25
+- **User Instruction**: Diskusi desain & kelayakan (read-only): membahas kecocokan pill navbar mengambang (`is-scrolled`) jika warnanya memakai glass buram cerah dibandingkan versi gelap saat ini (`media_1798213969401_b5d149cc.png`).
+- **Execution Mode**: Read-only visual compatibility & WCAG contrast analysis (`GuestNavbar.vue`, `src/utils/navContrast.ts`, `src/data/default/visual/{about,certificate}.ts`, `AGENTS.md` §25). Zero code/DB edits performed.
+- **Measured Findings**:
+  - Aesthetic fit: Light frosted ivory/cream glass harmonizes strongly with the warm palette across `About` (`#FFF0BE`), `Certificate` (`#FDEBD6`), cards (`#FFFFFF`, `#F5EAE0`), and creates crisp rim contrast over Hero `#8D363A` and Contact `#7B2329`.
+  - Contrast constraint verified via `navContrast.ts`:
+    - Light frosted glass (`alpha = 0.45 / 0.68 / 0.82`) CANNOT pair cleanly with pure `#FFFFFF` text (`2.76 / 1.76 / 1.37 : 1` on Hero; `1.08 / 1.06 / 1.04 : 1` on About — fails WCAG AA `4.5:1`).
+    - Light frosted glass (`alpha = 0.68` keeping translucent frost bleed, or `0.82` higher frost) paired with dark ink (`#5A3E35` espresso or `#7B2329` maroon) clears WCAG AA everywhere (`5.50:1` Hero / `9.11:1` About at `0.68`; `7.05:1` Hero / `9.25:1` About at `0.82`).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` only.
+- **Current Project Status**: Aesthetic comparison and 3 pill+ink pairing options presented; awaiting user confirmation before editing `GuestNavbar.vue`.
+- **Next Required Step**: Wait for user choice of light-frost opacity and dark-vs-white scrolled ink strategy.
+
+
+---
+
+## Request #322
+
+- **Date/Time**: 2026-12-25
+- **User Instruction**: Eksekusi menyeluruh **Master Goal 9 Modul / 32 KPI Wajib** dengan pendekatan `antislop` (mode `during`), `impeccable`, `ponytail`, `gstack`, dan multi-subagent audit:
+  1. Navbar pill (`is-scrolled`) memakai Alternatif 2 glass buram cerah dengan font putih, deteksi kontras latar real-time, serta efek pengisian kaca gelap parsial smooth ("seperti air terisi") sesuai area overlap 0%–100%.
+  2. Penghapusan menu `Edit` di Admin Sidebar tanpa merusak rute `/admin/edit` maupun tata letak sidebar.
+  3. Redesign selektif halaman Draft Library dengan mengunci ketat header `<AdminHeader>`, bentuk luar card draft, serta tipografi indikator `2 / 10 drafts`, sekaligus mengubah tombol hapus card menjadi icon sampah saja rata kanan terpisah.
+  4. Redesign selektif halaman Manage Certifikat (`1 / 20 Sertifikat`, kesatuan `Draf` + custom dropdown + tombol `Update` aksen burgundy, card utama putih bersih `#FFFFFF`, pemisahan zona `Edit`/`Hapus` dari toggle expand, penyesuaian background area gambar card terbuka, header/Periode Tanggal/Thumbnail modal Edit tanpa mengubah modal `Ganti`, penghapusan efek card-in-card pada Gambar Detail, serta pengalihan klik Upload ke Manage Media tab Dokumen).
+  5. Manage Media: penambahan tombol `Upload` konsisten di ketiga tab (`Galeri Gambar`, `Galeri Video`, `Galeri Dokumen`) + penggantian label `Clean Storage` menjadi `Clean Trash`.
+  6. Favorite Drafts: hapus teks deskripsi empty state + tombol `Refresh` di kanan `Browse Drafts`, dan rata tengahkan `Browse Drafts`.
+  7. Publish History: hapus teks deskripsi empty state + tombol `Open Editor`, dan rata tengahkan `Open Draft Library`.
+  8. Messages: redesign hanya header pesan terbuka di panel kanan (pertahankan tombol `Save`/`Unsave` di kanan) serta tampilkan timestamp lengkap (Hari, Tanggal, Jam, Tahun) sejajar horizontal di sisi kanan baris `Received ...`.
+- **Execution Mode**: Multi-file UI refinement, spatial contrast computation, selective redesign, and multi-agent visual/code audit (`0` Supabase DB migrations).
+- **Specifications & Design References Consulted**:
+  - User screenshots (`media_1798213969401_b5d149cc.png` s.d. `media_1798214935263_07141a8d.png`)
+  - Skills: `.agents/skills/impeccable/SKILL.md`, `impeccable/reference/craft-floor.md`, `impeccable/reference/operate.md`, `.agents/skills/ponytail/SKILL.md`, `antislop/SKILL.md`, `antislop-ui/SKILL.md`, `antislop-human/SKILL.md`
+  - Code files: `GuestNavbar.vue`, `navContrast.ts`, `AdminLayout.vue`, `AdminSidebar.vue`, `StorageCleanupDialog.vue`, `AdminDrafts.vue`, `DraftLibraryCard.vue`, `AdminCertificates.vue`, `AdminMedia.vue`, `MediaCategoryGallery.vue`, `AdminFavorites.vue`, `AdminPublishedHistory.vue`, `AdminMessages.vue`, `ProductEmptyState.vue`, `mediaUploadRules.ts`, `mediaRepository.ts`, `mediaLibrary.ts`.
+- **Work Actually Completed**:
+  - **Navbar Spatial Partial Contrast Fill (`KPI-01..04`)**:
+    - `src/utils/navContrast.ts`: Menambahkan `PILL_BRIGHT_FROST_RGBA` (`rgba(255, 252, 246, 0.20)`), menjaga `PILL_LIGHT_GLASS_RGBA`, dan mengimplementasikan solver geometris 2D `computeNavbarSpatialFill(...)` dengan grid partisi sub-piksel terurut paint-order yang menghitung `overlapRatio` (`0..1`) dan menghasilkan CSS `linear-gradient` mask berfeather (irisan vertikal/horizontal) maupun SVG `<feGaussianBlur>` mask 2D ketika beberapa zona kontras rendah (section terang, teks display besar terang `PORTFOLIO`, maupun area torso/jas terang foto foreground) tumpang tindih dengan area pill.
+    - `src/components/GuestNavbar.vue`: Memisahkan glass menjadi dua sibling layer (`.navbar-glass-layer--light` Alternatif 2 + `.navbar-glass-layer--dark` dengan `:style="darkFillLayerStyle"`), mempertahankan warna custom pengguna saat unscrolled top, mengunci teks putih tajam saat `is-scrolled`, serta memperbarui sinkronisasi via `requestAnimationFrame` + `ResizeObserver` tanpa flicker (juga menyelaraskan glass burger mobile agar kontras `>= 4.5:1`).
+  - **Admin Sidebar (`KPI-05..06`)**: Menghapus entry `{ path: '/admin/edit', label: 'Edit', icon: 'edit' }` dari `sidebarItems` di `src/pages/admin/components/AdminLayout.vue`; rute `/admin/edit` dan tata letak `AdminSidebar.vue` tetap utuh.
+  - **Draft Library (`KPI-07..11`)**:
+    - `src/pages/admin/components/DraftLibraryCard.vue`: Mengubah tombol delete card menjadi ikon `<Trash2>` saja (`aria-label="Delete draft"`, `title="Delete draft"`) rata kanan terpisah (`margin-left: auto`) dari Favorite & `Open in Editor`, sementara bentuk card luar dan preview mini-stage dipertahankan utuh.
+    - `src/pages/admin/AdminDrafts.vue`: Menata ulang header kontrol workspace menjadi command bar yang seimbang (`Saved editor workspaces`, tombol `Refresh` + `+ New draft` sejajar horizontal) dan menjaga `<AdminHeader>` serta tampilan indikator `{{ drafts.length }} / 10 drafts` tetap utuh.
+  - **Manage Certifikat (`KPI-12..21`)**:
+    - `src/pages/admin/AdminCertificates.vue`: Merapikan indikator `1 / 20 Sertifikat`, menyatukan `Draf + Custom Dropdown + Tombol Update (#8D363A)` menjadi satu segmented bar kohesif (tanpa warna hijau `#2D6A4F`), mengubah card utama ke `#FFFFFF`, memisahkan grup `Edit`/`Hapus` dari toggle `.expand-btn` dengan pembatas vertikal, menyeragamkan latar panel expand ke `#FAF8F4`, me-redesign header modal Edit & card `Periode Tanggal` + card `Thumbnail` (modal `Ganti` di `AssetPickerModal.vue` tetap utuh), menghapus wrapper bersarang card-in-card pada Gambar Detail menjadi frame media datar 1 lapis, mengubah tombol `Upload` ke tombol redirect menuju rute `admin-media-documents` (`/admin/media/documents`) tanpa membuka file picker, serta membersihkan dead code (`formDetailFiles`, `removeDetailFile`, `uploadFileToSupabase`, `.hidden-input`) dan memulihkan style `.modal-eyebrow` untuk modal konfirmasi hapus.
+  - **Manage Media (`KPI-22..24`)**:
+    - `src/pages/admin/components/AdminLayout.vue` & `src/pages/admin/components/StorageCleanupDialog.vue`: Mengganti label tombol `Clean Storage` menjadi `Clean Trash`.
+    - `src/lib/mediaUploadRules.ts`, `src/repositories/mediaRepository.ts`, `src/stores/mediaLibrary.ts`, `src/pages/admin/components/MediaCategoryGallery.vue`: Menambahkan dukungan upload video aman (`VIDEO_MEDIA_FILE_ACCEPT`, `.mp4`/`.webm`/`.mov` hingga 25MB) serta menempatkan tombol `Upload` konsisten di header dan empty state ketiga galeri (`/admin/media/images`, `/admin/media/videos`, `/admin/media/documents`) dengan pra-validasi batch dan refresh daftar otomatis.
+  - **Favorites, Publish & Messages (`KPI-25..30`)**:
+    - `src/components/ProductEmptyState.vue`, `src/pages/admin/AdminFavorites.vue`, `src/pages/admin/AdminPublishedHistory.vue`: Membuat prop `description` opsional, menghapus teks target serta tombol ekstra (`Refresh` di Favorites & `Open Editor` di Publish History), dan menjaga CTA tersisa rata tengah tanpa mengubah layout halaman lain.
+    - `src/pages/admin/AdminMessages.vue`: Me-redesign hanya `.detail-header` panel kanan (avatar monogram, nama pengirim, email, badge status, dan tombol `Save`/`Unsave` tetap di kanan) serta menambahkan `fullTimestamp()` di sisi kanan sejajar satu baris dengan `Received ...` pada `.detail-footer`.
+- **Files Created**: `tests/admin-32kpi-ui-runtime.mjs`.
+- **Files Modified**: `src/utils/navContrast.ts`, `src/components/GuestNavbar.vue`, `src/pages/admin/components/AdminLayout.vue`, `src/pages/admin/components/StorageCleanupDialog.vue`, `src/pages/admin/components/DraftLibraryCard.vue`, `src/pages/admin/AdminDrafts.vue`, `src/pages/admin/AdminCertificates.vue`, `src/lib/mediaUploadRules.ts`, `src/repositories/mediaRepository.ts`, `src/stores/mediaLibrary.ts`, `src/pages/admin/components/MediaCategoryGallery.vue`, `src/components/ProductEmptyState.vue`, `src/pages/admin/AdminFavorites.vue`, `src/pages/admin/AdminPublishedHistory.vue`, `src/pages/admin/AdminMessages.vue`, `tests/navbar-contrast-unit.mjs`, `tests/navbar-contrast-runtime.mjs`, `tests/product-polish-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Files Protected**: `md/`, `design/`, `.env`, `supabase/` (0 changes).
+- **Visual Verification & Multi-Agent Audit**:
+  - `Visual QA Director` (`00aad3cf-...`), `Judgment Scope & Loophole Auditor` (`737a9bfd-...`), dan `Visual QA Re-Verifier` (`fda87ed8-...`) mengaudit tangkapan layar serta diff kode; seluruh temuan (penghapusan dead code + restore `.modal-eyebrow`, tombol `Pilih dari Galeri Dokumen`, penyempurnaan sampling judul/baju cerah pada navbar, serta pembersihan toast saat screenshot Messages) telah diperbaiki dan diverifikasi ulang via Chromium (`02b-desktop-seam-25pct-liquid.png`, `08-phone-touch-desktop-scrolled.png`, `kpi-04-certificate-edit-modal.png`, `kpi-09-messages-detail.png`).
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `3.02s`) — **PASS**.
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS** (0 runtime errors; memverifikasi top Hero custom ink, Hero Alternatif-2 `0%`, partial seam `25%`/`50%`, full About `100%`, Contact return `0%`, mobile burger & drawer contrast, serta phone touch-desktop scrolled pill).
+  - `node tests/admin-32kpi-ui-runtime.mjs` — **PASS** (0 runtime errors; memverifikasi Sidebar, Drafts desktop+mobile, Certificates main+expanded+Edit modal+redirect ke `/admin/media/documents`, Clean Trash, Upload 3 tab Media [Images/Videos/Documents], Favorites, Publish, dan Messages header+timestamp).
+  - `node tests/stabilization-runtime.mjs` — **PASS** (`60+ FPS`, 0 console/unlabeled/overflow failures).
+  - `node tests/product-polish-runtime.mjs` — **PASS** (`60+ FPS`, 0 accessibility/console failures).
+  - `node tests/media-library-runtime.mjs` — **PASS**.
+  - `node tests/storage-cleanup-runtime.mjs` — **PASS**.
+  - `git diff --check` — **PASS**.
+- **Current Project Status**: Seluruh 9 Modul / 32 KPI selesai diimplementasikan, diaudit, dan lolos verifikasi build serta runtime browser.
+- **Next Required Step**: Tidak ada langkah kode tertunda; siap ditinjau pengguna secara langsung di browser.
+
+
+---
+
+## Request #323
+
+- **Date/Time**: 2026-12-26
+- **User Instruction**: Meminta navbar pill (`is-scrolled`) mengembalikan efek perubahan/pecah warna gelap parsial (`media_1798218456359_74aa17ee.png`), dan menjaga background pill tetap kaca buram putih seragam (`PILL_BRIGHT_FROST_RGBA`) serta warna font tetap putih seragam tanpa berubah-ubah warna di semua bagian halaman.
+- **Execution Mode**: Surgical ponytail cleanup & static uniform scrolled glass styling (`GuestNavbar.vue` & `tests/navbar-contrast-runtime.mjs`, `0` DB migrations).
+- **Specifications & Design References Consulted**: User uploaded screenshot (`media_1798218456359_74aa17ee.png`), `AGENTS.md` §37 (user decisions authoritative), `src/components/GuestNavbar.vue`, `src/utils/navContrast.ts`, `tests/navbar-contrast-runtime.mjs`.
+- **Work Actually Completed**:
+  - Updated `src/components/GuestNavbar.vue`:
+    - Menghapus sistem split mask gelap parsial (`.navbar-glass-layers`, `.navbar-glass-layer--dark`, `collectSpatialBackdropSamples`, `pillSpatialFill`, `darkFillLayerStyle`).
+    - Mengembalikan `.guest-navbar.is-scrolled .navbar-inner` menjadi satu lapis kaca buram putih seragam (`rgba(255, 252, 246, 0.20)` + sheen + `backdrop-filter: blur(40px) saturate(1.3)` + border `rgba(255, 255, 255, 0.56)`), tanpa pergantian atau pemisahan warna saat melewati seksi terang, judul besar, maupun potret baju.
+    - Menjaga warna teks saat `is-scrolled` tetap `#FFFFFF` konstan (`scrolledShadow: '0 1px 4px rgba(24, 10, 8, 0.45), 0 0 12px rgba(45, 20, 15, 0.20)'`), serta menjaga perilaku unscrolled top (`scrollY <= 18`) tetap menampilkan warna kustom pengguna secara utuh. Mobile burger pill saat scroll juga konsisten memakai tint kaca buram cerah + ikon putih.
+  - Updated `tests/navbar-contrast-runtime.mjs`: Menyesuaikan ekspektasi uji browser terhadap tampilan uniform bright-frosted pill dan teks putih seragam pada Hero, area potret/judul, About, Contact, mobile scrolled burger, dan Phone Touch-Desktop.
+- **Files Modified**: `src/components/GuestNavbar.vue`, `tests/navbar-contrast-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched.
+- **Visual Verification Results**: Diinspeksi langsung pada `02a-desktop-scrolled-coat-uniform.png` & `02b-desktop-scrolled-about-uniform.png` — pill kaca putih buram seragam 100% kiri-ke-kanan tanpa bercak hitam, seluruh teks pill tetap `#FFFFFF`.
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `3.59s`) — **PASS**.
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS** (`0` runtime errors).
+- **Current Project Status**: Navbar pill saat scroll konsisten putih kaca buram + teks putih tanpa perubahan warna antar section.
+- **Next Required Step**: Pengguna menguji langsung di browser.
+
+
+---
+
+## Request #324
+
+- **Date/Time**: 2026-12-26T00:13:05+07:00
+- **User Instruction**: Memperbaiki modal formulir sertifikat (`Tambah/Edit Sertifikat`) agar tidak ada card di dalam card, memakai warna dalam putih bersih `#FFFFFF` mengikuti swatch unggahan user tanpa warna krem header (`#FAF8F4`), dan memperbaiki backdrop blur saat membuka Galeri Dokumen dari formulir sertifikat agar netral tidak kemerahan/kecokelatan.
+- **Execution Mode**: Surgical ponytail + antislop UI refinement (`AdminCertificates.vue`, `AssetPickerModal.vue`, `tests/admin-32kpi-ui-runtime.mjs`, `0` DB migrations).
+- **Specifications & Design References Consulted**: User uploaded screenshots (`media_1798218655309_95bfc772.png`, `media_1798218678941_675d680b.png`, `media_1798218713106_f9c17aeb.png` `#FFFEFF`, `media_1798218766736_e8147052.png`), `AGENTS.md` §37, `src/pages/admin/AdminCertificates.vue`, `src/pages/admin/components/AssetPickerModal.vue`, `tests/admin-32kpi-ui-runtime.mjs`.
+- **Work Actually Completed**:
+  - Updated `src/pages/admin/AdminCertificates.vue`:
+    - Menghapus container pembungkus bersarang (`.date-range-section`, `.date-input-card`, `.date-preview-pill`), mengganti tanggal mulai/selesai menjadi `<div class="date-field">` + `<input type="date">` datar standar, toggle `Sampai Sekarang (Now)` polos tanpa pill, dan pratinjau tanggal berupa baris teks inline.
+    - Menyeragamkan seluruh latar modal `.cert-form-modal`, header, body, footer actions, thumbnail picker, detail photo tiles (`.selected-file-item` & `.detail-frame-meta`), tombol `Upload`, dan `Batal` ke putih bersih `#FFFFFF` tanpa fill krem `#FAF8F4`/`#F5E5E5`.
+    - Mengubah `.modal-backdrop` menjadi overlay netral `rgba(17, 17, 19, 0.44)` dengan `backdrop-filter: blur(6px) grayscale(1)`.
+  - Updated `src/pages/admin/components/AssetPickerModal.vue`:
+    - Mengubah `.asset-picker-layer.is-centered` menjadi overlay netral `rgba(17, 17, 19, 0.34)` dengan `backdrop-filter: blur(6px) grayscale(1)` sehingga tidak menumpuk rona kemerahan/kecokelatan saat dibuka di atas formulir sertifikat.
+  - Updated `tests/admin-32kpi-ui-runtime.mjs`: Menambahkan asersi warna putih murni `#FFFFFF` (`.modal-header`, `.cert-form-body`, `.modal-actions`, input tanggal, `.detail-frame-meta`), ketiadaan card tanggal bersarang, dan `backdropFilter` grayscale netral pada formulir sertifikat maupun Galeri Dokumen terpusat.
+- **Files Modified**: `src/pages/admin/AdminCertificates.vue`, `src/pages/admin/components/AssetPickerModal.vue`, `tests/admin-32kpi-ui-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched.
+- **Visual Verification Results**: Diinspeksi langsung pada `kpi-04-certificate-edit-modal.png` dan `kpi-04c-document-picker-neutral-blur.png` — formulir seragam `#FFFFFF`, nol card di dalam card, dan blur latar belakang terbaca netral (`R144/G144/B145` dan `R101/G101/B101`).
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `2.40s`) — **PASS**.
+  - `node tests/admin-32kpi-ui-runtime.mjs` — **PASS**.
+  - `git diff --check` — **PASS** (hanya warning CRLF/LF standar Git Windows).
+  - Run sebelumnya sebelum edit terakhir (`grayscale(0.8)` -> `grayscale(1)`): `tests/admin-certificates-retention-runtime.mjs` FAIL karena ekspektasi lama 1 `<input type="file">` upload langsung pra-KPI-20; `tests/asset-pdf-cert-media-order-runtime.mjs` FAIL karena ekspektasi lama `.pdf` pra-kebijakan WEBP/GIF only. Keduanya tidak disentuh sesuai batas scope.
+- **Current Project Status**: Formulir sertifikat datar `#FFFFFF` tanpa card-in-card dan blur latar dokumen netral grayscale siap digunakan.
+- **Next Required Step**: Pengguna memeriksa tampilan formulir sertifikat dan Galeri Dokumen di browser.
+
+
+---
+
+## Request #325
+
+- **Date/Time**: 2026-12-26T00:22:33+07:00
+- **User Instruction**: Merapikan UI Upload Manage Media (memindahkan toggle pilihan `Gambar / GIF` vs `Dokumen` ke pojok kanan atas di dalam card dropzone secara minimalis, menghilangkan kata `WEBP` pada tombol pilihan upload, dan menyamakan tinggi card kiri-kanan) serta merapikan UI Save pada halaman Messages (menghapus pill pink transparan pada `.detail-save` saat tidak tersimpan sambil menjaga posisi saved tetap sama, menghapus background pink pada tombol hati `.message-save-btn` di list kiri baik saat save maupun tidak, dan menghapus badge `.message-badge--saved` di bawah deskripsi pada list kiri).
+- **Execution Mode**: Surgical ponytail + antislop UI refinement (`AdminMedia.vue`, `AdminMessages.vue`, `tests/admin-32kpi-ui-runtime.mjs`, `tests/backup-zip-media-portability-runtime.mjs`, `0` DB migrations).
+- **Specifications & Design References Consulted**: User uploaded screenshots (`media_1798218881939_d6dc47cd.png`, `media_1798218986497_abc0adfe.png`, `media_1798219047026_7f32a827.png`, `media_1798219077500_c68c6df8.png`), `src/pages/admin/AdminMedia.vue`, `src/pages/admin/AdminMessages.vue`, `tests/admin-32kpi-ui-runtime.mjs`, `tests/backup-zip-media-portability-runtime.mjs`.
+- **Work Actually Completed**:
+  - Updated `src/pages/admin/AdminMedia.vue`:
+    - Memindahkan `.upload-target-switch` ke dalam `.dropzone-card` (`position: absolute; top: 16px; right: 16px;`) dengan `@click.stop` agar mengganti kategori tidak membuka dialog file, memperkecil tombol pill secara minimalis, serta mengubah label `Dokumen (WEBP Sertifikat)` menjadi `Dokumen`.
+    - Menambahkan `align-items: stretch`, `flex: 1`, dan `box-sizing: border-box` pada `.dropzone-card` dan `.queue-card` agar tinggi card kiri dan kanan sejajar identik, serta menengahkan `.dropzone-content` agar ikon `+` tepat sejajar dengan teks di bawahnya.
+  - Updated `src/pages/admin/AdminMessages.vue`:
+    - Menghapus pill pink transparan dari `.detail-save` saat tidak tersimpan (`background: transparent; border-color: transparent;`) sembari mempertahankan `.detail-save--active` (`#f9e2e5` / `#dfafb5`) saat tersimpan.
+    - Menghapus background pink pada `.message-save-btn:hover` dan `.message-save-btn--active` di daftar pesan kiri (`background: transparent;`).
+    - Menghapus pill `Saved` (`.message-badge--saved`) di bawah deskripsi daftar pesan kiri sementara `Expires in ...` tetap tampil untuk pesan yang belum disimpan.
+  - Updated `tests/admin-32kpi-ui-runtime.mjs` dan `tests/backup-zip-media-portability-runtime.mjs`: Memperbarui pengecekan tata letak upload Manage Media serta perilaku save/unsave dan hilangnya badge `Saved` bawah di list pesan.
+- **Files Modified**: `src/pages/admin/AdminMedia.vue`, `src/pages/admin/AdminMessages.vue`, `tests/admin-32kpi-ui-runtime.mjs`, `tests/backup-zip-media-portability-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched.
+- **Visual Verification Results**: Diinspeksi langsung pada `kpi-05b-media-upload-workspace.png` dan `kpi-09-messages-detail.png` — ikon `+` dan isi dropzone berada di tengah, tombol `Gambar / GIF | Dokumen` berada ringkas di pojok kanan atas dropzone, tinggi kedua card sejajar, serta list dan detail Messages bersih sesuai instruksi.
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `2.38s`) — **PASS**.
+  - `node tests/admin-32kpi-ui-runtime.mjs` — **PASS**.
+  - `node tests/media-library-runtime.mjs` (dengan `CHROME_PATH`) — **PASS**.
+  - `git diff --check` — **PASS**.
+- **Current Project Status**: UI Upload Manage Media dan status Save pada Messages sudah dirapikan dan terverifikasi.
+- **Next Required Step**: Pengguna meninjau perubahan di browser.
+
+
+---
+
+## Request #326
+
+- **Date/Time**: 2026-12-26T00:29:08+07:00
+- **User Instruction**: Memperbaiki bug navbar pill yang muncul versi unblur lalu tiba-tiba blur saat scroll ke atas setelah bersembunyi, meningkatkan kesan material glass tanpa menaikkan intensitas blur elemen di belakangnya, dan memberi shadow outline halus berwarna gelap (~20% opacity) pada font di dalam navbar.
+- **Execution Mode**: Surgical ponytail GPU-compositing & liquid-glass styling update (`GuestNavbar.vue`, `navContrast.ts`, `tests/navbar-contrast-runtime.mjs`, `0` DB migrations).
+- **Specifications & Design References Consulted**: User uploaded screenshots (`media_1798219612460_fd2637f4.png`, `media_1798219693435_b6387a79.png`), `src/components/GuestNavbar.vue`, `src/utils/navContrast.ts`, `tests/navbar-contrast-runtime.mjs`.
+- **Work Actually Completed**:
+  - Updated `src/components/GuestNavbar.vue`:
+    - Menghapus transisi dan state `opacity: 0` pada `.guest-navbar` dan `.guest-navbar.is-hidden`; menyembunyikan navbar hanya lewat `transform: translate3d(0, calc(-100% - 2.75rem), 0)` dengan `opacity: 1` konstan dan `will-change: transform`, serta mengganti `backdrop-filter: none` di state awal `.navbar-inner` menjadi `backdrop-filter: blur(0px) saturate(1) brightness(1)` (`transition: backdrop-filter 0.32s`) agar Chromium tidak pernah menjatuhkan buffer `backdrop-filter` ketika navbar muncul kembali.
+    - Meningkatkan tampilan glass pada `--navbar-glass-sheen`, `--navbar-glass-border` (`rgba(255, 255, 255, 0.68)`), `--navbar-glass-shadow` (3 lapis `inset` specular rim atas/bawah dan glow tepi), dan kapsul aktif `PILL_ACTIVE_LIGHT_BG` (`rgba(24, 14, 12, 0.18)`) dengan tingkat blur tetap `blur(40px) saturate(1.4) brightness(1.03)`.
+    - Mengganti `scrolledShadow` menjadi halo gelap halus 360 derajat di opacity 20%: `0 0 2px rgba(24, 14, 10, 0.20), 0 0 5px rgba(24, 14, 10, 0.20), 0 1px 3px rgba(24, 14, 10, 0.16)`.
+  - Updated `src/utils/navContrast.ts`: Menyesuaikan `PILL_BRIGHT_FROST_RGBA` menjadi `{ r: 255, g: 254, b: 251, a: 0.14 }` agar efek kaca lebih bening kristal tanpa membuat latar terlalu buram pekat.
+  - Updated `tests/navbar-contrast-runtime.mjs`: Menambahkan `glassRevealAudit` (scroll turun terus menerus > 2800ms hingga `.is-hidden`, lalu scroll naik dan memastikan `opacity === '1'` serta `blur(40px)` selalu aktif di seluruh frame kemunculan), mengecek `inset` specular shadow dan `textShadow` `0.2`.
+- **Files Modified**: `src/components/GuestNavbar.vue`, `src/utils/navContrast.ts`, `tests/navbar-contrast-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched.
+- **Visual Verification Results**: Diinspeksi langsung pada `02a-desktop-scrolled-coat-uniform.png`, `02b-desktop-scrolled-about-uniform.png`, dan `02c-desktop-scrolled-education-glass.png` — highlight specular tepi kaca dan transparansi bening lebih terasa dengan blur `40px` seimbang di atas huruf/foto serta halo font gelap 20% yang lembut di atas section krem About.
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `2.84s`) — **PASS**.
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS**.
+  - `git diff --check` — **PASS**.
+- **Current Project Status**: Bug unblur saat navbar muncul kembali setelah scroll-hide sudah teratasi; glass rim dan shadow 20% aktif terverifikasi.
+- **Next Required Step**: Pengguna menguji scroll naik-turun langsung di browser.
+
+
+---
+
+## Request #327
+
+- **Date/Time**: 2026-12-26T00:32:50+07:00
+- **User Instruction**: Menghilangkan tombol tautan `Kelola Galeri Dokumen` dari formulir tambah dan edit sertifikat (`media_1798219826753_523bd967.png`).
+- **Execution Mode**: Surgical ponytail removal (`AdminCertificates.vue` & `tests/admin-32kpi-ui-runtime.mjs`, `0` DB migrations).
+- **Specifications & Design References Consulted**: User uploaded screenshot (`media_1798219826753_523bd967.png`), `src/pages/admin/AdminCertificates.vue`, `tests/admin-32kpi-ui-runtime.mjs`.
+- **Work Actually Completed**:
+  - Updated `src/pages/admin/AdminCertificates.vue`: Menghapus tombol `.text-link-btn` (`Kelola Galeri Dokumen`) dari bagian Thumbnail pada modal `.cert-form-modal` (dipakai bersama oleh form Tambah dan Edit Sertifikat) serta membersihkan CSS `.text-link-btn` yang tidak terpakai; tombol `Upload` redirect di bagian Gambar Detail tetap dipertahankan.
+  - Updated `tests/admin-32kpi-ui-runtime.mjs`: Menambahkan asersi `!certModalAudit.hasManageGalleryLink` untuk memastikan teks `Kelola Galeri Dokumen` tidak lagi muncul di modal sertifikat.
+- **Files Modified**: `src/pages/admin/AdminCertificates.vue`, `tests/admin-32kpi-ui-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched.
+- **Visual Verification Results**: Diinspeksi langsung pada `kpi-04-certificate-edit-modal.png` — baris label `Thumbnail (Galeri Dokumen WEBP)` bersih tanpa tautan `Kelola Galeri Dokumen`.
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `2.46s`) — **PASS**.
+  - `node tests/admin-32kpi-ui-runtime.mjs` — **PASS**.
+  - `git diff --check` — **PASS**.
+- **Current Project Status**: Formulir Tambah & Edit Sertifikat bersih tanpa tombol `Kelola Galeri Dokumen`.
+- **Next Required Step**: Pengguna meninjau hasil akhir di browser.
+
+
+---
+
+## Request #328
+
+- **Date/Time**: 2026-12-26T00:39:09+07:00
+- **User Instruction**: Menghilangkan garis putih di tepi lingkaran/kapsul navbar scrolled (`media_1798220335940_78386ce3.png`).
+- **Execution Mode**: Surgical ponytail styling fix (`GuestNavbar.vue` & `tests/navbar-contrast-runtime.mjs`, `0` DB migrations).
+- **Specifications & Design References Consulted**: User uploaded screenshot (`media_1798220335940_78386ce3.png`), `src/components/GuestNavbar.vue`, `tests/navbar-contrast-runtime.mjs`.
+- **Work Actually Completed**:
+  - Updated `src/components/GuestNavbar.vue`: Mengatur `--navbar-glass-border` dan `PILL_ACTIVE_LIGHT_BORDER` menjadi `'transparent'`, menghapus seluruh `inset` highlight putih pada `--navbar-glass-shadow` serta `.guest-navbar.is-scrolled .active-pill`, dan mempertahankan efek frosted blur (`blur(40px)`), sheen halus, bayangan drop ambient, serta shadow huruf 20%.
+  - Updated `tests/navbar-contrast-runtime.mjs`: Menambahkan asersi `hasNoWhiteRing` (`borderTopColor === 'rgba(0, 0, 0, 0)'` dan tanpa `inset` putih).
+- **Files Modified**: `src/components/GuestNavbar.vue`, `tests/navbar-contrast-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched.
+- **Visual Verification Results**: Diinspeksi langsung pada `02-desktop-scrolled-mixed-hero.png` dan `02b-desktop-scrolled-about-uniform.png` — garis putih luar maupun pada kapsul aktif sudah hilang bersih, menyisakan kaca buram lembut tanpa tepian garis.
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `2.78s`) — **PASS**.
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS**.
+  - `git diff --check` — **PASS**.
+- **Current Project Status**: Navbar pill scrolled tampil sebagai kaca buram halus tanpa garis tepi putih.
+- **Next Required Step**: Pengguna meninjau di browser.
+
+
+---
+
+## Request #329
+
+- **Date/Time**: 2026-12-26T00:44:33+07:00
+- **User Instruction**: Membuat fungsi deteksi warna latar belakang section di belakang navbar scrolled agar ketika background section mendekati putih/terang warna font navbar berubah mulus (`ease-in`) menjadi hitam charcoal `#343837` (dengan hanya membaca background section dan mengabaikan elemen di dalam section, serta tidak ada warna background CSS yang terlewat).
+- **Execution Mode**: Pure contrast-detection utility + scroll band integration (`navContrast.ts`, `GuestNavbar.vue`, `tests/navbar-contrast-unit.mjs`, `tests/navbar-contrast-runtime.mjs`, `0` DB migrations).
+- **Specifications & Design References Consulted**: `src/utils/navContrast.ts`, `src/components/GuestNavbar.vue`, `src/editor/editorSnapshot.ts`, `src/components/EducationGlobal.vue`, `src/sections/*`.
+- **Work Actually Completed**:
+  - Updated `src/utils/navContrast.ts`:
+    - Menambahkan `SCROLLED_CHARCOAL_TEXT_HEX` (`#343837`), `SCROLLED_LIGHT_TEXT_HEX` (`#FFFFFF`), `NEAR_WHITE_BG_LUMINANCE_THRESHOLD` (`0.44`), `isNearWhiteBackground()`, dan `resolveScrolledNavbarInk()`.
+    - Memperluas `parseCssColor()` dan parser gradient di `resolveCompositeSectionColor()` agar mendukung named CSS light/neutral colors (`ivory`, `beige`, `snow`, `whitesmoke`, `cornsilk`, `aliceblue`, dll.) serta warna `oklab(...)` / `oklch(...)` selain `#hex`, `rgb/rgba`, dan `hsl/hsla`.
+  - Updated `src/components/GuestNavbar.vue`:
+    - Memperbaiki `resolveSectionBgState()` agar menyapu seluruh area vertikal pill (`bandTop..bandBottom`) hanya pada kontainer background section (`[data-editor-section-id][data-entity-id$="-section-bg"]`, plus `.exp-sticky-viewport` untuk Experience), merata-rata bobot tumpang tindih perbatasan antar-section tanpa membaca elemen/kartu/foto di dalam section.
+    - Mengintegrasikan `resolveScrolledNavbarInk(sectionRgb)` pada `syncNavbarContrast()`: glass pill tetap kaca putih bening, sementara warna font berpindah antara `#FFFFFF` dan `#343837` dengan transisi `color 0.38s ease-in, text-shadow 0.38s ease-in` (termasuk kapsul aktif `PILL_ACTIVE_CHARCOAL_BG` `rgba(52, 56, 55, 0.11)` dan halo teks bersih di atas latar terang). Posisi top unscrolled tetap mempertahankan warna kustom user.
+  - Updated `tests/navbar-contrast-unit.mjs` & `tests/navbar-contrast-runtime.mjs`: Menambahkan unit test `isNearWhiteBackground` / `resolveScrolledNavbarInk` / named CSS + `oklch`, serta uji runtime bahwa elemen putih foreground di dalam section tidak memicu perubahan warna font, sedangkan section terang About (`#FFF0BE`) mengubah seluruh font pill menjadi `#343837` (`rgb(52, 56, 55)`) dengan `ease-in`, dan kembali `#FFFFFF` saat masuk ke Hero / Contact.
+- **Files Modified**: `src/utils/navContrast.ts`, `src/components/GuestNavbar.vue`, `tests/navbar-contrast-unit.mjs`, `tests/navbar-contrast-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Protected Files Status**: `md/`, `design/`, `.env`, `supabase/` untouched.
+- **Visual Verification Results**: Diinspeksi langsung pada `02-desktop-scrolled-mixed-hero.png` (Hero burgundy: font `#FFFFFF`), `02b-desktop-scrolled-about-uniform.png` (About `#FFF0BE`: glass tetap cerah bening, seluruh teks & kapsul aktif berubah rapi menjadi `#343837`), dan `03-desktop-scrolled-contact.png` (Contact crimson: kembali `#FFFFFF`).
+- **Validation Performed (After Final Source Edit)**:
+  - `npm run build` (`vue-tsc && vite build`, `2.77s`) — **PASS**.
+  - `node tests/navbar-contrast-unit.mjs` — **PASS**.
+  - `node tests/navbar-contrast-runtime.mjs` — **PASS**.
+  - `git diff --check` — **PASS**.
+- **Current Project Status**: Deteksi warna background section untuk font charcoal `#343837` saat scroll aktif berjalan mulus dengan `ease-in`.
+- **Next Required Step**: Pengguna menguji scroll di browser across seluruh section maupun warna kustom background di Editor.

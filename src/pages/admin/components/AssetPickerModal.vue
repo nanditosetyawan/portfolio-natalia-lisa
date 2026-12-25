@@ -202,7 +202,7 @@ watch(assets, (nextAssets) => {
 
 <style scoped>
 .asset-picker-layer { position: fixed; z-index: 2600; inset: 0; display: flex; justify-content: flex-end; padding: 1rem; pointer-events: none; background: linear-gradient(90deg,transparent 25%,rgba(49,37,32,.08)); }
-.asset-picker-layer.is-centered { justify-content: center; align-items: center; pointer-events: auto; background: rgba(49,37,32,.46); backdrop-filter: blur(3px); }
+.asset-picker-layer.is-centered { justify-content: center; align-items: center; pointer-events: auto; background: rgba(17, 17, 19, 0.34); backdrop-filter: blur(6px) grayscale(1); }
 .asset-picker-layer.is-centered .asset-picker { height: min(700px,calc(100vh - 2.5rem)); }
 .asset-picker { display: grid; grid-template-rows: auto auto auto minmax(260px,1fr) auto; gap: .8rem; width: min(720px,calc(100vw - 2rem)); min-height: 0; padding: 1.1rem; border: 1px solid rgba(91,67,57,.16); border-radius: 22px; background: #f8f4eb; color: #4e3932; box-shadow: 0 1.5rem 4rem rgba(49,37,32,.24); pointer-events: auto; outline: none; }
 .asset-picker > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }

@@ -283,7 +283,7 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
     synchronizeFavorites()
   }
 
-  async function upload(file: File, options: { category?: 'library' | 'document' } = {}): Promise<MediaLibraryAsset> {
+  async function upload(file: File, options: { category?: 'library' | 'document' | 'video' } = {}): Promise<MediaLibraryAsset> {
     mutating.value = true
     error.value = ''
     try {

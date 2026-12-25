@@ -23,6 +23,30 @@ import { useSiteStore } from '../stores/site'
 import { useSnapshotDomReapply } from '../editor/propertyRuntime'
 import { activeGuestEditorSnapshot } from '../runtime/publishedRuntime'
 import { useInjectedTouchDesktopMode } from '../composables/useTouchDesktopMode'
+import {
+  alphaBlend,
+  chooseGlassMode,
+  contrastRatio,
+  DRAWER_DARK_GLASS_RGBA,
+  DRAWER_LIGHT_GLASS_RGBA,
+  DRAWER_OVERLAY_SCRIM_RGBA,
+  parseCssColor,
+  pickSafeInkByPolarity,
+  PILL_BRIGHT_FROST_RGBA,
+  PILL_DARK_GLASS_RGBA,
+  PILL_LIGHT_GLASS_RGBA,
+  relativeLuminance,
+  resolveCompositeSectionColor,
+  resolveElementAdaptPolarity,
+  resolveScrolledNavbarInk,
+  rgbaToCss,
+  SCROLLED_CHARCOAL_TEXT_HEX,
+  SCROLLED_LIGHT_TEXT_HEX,
+  WCAG_TEXT_MIN_CONTRAST,
+  type NavAdaptPolarity,
+  type NavGlassMode,
+  type RgbaColor
+} from '../utils/navContrast'
 
 // ──────────────────────────────────────────
 // SECTION DEFINITIONS — from DEFAULT content
@@ -69,23 +93,129 @@ const navbarStyle = computed(() => ({
   '--navbar-navlink-line-height': vConfig.value.navLink.lineHeight,
   '--navbar-navlink-scrolled-font-size': vConfig.value.navLink.scrolledFontSize,
   '--navbar-navlink-mobile-font-size': vConfig.value.navLink.mobileFontSize,
-  '--navbar-color-dark-bg': vConfig.value.colors.darkBgText,
-  '--navbar-color-light-bg': vConfig.value.colors.lightBgText,
-  '--navbar-color-scrolled': vConfig.value.colors.scrolledText,
 }))
 
 // ──────────────────────────────────────────
 // STATE
 // ──────────────────────────────────────────
+const PILL_ACTIVE_LIGHT_BG = 'rgba(24, 14, 12, 0.18)'
+const PILL_ACTIVE_CHARCOAL_BG = 'rgba(52, 56, 55, 0.11)'
+const PILL_ACTIVE_LIGHT_BORDER = 'transparent'
+const PILL_ACTIVE_DARK_BG = 'rgba(255, 244, 224, 0.16)'
+const PILL_ACTIVE_DARK_BORDER = 'rgba(255, 240, 190, 0.32)'
+const DEFAULT_HERO_BG: RgbaColor = { r: 141, g: 54, b: 58, a: 1 }
+
+const navRootRef = ref<HTMLElement | null>(null)
+const innerRef = ref<HTMLElement | null>(null)
+
 const isScrolled     = ref(false)
 const isHidden       = ref(false)
 const activeKey      = ref('main')
-const isDarkSection  = ref(true)   // default: Home is dark
+const isDarkSection  = ref(true)   // live backdrop polarity under navbar (dark -> light ink, light -> dark ink)
 const pillReady      = ref(false)
 const mobileMenuOpen = ref(false)
 const brandTextRef   = ref<HTMLElement | null>(null)
 const customBrandColor = ref('')
-let brandColorObserver: MutationObserver | null = null
+
+const liveSectionBgRgba = ref<RgbaColor>({ ...DEFAULT_HERO_BG })
+const liveBgHasImageUrl = ref(false)
+const scrolledIsNearWhite = ref(false)
+const pillGlassMode = ref<NavGlassMode>('dark')
+const burgerGlassMode = ref<NavGlassMode>('dark')
+const drawerGlassMode = ref<NavGlassMode>('dark')
+const safeDarkInkCss = ref(SCROLLED_CHARCOAL_TEXT_HEX)
+const safeLightInkCss = ref(SCROLLED_LIGHT_TEXT_HEX)
+const safeBurgerDarkInkCss = ref(SCROLLED_CHARCOAL_TEXT_HEX)
+const safeBurgerLightInkCss = ref('#FFF0BE')
+const brandAdapt = ref<NavAdaptPolarity | undefined>(undefined)
+const brandHoverSafe = ref<'true' | 'false' | undefined>(undefined)
+const burgerAdapt = ref<NavAdaptPolarity | undefined>(undefined)
+const navItemAdapt = ref<Record<string, NavAdaptPolarity | undefined>>({})
+const navItemHoverSafe = ref<Record<string, 'true' | 'false' | undefined>>({})
+const navItemBtnHoverAdapt = ref<Record<string, NavAdaptPolarity | undefined>>({})
+const navItemBtnHoverInk = ref<Record<string, string | undefined>>({})
+const drawerStyleRevision = ref(0)
+
+let styleMutationObserver: MutationObserver | null = null
+let menuMutationObserver: MutationObserver | null = null
+let contrastRafId = 0
+let lastDrawerStyleSig = ''
+let isUnmounted = false
+
+function glassTintWithImageBoost(preset: RgbaColor, boostAlpha = liveBgHasImageUrl.value ? 0.04 : 0): RgbaColor {
+  return boostAlpha > 0 ? { ...preset, a: Math.min(0.92, preset.a + boostAlpha) } : preset
+}
+
+const navbarSurfaceStyle = computed(() => {
+  const pillGlassRgba = glassTintWithImageBoost(PILL_BRIGHT_FROST_RGBA)
+  const burgerGlassRgba = glassTintWithImageBoost(
+    isScrolled.value ? PILL_BRIGHT_FROST_RGBA : (burgerGlassMode.value === 'dark' ? PILL_DARK_GLASS_RGBA : PILL_LIGHT_GLASS_RGBA)
+  )
+  const defaultDesktopInk = !isScrolled.value
+    ? (isDarkSection.value ? safeLightInkCss.value : safeDarkInkCss.value)
+    : (scrolledIsNearWhite.value ? safeDarkInkCss.value : safeLightInkCss.value)
+  const defaultBurgerInk = !isScrolled.value
+    ? (isDarkSection.value ? safeBurgerLightInkCss.value : safeBurgerDarkInkCss.value)
+    : (scrolledIsNearWhite.value ? safeBurgerDarkInkCss.value : safeBurgerLightInkCss.value)
+  const scrolledShadow = scrolledIsNearWhite.value
+    ? '0 1px 0 rgba(255, 255, 255, 0.35)'
+    : '0 0 2px rgba(24, 14, 10, 0.20), 0 0 5px rgba(24, 14, 10, 0.20), 0 1px 3px rgba(24, 14, 10, 0.16)'
+  const topImageShadow = liveBgHasImageUrl.value
+    ? (isDarkSection.value ? '0 1px 10px rgba(0, 0, 0, 0.42)' : '0 1px 10px rgba(255, 255, 255, 0.55)')
+    : '0 0 0 transparent'
+
+  return {
+    ...navbarStyle.value,
+    '--navbar-default-text': defaultDesktopInk,
+    '--navbar-safe-dark-ink': safeDarkInkCss.value,
+    '--navbar-safe-light-ink': safeLightInkCss.value,
+    '--navbar-text-shadow': isScrolled.value ? scrolledShadow : topImageShadow,
+    '--navbar-glass-bg': isScrolled.value ? rgbaToCss(pillGlassRgba) : 'transparent',
+    '--navbar-glass-sheen': isScrolled.value
+      ? 'linear-gradient(170deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0.14) 100%)'
+      : 'none',
+    '--navbar-glass-border': 'transparent',
+    '--navbar-glass-shadow': isScrolled.value
+      ? '0 12px 32px rgba(24, 14, 10, 0.16), 0 2px 8px rgba(24, 14, 10, 0.08)'
+      : 'none',
+    '--navbar-pill-bg': isScrolled.value
+      ? (scrolledIsNearWhite.value ? PILL_ACTIVE_CHARCOAL_BG : PILL_ACTIVE_LIGHT_BG)
+      : (isDarkSection.value ? PILL_ACTIVE_DARK_BG : 'rgba(90, 62, 53, 0.12)'),
+    '--navbar-pill-border': isScrolled.value ? PILL_ACTIVE_LIGHT_BORDER : (isDarkSection.value ? PILL_ACTIVE_DARK_BORDER : 'rgba(90, 62, 53, 0.20)'),
+    '--navbar-burger-default-text': defaultBurgerInk,
+    '--navbar-burger-safe-dark-ink': safeBurgerDarkInkCss.value,
+    '--navbar-burger-safe-light-ink': safeBurgerLightInkCss.value,
+    '--navbar-burger-glass-bg': rgbaToCss(burgerGlassRgba),
+    '--navbar-burger-glass-border': isScrolled.value || burgerGlassMode.value === 'light'
+      ? 'rgba(255, 255, 255, 0.72)'
+      : 'rgba(255, 255, 255, 0.42)',
+    '--navbar-burger-glass-shadow': isScrolled.value
+      ? '0 6px 20px rgba(32, 16, 12, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85)'
+      : (burgerGlassMode.value === 'dark'
+          ? '0 6px 20px rgba(10, 5, 3, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+          : '0 6px 20px rgba(60, 40, 28, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92)'),
+    '--navbar-burger-residue-bg': isScrolled.value || burgerGlassMode.value === 'light'
+      ? 'radial-gradient(ellipse at 30% 50%, rgba(255, 255, 255, 0.78), rgba(205, 185, 168, 0.34))'
+      : 'radial-gradient(ellipse at 30% 50%, rgba(255, 245, 225, 0.45), rgba(255, 240, 200, 0.14))',
+  }
+})
+
+const drawerSurfaceStyle = computed(() => {
+  void drawerStyleRevision.value
+  const drawerGlassRgba = glassTintWithImageBoost(
+    drawerGlassMode.value === 'dark' ? DRAWER_DARK_GLASS_RGBA : DRAWER_LIGHT_GLASS_RGBA
+  )
+  const drawerBackdrop = alphaBlend(DRAWER_OVERLAY_SCRIM_RGBA, liveSectionBgRgba.value)
+  const drawerSurfaceRgb = alphaBlend(drawerGlassRgba, drawerBackdrop)
+  const safeDrawerInk = drawerGlassMode.value === 'dark'
+    ? pickSafeInkByPolarity('light', drawerSurfaceRgb, [vConfig.value.colors.darkBgText, vConfig.value.colors.scrolledText, '#FFFFFF'])
+    : pickSafeInkByPolarity('dark', drawerSurfaceRgb, [vConfig.value.colors.lightBgText, '#1E1410'])
+  return {
+    ...navbarStyle.value,
+    '--navbar-drawer-bg': rgbaToCss(drawerGlassRgba),
+    '--navbar-drawer-text': safeDrawerInk,
+  }
+})
 
 // Lenis instance
 let lenis: Lenis | null = null
@@ -131,6 +261,7 @@ function tick() {
     suppressHide        = false
     clearPauseTimer()
     syncActiveSectionFromViewport()
+    syncNavbarContrast()
     lastScrollY = currentY
     return
   }
@@ -140,6 +271,7 @@ function tick() {
     isScrolled.value = true
     updatePill(activeKey.value)
   }
+  syncNavbarContrast()
 
   const scrollingDown = currentY > lastScrollY
   const scrollingUp   = currentY < lastScrollY
@@ -198,6 +330,7 @@ function tick() {
     currentY + window.innerHeight >= document.documentElement.scrollHeight - 48
   ) {
     syncActiveSectionFromViewport()
+    syncNavbarContrast()
   }
 }
 
@@ -226,6 +359,8 @@ function startPauseTimer() {
 // ACTIVE PILL POSITION UPDATE
 // ──────────────────────────────────────────
 let pillFrameId = 0
+let pillResizeObserver: ResizeObserver | null = null
+let observedInnerEl: HTMLElement | null = null
 
 function updatePill(key: string) {
   nextTick(() => {
@@ -244,6 +379,18 @@ function updatePill(key: string) {
       pillReady.value = true
     })
   })
+}
+
+function handleLayoutTransitionEnd(event: TransitionEvent) {
+  if (isUnmounted || !isScrolled.value) return
+  if (event.target === pillRef.value) return
+  if (
+    event.target === innerRef.value ||
+    event.target === menuRef.value ||
+    (event.target as HTMLElement | null)?.classList?.contains('nav-link')
+  ) {
+    updatePill(activeKey.value)
+  }
 }
 
 watch(isScrolled, (scrolled) => {
@@ -266,7 +413,6 @@ function syncActiveSectionFromViewport() {
     if (contactSec) {
       const keyChanged = activeKey.value !== contactSec.menuKey
       activeKey.value = contactSec.menuKey
-      isDarkSection.value = contactSec.darkBg
       if (keyChanged) updatePill(contactSec.menuKey)
       return
     }
@@ -281,8 +427,348 @@ function syncActiveSectionFromViewport() {
   if (!matched) return
   const keyChanged = activeKey.value !== matched.menuKey
   activeKey.value = matched.menuKey
-  isDarkSection.value = matched.darkBg
   if (keyChanged) updatePill(matched.menuKey)
+}
+
+function sampleElementCompositeBg(sampleEl: HTMLElement, targetEl?: HTMLElement): { rgb: RgbaColor; hasImageUrl: boolean } {
+  const layers: string[] = []
+  let cursor: HTMLElement | null = sampleEl
+  while (cursor) {
+    layers.push(getComputedStyle(cursor).backgroundColor)
+    cursor = cursor.parentElement
+  }
+  const sampleBgImage = getComputedStyle(sampleEl).backgroundImage
+  const targetBgImage = !targetEl || sampleEl === targetEl ? sampleBgImage : getComputedStyle(targetEl).backgroundImage
+  const bgImage = sampleBgImage && sampleBgImage !== 'none' ? sampleBgImage : targetBgImage
+  const resolved = resolveCompositeSectionColor(layers, bgImage)
+  return { rgb: resolved.rgb, hasImageUrl: resolved.hasImageUrl }
+}
+
+function resolveSectionBackgroundSample(sectionEl: HTMLElement): { rgb: RgbaColor; hasImageUrl: boolean } {
+  let sampleEl: HTMLElement = sectionEl
+  if (sectionEl.dataset.entityId === 'experience-section-bg') {
+    const sticky = sectionEl.querySelector<HTMLElement>('.exp-sticky-viewport')
+    const stickyBg = sticky ? parseCssColor(getComputedStyle(sticky).backgroundColor) : null
+    if (sticky && stickyBg && stickyBg.a > 0.02) sampleEl = sticky
+  }
+  return sampleElementCompositeBg(sampleEl, sectionEl)
+}
+
+function resolveSectionBgState(): { rgb: RgbaColor; hasImageUrl: boolean } {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') {
+    return { rgb: { ...DEFAULT_HERO_BG }, hasImageUrl: false }
+  }
+  const scopeRoot = navRootRef.value?.closest('.guest-home') ?? document
+  const sectionEls = [...scopeRoot.querySelectorAll<HTMLElement>('[data-editor-section-id][data-entity-id$="-section-bg"]')]
+  if (!sectionEls.length) {
+    return { rgb: { ...DEFAULT_HERO_BG }, hasImageUrl: false }
+  }
+
+  if (props.editorPreview || window.scrollY <= SCROLL_TOP_THRESHOLD) {
+    const topEl = sectionEls.find((el) => el.dataset.entityId === 'portfolio-section-bg') ?? sectionEls[0]
+    return resolveSectionBackgroundSample(topEl)
+  }
+
+  const innerRect = innerRef.value?.getBoundingClientRect()
+  const bandTop = innerRect && innerRect.height > 0 ? Math.max(0, innerRect.top) : 14
+  const bandBottom = innerRect && innerRect.height > 0 ? Math.max(bandTop + 1, innerRect.bottom) : 72
+
+  const overlapping = sectionEls
+    .map((el) => {
+      const rect = el.getBoundingClientRect()
+      const overlap = Math.min(bandBottom, rect.bottom) - Math.max(bandTop, rect.top)
+      return { el, overlap }
+    })
+    .filter((entry) => entry.overlap > 0.5)
+
+  if (overlapping.length === 1) {
+    return resolveSectionBackgroundSample(overlapping[0].el)
+  }
+
+  if (overlapping.length > 1) {
+    let totalWeight = 0
+    let sumR = 0
+    let sumG = 0
+    let sumB = 0
+    let anyImageUrl = false
+    for (const { el, overlap } of overlapping) {
+      const sample = resolveSectionBackgroundSample(el)
+      totalWeight += overlap
+      sumR += sample.rgb.r * overlap
+      sumG += sample.rgb.g * overlap
+      sumB += sample.rgb.b * overlap
+      if (sample.hasImageUrl) anyImageUrl = true
+    }
+    if (totalWeight > 0) {
+      return {
+        rgb: { r: sumR / totalWeight, g: sumG / totalWeight, b: sumB / totalWeight, a: 1 },
+        hasImageUrl: anyImageUrl
+      }
+    }
+  }
+
+  if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+    return resolveSectionBackgroundSample(sectionEls[sectionEls.length - 1])
+  }
+
+  return resolveSectionBackgroundSample(sectionEls[0])
+}
+
+function readLinkDomElement(itemId: string): HTMLElement | null {
+  return menuRef.value?.querySelector<HTMLElement>(`[data-entity-id="${itemId}"]`) ?? null
+}
+
+function readInlineNavColor(el: HTMLElement | null): string {
+  return el?.style.color?.trim() ?? ''
+}
+
+function evaluateHoverSafety(
+  el: HTMLElement | null,
+  baseSurfaceRgb: RgbaColor,
+  itemFallbackBgRgb: RgbaColor
+): 'true' | 'false' | undefined {
+  if (!el || !el.classList.contains('snapshot-runtime-hover-color')) return undefined
+  const hoverRaw = el.style.getPropertyValue('--snapshot-runtime-hover-color').trim()
+  const hoverColor = parseCssColor(hoverRaw)
+  if (!hoverColor) return undefined
+  const hoverBgRaw = el.style.getPropertyValue('--snapshot-runtime-hover-bg').trim()
+  const parsedHoverBg = parseCssColor(hoverBgRaw)
+  const effectiveHoverBg = parsedHoverBg && parsedHoverBg.a > 0.02
+    ? alphaBlend(parsedHoverBg, baseSurfaceRgb)
+    : itemFallbackBgRgb
+  return contrastRatio(hoverColor, effectiveHoverBg) >= WCAG_TEXT_MIN_CONTRAST ? 'true' : 'false'
+}
+
+function readDrawerStyleSignature(): string {
+  const brand = brandTextRef.value
+  const parts = [
+    brand ? `${brand.style.color}|${brand.style.backgroundColor}|${brand.style.fontFamily}|${brand.style.fontWeight}|${brand.style.fontStyle}|${brand.style.letterSpacing}|${brand.style.textShadow}` : ''
+  ]
+  for (const item of navItemsData.value) {
+    const el = readLinkDomElement(item.id)
+    parts.push(el ? `${el.style.color}|${el.style.backgroundColor}|${el.style.fontFamily}|${el.style.fontWeight}|${el.style.fontStyle}|${el.style.letterSpacing}|${el.style.textShadow}` : '')
+  }
+  return parts.join(';')
+}
+
+function evaluateButtonHoverAdapt(
+  el: HTMLElement | null,
+  baseSurfaceRgb: RgbaColor,
+  itemTextCandidate: string
+): { adapt: NavAdaptPolarity; ink: string } | undefined {
+  if (!el || !el.classList.contains('snapshot-runtime-button-hover')) return undefined
+  if (
+    el.classList.contains('snapshot-runtime-hover-color') &&
+    evaluateHoverSafety(el, baseSurfaceRgb, baseSurfaceRgb) === 'true'
+  ) {
+    return undefined
+  }
+  const hoverBgRaw = el.style.getPropertyValue('--snapshot-runtime-hover-bg').trim()
+  const parsedHoverBg = parseCssColor(hoverBgRaw)
+  if (!parsedHoverBg || parsedHoverBg.a <= 0.02) return undefined
+  const hoveredSurface = alphaBlend(parsedHoverBg, baseSurfaceRgb)
+  const lightInk = pickSafeInkByPolarity('light', hoveredSurface, [vConfig.value.colors.scrolledText, vConfig.value.colors.darkBgText, '#FFFFFF'])
+  const darkInk = pickSafeInkByPolarity('dark', hoveredSurface, [vConfig.value.colors.lightBgText, '#1E1410'])
+  const adapt = resolveElementAdaptPolarity(
+    itemTextCandidate,
+    [hoveredSurface],
+    parseCssColor(lightInk)!,
+    parseCssColor(darkInk)!
+  )
+  if (!adapt) return undefined
+  return { adapt, ink: adapt === 'light' ? lightInk : darkInk }
+}
+
+function syncNavbarContrast() {
+  if (isUnmounted) return
+  const { rgb: sectionRgb, hasImageUrl } = resolveSectionBgState()
+  const boost = hasImageUrl ? 0.04 : 0
+  const sectionIsDark = relativeLuminance(sectionRgb) < 0.36
+
+  const brandEl = brandTextRef.value
+  const brandColor = readInlineNavColor(brandEl)
+
+  const linkEntries = navItemsData.value.map((item) => {
+    const el = readLinkDomElement(item.id)
+    const color = readInlineNavColor(el)
+    const ownBg = el?.style.backgroundColor?.trim() ?? ''
+    return { item, el, color, ownBg }
+  })
+
+  // Before scroll preserves user's custom colors verbatim; when scrolled, keep bright glass pill and switch font smoothly to #343837 only on near-white backgrounds.
+  const scrolledInk = resolveScrolledNavbarInk(sectionRgb)
+  const nextScrolledNearWhite = isScrolled.value && scrolledInk.isNearWhite
+  const nextPillMode: NavGlassMode = isScrolled.value
+    ? 'light'
+    : (sectionIsDark ? 'dark' : 'light')
+  const nextBurgerMode: NavGlassMode = nextPillMode
+
+  const drawerBackdrop = alphaBlend(DRAWER_OVERLAY_SCRIM_RGBA, sectionRgb)
+  const allDrawerProbeItems = [
+    ...(brandColor ? [{ color: brandColor }] : []),
+    ...linkEntries
+      .filter((entry) => entry.color)
+      .map((entry) => ({ color: entry.color, ownBgColor: entry.ownBg }))
+  ]
+  const nextDrawerMode = chooseGlassMode(allDrawerProbeItems, drawerBackdrop, {
+    light: glassTintWithImageBoost(DRAWER_LIGHT_GLASS_RGBA, boost),
+    dark: glassTintWithImageBoost(DRAWER_DARK_GLASS_RGBA, boost)
+  })
+
+  const activePillGlass = glassTintWithImageBoost(PILL_BRIGHT_FROST_RGBA, boost)
+  const barSurface = isScrolled.value ? alphaBlend(activePillGlass, sectionRgb) : sectionRgb
+  const barIsDark = relativeLuminance(barSurface) < 0.36
+
+  const activeCapsuleColor = parseCssColor(
+    isScrolled.value
+      ? (scrolledInk.isNearWhite ? PILL_ACTIVE_CHARCOAL_BG : PILL_ACTIVE_LIGHT_BG)
+      : (sectionIsDark ? PILL_ACTIVE_DARK_BG : 'rgba(90, 62, 53, 0.12)')
+  )!
+  const activeCapsuleSurface = alphaBlend(activeCapsuleColor, barSurface)
+
+  const lightCandidates = isScrolled.value
+    ? [SCROLLED_LIGHT_TEXT_HEX, vConfig.value.colors.scrolledText]
+    : [vConfig.value.colors.darkBgText, SCROLLED_LIGHT_TEXT_HEX]
+  const darkCandidates = [vConfig.value.colors.lightBgText, '#1E1410']
+  const nextSafeLight = isScrolled.value ? SCROLLED_LIGHT_TEXT_HEX : pickSafeInkByPolarity('light', [barSurface, activeCapsuleSurface], lightCandidates)
+  const nextSafeDark = isScrolled.value ? SCROLLED_CHARCOAL_TEXT_HEX : pickSafeInkByPolarity('dark', [barSurface, activeCapsuleSurface], darkCandidates)
+  const safeLightRgb = parseCssColor(nextSafeLight)!
+  const safeDarkRgb = parseCssColor(nextSafeDark)!
+  const defaultBarInk = isScrolled.value ? scrolledInk.inkColor : (barIsDark ? nextSafeLight : nextSafeDark)
+
+  const nextBrandAdapt: NavAdaptPolarity | undefined = isScrolled.value ? scrolledInk.adapt : undefined
+  const nextBrandHover = evaluateHoverSafety(brandEl, barSurface, barSurface)
+
+  const burgerSurface = isScrolled.value
+    ? alphaBlend(glassTintWithImageBoost(PILL_BRIGHT_FROST_RGBA, boost), sectionRgb)
+    : sectionRgb
+  const nextBurgerSafeLight = isScrolled.value
+    ? SCROLLED_LIGHT_TEXT_HEX
+    : pickSafeInkByPolarity(
+        'light',
+        burgerSurface,
+        [vConfig.value.colors.scrolledText, vConfig.value.colors.darkBgText, SCROLLED_LIGHT_TEXT_HEX]
+      )
+  const nextBurgerSafeDark = isScrolled.value
+    ? SCROLLED_CHARCOAL_TEXT_HEX
+    : pickSafeInkByPolarity(
+        'dark',
+        burgerSurface,
+        [vConfig.value.colors.lightBgText, '#1E1410']
+      )
+  const nextBurgerAdapt: NavAdaptPolarity | undefined = isScrolled.value ? scrolledInk.adapt : undefined
+
+  const nextNavAdapt: Record<string, NavAdaptPolarity | undefined> = {}
+  const nextNavHover: Record<string, 'true' | 'false' | undefined> = {}
+  const nextNavBtnHover: Record<string, NavAdaptPolarity | undefined> = {}
+  const nextNavBtnHoverInk: Record<string, string | undefined> = {}
+  for (const entry of linkEntries) {
+    const parsedOwnBg = parseCssColor(entry.ownBg)
+    const hasOwnBg = Boolean(parsedOwnBg && parsedOwnBg.a > 0.02)
+    const itemBg = hasOwnBg ? alphaBlend(parsedOwnBg!, barSurface) : barSurface
+    const surfaces = isScrolled.value && activeKey.value === entry.item.key && !hasOwnBg
+      ? [itemBg, activeCapsuleSurface]
+      : [itemBg]
+    const adapt: NavAdaptPolarity | undefined = isScrolled.value
+      ? (hasOwnBg
+          ? (resolveElementAdaptPolarity(scrolledInk.inkColor, surfaces, safeLightRgb, safeDarkRgb) ?? scrolledInk.adapt)
+          : scrolledInk.adapt)
+      : undefined
+    nextNavAdapt[entry.item.id] = adapt
+    const hoverSafety = evaluateHoverSafety(entry.el, barSurface, itemBg)
+    nextNavHover[entry.item.id] = hoverSafety
+    const effectiveCandidate = entry.color || defaultBarInk
+    const resolvedBaseText = adapt === 'light'
+      ? nextSafeLight
+      : adapt === 'dark'
+        ? nextSafeDark
+        : effectiveCandidate
+    const hoverFallbackText = hoverSafety === 'false' && !adapt ? defaultBarInk : resolvedBaseText
+    const btnHover = evaluateButtonHoverAdapt(entry.el, barSurface, hoverFallbackText)
+    nextNavBtnHover[entry.item.id] = btnHover?.adapt
+    nextNavBtnHoverInk[entry.item.id] = btnHover?.ink
+  }
+
+  // Only mutate reactive refs when values genuinely changed so useSnapshotDomReapply never churns.
+  if (
+    Math.abs(liveSectionBgRgba.value.r - sectionRgb.r) > 0.5 ||
+    Math.abs(liveSectionBgRgba.value.g - sectionRgb.g) > 0.5 ||
+    Math.abs(liveSectionBgRgba.value.b - sectionRgb.b) > 0.5 ||
+    Math.abs(liveSectionBgRgba.value.a - sectionRgb.a) > 0.01
+  ) {
+    liveSectionBgRgba.value = sectionRgb
+  }
+  if (liveBgHasImageUrl.value !== hasImageUrl) liveBgHasImageUrl.value = hasImageUrl
+  if (scrolledIsNearWhite.value !== nextScrolledNearWhite) scrolledIsNearWhite.value = nextScrolledNearWhite
+  if (isDarkSection.value !== sectionIsDark) isDarkSection.value = sectionIsDark
+  if (pillGlassMode.value !== nextPillMode) pillGlassMode.value = nextPillMode
+  if (burgerGlassMode.value !== nextBurgerMode) burgerGlassMode.value = nextBurgerMode
+  if (drawerGlassMode.value !== nextDrawerMode) drawerGlassMode.value = nextDrawerMode
+  if (safeDarkInkCss.value !== nextSafeDark) safeDarkInkCss.value = nextSafeDark
+  if (safeLightInkCss.value !== nextSafeLight) safeLightInkCss.value = nextSafeLight
+  if (safeBurgerDarkInkCss.value !== nextBurgerSafeDark) safeBurgerDarkInkCss.value = nextBurgerSafeDark
+  if (safeBurgerLightInkCss.value !== nextBurgerSafeLight) safeBurgerLightInkCss.value = nextBurgerSafeLight
+  if (brandAdapt.value !== nextBrandAdapt) brandAdapt.value = nextBrandAdapt
+  if (brandHoverSafe.value !== nextBrandHover) brandHoverSafe.value = nextBrandHover
+  if (burgerAdapt.value !== nextBurgerAdapt) burgerAdapt.value = nextBurgerAdapt
+  if (customBrandColor.value !== brandColor) customBrandColor.value = brandColor
+
+  const syncRecord = <T>(target: { value: Record<string, T> }, next: Record<string, T>) => {
+    const prevKeys = Object.keys(target.value)
+    const nextKeys = Object.keys(next)
+    if (prevKeys.length !== nextKeys.length || nextKeys.some((k) => target.value[k] !== next[k])) {
+      target.value = next
+    }
+  }
+  syncRecord(navItemAdapt, nextNavAdapt)
+  syncRecord(navItemHoverSafe, nextNavHover)
+  syncRecord(navItemBtnHoverAdapt, nextNavBtnHover)
+  syncRecord(navItemBtnHoverInk, nextNavBtnHoverInk)
+
+  const drawerSig = readDrawerStyleSignature()
+  if (drawerSig !== lastDrawerStyleSig) {
+    lastDrawerStyleSig = drawerSig
+    drawerStyleRevision.value += 1
+  }
+}
+
+function scheduleContrastSync() {
+  if (isUnmounted || contrastRafId) return
+  contrastRafId = requestAnimationFrame(() => {
+    contrastRafId = 0
+    syncNavbarContrast()
+  })
+}
+
+function reattachStyleObservers() {
+  if (isUnmounted) return
+  styleMutationObserver?.disconnect()
+  menuMutationObserver?.disconnect()
+  if (typeof MutationObserver === 'undefined') return
+
+  styleMutationObserver = new MutationObserver(() => {
+    scheduleContrastSync()
+  })
+  if (brandTextRef.value) {
+    styleMutationObserver.observe(brandTextRef.value, { attributes: true, attributeFilter: ['style'] })
+  }
+  const scopeRoot = navRootRef.value?.closest('.guest-home') ?? document
+  for (const bgEl of scopeRoot.querySelectorAll<HTMLElement>('[data-editor-section-id][data-entity-id$="-section-bg"], [data-entity-id="experience-section-bg"] .exp-sticky-viewport')) {
+    styleMutationObserver.observe(bgEl, { attributes: true, attributeFilter: ['style'] })
+  }
+
+  if (menuRef.value) {
+    menuMutationObserver = new MutationObserver((mutations) => {
+      if (mutations.some((m) => m.target !== pillRef.value)) {
+        scheduleContrastSync()
+      }
+    })
+    menuMutationObserver.observe(menuRef.value, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ['style', 'class']
+    })
+  }
 }
 
 function initObserver() {
@@ -351,15 +837,15 @@ function handleNavClick(event: Event, item: NavItem) {
   suppressHide     = true
   educationCollegeMagnet.setProgrammaticNavigation(true)
 
-  // Update active state immediately on click
+  // Update active nav item immediately on click; surface contrast stays driven by live viewport position
   const sec = sections.value.find(s => s.id === item.targetSectionId)
   if (sec) {
-    activeKey.value     = sec.menuKey
-    isDarkSection.value = sec.darkBg
+    activeKey.value = sec.menuKey
   } else {
     activeKey.value = item.key
   }
   updatePill(item.key)
+  syncNavbarContrast()
 
   const reduced = isReducedMotion()
 
@@ -393,6 +879,7 @@ function handleNavClick(event: Event, item: NavItem) {
     lastDownScrollAt  = null
     navClickTimer     = null
     syncActiveSectionFromViewport()
+    syncNavbarContrast()
   }, reduced ? 50 : 1500)
 }
 
@@ -404,6 +891,8 @@ const navClass = computed(() => ({
   'is-hidden':    isHidden.value,
   'is-dark-bg':   isDarkSection.value,
   'is-light-bg':  !isDarkSection.value,
+  'is-dark-glass': isScrolled.value && pillGlassMode.value === 'dark',
+  'is-light-glass': isScrolled.value && pillGlassMode.value === 'light',
   'is-touch-desktop-mode': isTouchDesktopMode.value,
   'is-mobile-menu-open': mobileMenuOpen.value,
 }))
@@ -412,41 +901,87 @@ function readDesktopNavTypography(entityId: string) {
   return activeGuestEditorSnapshot.value?.typography?.[entityId] ?? null
 }
 
+function resolveDrawerSafeColor(
+  candidateColor: string | undefined,
+  ownBgColor?: string,
+  isActive = false
+): string | undefined {
+  const glassRgba = glassTintWithImageBoost(
+    drawerGlassMode.value === 'dark' ? DRAWER_DARK_GLASS_RGBA : DRAWER_LIGHT_GLASS_RGBA
+  )
+  const backdrop = alphaBlend(DRAWER_OVERLAY_SCRIM_RGBA, liveSectionBgRgba.value)
+  const panelSurface = alphaBlend(glassRgba, backdrop)
+  const parsedOwnBg = parseCssColor(ownBgColor)
+  const hasOwnBg = Boolean(parsedOwnBg && parsedOwnBg.a > 0.02)
+  const itemSurface = hasOwnBg
+    ? alphaBlend(parsedOwnBg!, panelSurface)
+    : panelSurface
+
+  const activeFill: RgbaColor = drawerGlassMode.value === 'dark'
+    ? { r: 255, g: 245, b: 224, a: 0.18 }
+    : { r: 255, g: 255, b: 255, a: 0.84 }
+  const surfaces = isActive && !hasOwnBg
+    ? [itemSurface, alphaBlend(activeFill, panelSurface)]
+    : [itemSurface]
+
+  const lightSafe = pickSafeInkByPolarity('light', surfaces, [vConfig.value.colors.darkBgText, vConfig.value.colors.scrolledText, '#FFFFFF'])
+  const darkSafe = pickSafeInkByPolarity('dark', surfaces, [vConfig.value.colors.lightBgText, '#1E1410'])
+  const inheritedDrawerInk = drawerGlassMode.value === 'dark'
+    ? pickSafeInkByPolarity('light', panelSurface, [vConfig.value.colors.darkBgText, vConfig.value.colors.scrolledText, '#FFFFFF'])
+    : pickSafeInkByPolarity('dark', panelSurface, [vConfig.value.colors.lightBgText, '#1E1410'])
+
+  const adapt = resolveElementAdaptPolarity(
+    candidateColor ?? inheritedDrawerInk,
+    surfaces,
+    parseCssColor(lightSafe)!,
+    parseCssColor(darkSafe)!
+  )
+  if (!adapt) return candidateColor
+  return adapt === 'light' ? lightSafe : darkSafe
+}
+
 const drawerBrandStyle = computed(() => {
+  void drawerStyleRevision.value
   const edited = readDesktopNavTypography('navigation-brand')
   const domStyle = brandTextRef.value?.style
+  const rawColor = customBrandColor.value || edited?.color || undefined
   return {
     fontFamily: edited?.fontFamily || domStyle?.fontFamily || vConfig.value.brand.fontFamily,
     fontWeight: edited?.fontWeight ?? (domStyle?.fontWeight || vConfig.value.brand.fontWeight),
     fontStyle: edited?.fontStyle || domStyle?.fontStyle || undefined,
     letterSpacing: edited?.letterSpacing || domStyle?.letterSpacing || vConfig.value.brand.letterSpacing,
-    color: customBrandColor.value || edited?.color || undefined,
+    color: resolveDrawerSafeColor(rawColor),
     textShadow: edited?.textShadow || domStyle?.textShadow || undefined,
   }
 })
 
-function drawerItemStyle(itemId: string) {
-  const edited = readDesktopNavTypography(itemId)
-  const domStyle = menuRef.value?.querySelector<HTMLElement>(`[data-entity-id="${itemId}"]`)?.style
-  return {
-    fontFamily: edited?.fontFamily || domStyle?.fontFamily || vConfig.value.navLink.fontFamily,
-    fontWeight: edited?.fontWeight ?? (domStyle?.fontWeight || vConfig.value.navLink.fontWeight),
-    fontStyle: edited?.fontStyle || domStyle?.fontStyle || undefined,
-    letterSpacing: edited?.letterSpacing || domStyle?.letterSpacing || vConfig.value.navLink.letterSpacing,
-    lineHeight: vConfig.value.navLink.lineHeight,
-    color: edited?.color || domStyle?.color || undefined,
-    textShadow: edited?.textShadow || domStyle?.textShadow || undefined,
+const drawerItemStyles = computed(() => {
+  void drawerStyleRevision.value
+  const map: Record<string, Record<string, string | number | undefined>> = {}
+  for (const item of navItemsData.value) {
+    const edited = readDesktopNavTypography(item.id)
+    const domEl = readLinkDomElement(item.id)
+    const domStyle = domEl?.style
+    const rawColor = domStyle?.color?.trim() || edited?.color || undefined
+    const rawBg = domStyle?.backgroundColor?.trim() || undefined
+    map[item.id] = {
+      fontFamily: edited?.fontFamily || domStyle?.fontFamily || vConfig.value.navLink.fontFamily,
+      fontWeight: edited?.fontWeight ?? (domStyle?.fontWeight || vConfig.value.navLink.fontWeight),
+      fontStyle: edited?.fontStyle || domStyle?.fontStyle || undefined,
+      letterSpacing: edited?.letterSpacing || domStyle?.letterSpacing || vConfig.value.navLink.letterSpacing,
+      lineHeight: vConfig.value.navLink.lineHeight,
+      color: resolveDrawerSafeColor(rawColor, rawBg, activeKey.value === item.key),
+      backgroundColor: rawBg || undefined,
+      textShadow: edited?.textShadow || domStyle?.textShadow || undefined,
+    }
   }
-}
+  return map
+})
 
 const burgerCustomColorStyle = computed(() => {
   const editedColor = customBrandColor.value || readDesktopNavTypography('navigation-brand')?.color
   return editedColor ? { color: editedColor } : undefined
 })
-
-function syncCustomBrandColor() {
-  customBrandColor.value = brandTextRef.value?.style.color || ''
-}
 
 function openMobileMenu() {
   if (props.editorPreview || isTouchDesktopMode.value) return
@@ -479,20 +1014,57 @@ watch(isTouchDesktopMode, (active) => {
   }
 })
 
+watch(activeGuestEditorSnapshot, () => {
+  void nextTick(() => {
+    if (isUnmounted) return
+    reattachStyleObservers()
+    scheduleContrastSync()
+  })
+})
+
+watch(() => [
+  ...sections.value.map((s) => s.id),
+  ...navItemsData.value.map((i) => i.id),
+  ...site.collegeEntries.map((c) => c.id),
+  ...site.shsEntries.map((s) => s.id)
+].join('|'), () => {
+  void nextTick(() => {
+    if (isUnmounted) return
+    reattachStyleObservers()
+    scheduleContrastSync()
+  })
+})
+
+watch(() => site.current.visual, scheduleContrastSync, { deep: true })
+
 // ──────────────────────────────────────────
 // LIFECYCLE
 // ──────────────────────────────────────────
 function handleResize() {
   if (mobileMenuOpen.value && window.innerWidth > 767) closeMobileMenu()
   updatePill(activeKey.value)
+  scheduleContrastSync()
 }
 
 onMounted(() => {
-  syncCustomBrandColor()
-  if (brandTextRef.value && typeof MutationObserver !== 'undefined') {
-    brandColorObserver = new MutationObserver(syncCustomBrandColor)
-    brandColorObserver.observe(brandTextRef.value, { attributes: true, attributeFilter: ['style'] })
+  reattachStyleObservers()
+  syncNavbarContrast()
+  void nextTick(() => {
+    if (!isUnmounted) syncNavbarContrast()
+  })
+  // Re-measure active pill while .navbar-inner / .navbar-menu morph gap & padding
+  if (typeof ResizeObserver !== 'undefined') {
+    pillResizeObserver = new ResizeObserver(() => {
+      if (!isUnmounted && isScrolled.value) {
+        updatePill(activeKey.value)
+        scheduleContrastSync()
+      }
+    })
+    if (innerRef.value) pillResizeObserver.observe(innerRef.value)
+    if (menuRef.value) pillResizeObserver.observe(menuRef.value)
   }
+  observedInnerEl = innerRef.value
+  observedInnerEl?.addEventListener('transitionend', handleLayoutTransitionEnd)
   if (props.editorPreview) {
     window.addEventListener('resize', handleResize, { passive: true })
     updatePill(activeKey.value)
@@ -517,7 +1089,13 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  brandColorObserver?.disconnect()
+  isUnmounted = true
+  styleMutationObserver?.disconnect()
+  menuMutationObserver?.disconnect()
+  pillResizeObserver?.disconnect()
+  observedInnerEl?.removeEventListener('transitionend', handleLayoutTransitionEnd)
+  observedInnerEl = null
+  cancelAnimationFrame(contrastRafId)
   cancelAnimationFrame(rafId)
   cancelAnimationFrame(pillFrameId)
   window.removeEventListener('portfolio:sync-scroll-delta', handleSyncScrollDelta)
@@ -542,11 +1120,23 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <nav class="guest-navbar" :class="navClass" :style="navbarStyle" aria-label="Main navigation">
-    <div class="navbar-inner">
+  <nav
+    ref="navRootRef"
+    class="guest-navbar"
+    :class="navClass"
+    :style="navbarSurfaceStyle"
+    aria-label="Main navigation"
+  >
+    <div ref="innerRef" class="navbar-inner">
       <!-- Brand -->
       <div class="navbar-brand">
-        <span ref="brandTextRef" class="brand-text" data-entity-id="navigation-brand" :style="{
+        <span
+          ref="brandTextRef"
+          class="brand-text"
+          data-entity-id="navigation-brand"
+          :data-nav-adapt="brandAdapt"
+          :data-nav-hover-safe="brandHoverSafe"
+          :style="{
           fontFamily: vConfig.brand.fontFamily,
           fontSize: vConfig.brand.fontSize,
           fontWeight: vConfig.brand.fontWeight,
@@ -561,6 +1151,7 @@ onUnmounted(() => {
         type="button"
         class="mobile-burger-btn"
         :class="{ 'is-scrolled': isScrolled }"
+        :data-nav-adapt="burgerAdapt"
         :style="burgerCustomColorStyle"
         :aria-expanded="mobileMenuOpen"
         aria-controls="mobile-nav-drawer"
@@ -585,6 +1176,9 @@ onUnmounted(() => {
             :href="`#${item.targetSectionId}`"
             :data-key="item.key"
             :data-entity-id="item.id"
+            :data-nav-adapt="navItemAdapt[item.id]"
+            :data-nav-hover-safe="navItemHoverSafe[item.id]"
+            :data-nav-btn-hover-adapt="navItemBtnHoverAdapt[item.id]"
             :id="`nav-${item.key}`"
             class="nav-link"
             :class="{ 'is-active': isScrolled && activeKey === item.key }"
@@ -594,6 +1188,7 @@ onUnmounted(() => {
               fontWeight: vConfig.navLink.fontWeight,
               letterSpacing: vConfig.navLink.letterSpacing,
               lineHeight: vConfig.navLink.lineHeight,
+              '--navbar-btn-hover-ink': navItemBtnHoverInk[item.id],
             }"
             @click="handleNavClick($event, item)"
           >
@@ -609,11 +1204,16 @@ onUnmounted(() => {
       v-if="!editorPreview && !isTouchDesktopMode && mobileMenuOpen"
       id="mobile-nav-drawer"
       class="mobile-drawer-overlay"
-      :class="{ 'is-dark-bg': isDarkSection, 'is-light-bg': !isDarkSection }"
+      :class="{
+        'is-dark-bg': isDarkSection,
+        'is-light-bg': !isDarkSection,
+        'is-dark-glass': drawerGlassMode === 'dark',
+        'is-light-glass': drawerGlassMode === 'light'
+      }"
       role="dialog"
       aria-modal="true"
       aria-label="Mobile navigation"
-      :style="navbarStyle"
+      :style="drawerSurfaceStyle"
       @click.self="closeMobileMenu"
     >
       <aside class="mobile-drawer-panel">
@@ -628,7 +1228,8 @@ onUnmounted(() => {
             :data-mobile-nav-key="item.key"
             class="mobile-drawer-link"
             :class="{ 'is-active': activeKey === item.key }"
-            :style="drawerItemStyle(item.id)"
+            :data-has-custom-bg="drawerItemStyles[item.id]?.backgroundColor ? 'true' : undefined"
+            :style="drawerItemStyles[item.id]"
             @click="handleMobileNavClick($event, item)"
           >
             <span class="mobile-drawer-link-label">{{ item.label }}</span>
@@ -652,15 +1253,16 @@ onUnmounted(() => {
   min-width: 0;
   max-width: 100vw;
   box-sizing: border-box;
-  contain: layout paint;
+  contain: layout;
   z-index: 9999;
   background: transparent;
   pointer-events: none; /* Ignore click events outside inner bar */
 
-  /* Transform transition only for GPU-accelerated show/hide */
-  transition:
-    transform 0.6s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  /* Keep opacity at 1 so Chromium never drops child backdrop-filter blur when sliding back in */
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 0.56s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .guest-navbar.is-touch-desktop-mode {
@@ -683,26 +1285,29 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: transparent;
-  border: none;
+  background-color: transparent;
+  background-image: none;
+  backdrop-filter: blur(0px) saturate(1) brightness(1);
+  border: 1.5px solid transparent;
   border-radius: 0;
   box-shadow: none;
   gap: 0;
+  transform: translateZ(0);
 
-  /* Smooth layout morphing */
+  /* Synchronized glass tint + ink polarity transitions */
   transition:
-    max-width       0.7s cubic-bezier(0.25, 1, 0.3, 1),
-    margin-top      0.7s cubic-bezier(0.25, 1, 0.3, 1),
-    padding         0.7s cubic-bezier(0.25, 1, 0.3, 1),
-    background      0.7s cubic-bezier(0.25, 1, 0.3, 1),
-    border-color    0.7s cubic-bezier(0.25, 1, 0.3, 1),
-    border-radius   0.7s cubic-bezier(0.25, 1, 0.3, 1),
-    box-shadow      0.7s cubic-bezier(0.25, 1, 0.3, 1),
-    backdrop-filter 0.7s cubic-bezier(0.25, 1, 0.3, 1);
+    max-width        0.7s cubic-bezier(0.25, 1, 0.3, 1),
+    margin-top       0.7s cubic-bezier(0.25, 1, 0.3, 1),
+    padding          0.7s cubic-bezier(0.25, 1, 0.3, 1),
+    background-color 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color     0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius    0.7s cubic-bezier(0.25, 1, 0.3, 1),
+    box-shadow       0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    backdrop-filter  0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ═══════════════════════════════════════════════════════
-   BRAND (typo from DEFAULT via inline style, color is state-driven)
+   BRAND (typo from DEFAULT via inline style, contrast-aware color)
    ═══════════════════════════════════════════════════════ */
 .navbar-brand {
   pointer-events: auto;
@@ -713,15 +1318,20 @@ onUnmounted(() => {
   border: none;
   outline: none;
   background: none;
-  transition: color 0.35s ease;
+  color: var(--navbar-default-text);
+  text-shadow: var(--navbar-text-shadow);
+  transition:
+    color       0.38s ease-in,
+    text-shadow 0.38s ease-in;
 }
 
 /* ═══════════════════════════════════════════════════════
-   NAV MENU + LINKS (typo from DEFAULT via inline style, color is state-driven)
+   NAV MENU + LINKS (typo from DEFAULT via inline style, contrast-aware color)
    ═══════════════════════════════════════════════════════ */
 .navbar-menu {
   pointer-events: auto;
   position: relative;
+  z-index: 2;
   display: flex;
   min-width: 0;
   align-items: stretch; /* Match children height exactly for vertical symmetry */
@@ -739,11 +1349,13 @@ onUnmounted(() => {
   text-decoration: none;
   white-space: nowrap;
   border-radius: 999px;
-  color: inherit;
+  color: var(--navbar-default-text);
+  text-shadow: var(--navbar-text-shadow);
   opacity: 1;
   transition:
-    color 0.35s ease,
-    opacity 0.25s ease;
+    color       0.38s ease-in,
+    text-shadow 0.38s ease-in,
+    opacity     0.25s ease;
 }
 
 .nav-link:hover,
@@ -772,12 +1384,8 @@ onUnmounted(() => {
 }
 
 /* Highlight glow when active */
-.guest-navbar.is-dark-bg .nav-link.is-active {
-  text-shadow: 0 0 10px rgba(255, 240, 190, 0.4);
-}
-
-.guest-navbar.is-light-bg .nav-link.is-active {
-  text-shadow: 0 0 8px rgba(90, 62, 53, 0.25);
+.guest-navbar .nav-link.is-active {
+  text-shadow: var(--navbar-text-shadow), 0 0 10px color-mix(in srgb, currentColor 28%, transparent);
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -798,10 +1406,10 @@ onUnmounted(() => {
   transition:
     left  0.38s cubic-bezier(0.25, 1, 0.35, 1.25), /* slight overshoot stretching */
     width 0.32s cubic-bezier(0.25, 1, 0.35, 1.15),
-    background 0.35s ease,
-    border-color 0.35s ease,
-    opacity 0.25s ease,
-    visibility 0.25s ease;
+    background-color 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color     0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity          0.25s ease,
+    visibility       0.25s ease;
 }
 
 .guest-navbar.is-scrolled .active-pill.is-visible {
@@ -815,35 +1423,53 @@ onUnmounted(() => {
 }
 
 /* ═══════════════════════════════════════════════════════
-   DARK BACKGROUND SECTION (Home, Contact) — cream text
+   SMART AUTO-CONTRAST OVERRIDES (Preserve safe Admin style.color; adapt failing items)
    ═══════════════════════════════════════════════════════ */
-.guest-navbar.is-dark-bg .brand-text,
-.guest-navbar.is-dark-bg .nav-link,
-.guest-navbar.is-dark-bg .mobile-burger-btn {
-  color: var(--navbar-color-dark-bg);
+.guest-navbar .mobile-burger-btn {
+  color: var(--navbar-burger-default-text);
 }
 
-.guest-navbar.is-dark-bg .active-pill {
-  background: rgba(255, 240, 190, 0.16);
-  border: 1px solid rgba(255, 240, 190, 0.25);
+.guest-navbar .active-pill {
+  background: var(--navbar-pill-bg);
+  border: 1px solid var(--navbar-pill-border);
+}
+
+.guest-navbar .brand-text[data-nav-adapt="dark"],
+.guest-navbar .nav-link[data-nav-adapt="dark"] {
+  color: var(--navbar-safe-dark-ink) !important;
+}
+
+.guest-navbar .brand-text[data-nav-adapt="light"],
+.guest-navbar .nav-link[data-nav-adapt="light"] {
+  color: var(--navbar-safe-light-ink) !important;
+}
+
+.guest-navbar .mobile-burger-btn[data-nav-adapt="dark"] {
+  color: var(--navbar-burger-safe-dark-ink) !important;
+}
+
+.guest-navbar .mobile-burger-btn[data-nav-adapt="light"] {
+  color: var(--navbar-burger-safe-light-ink) !important;
+}
+
+/* Guard custom hover color (Brand & Nav Links) and button hover background contrast */
+.guest-navbar .brand-text.snapshot-runtime-hover-color[data-nav-hover-safe="true"]:hover,
+.guest-navbar .nav-link.snapshot-runtime-hover-color[data-nav-hover-safe="true"]:hover {
+  color: var(--snapshot-runtime-hover-color) !important;
+}
+
+.guest-navbar .brand-text.snapshot-runtime-hover-color[data-nav-hover-safe="false"]:not([data-nav-adapt="light"]):not([data-nav-adapt="dark"]):hover,
+.guest-navbar .nav-link.snapshot-runtime-hover-color[data-nav-hover-safe="false"]:not([data-nav-adapt="light"]):not([data-nav-adapt="dark"]):not([data-nav-btn-hover-adapt="light"]):not([data-nav-btn-hover-adapt="dark"]):hover {
+  color: var(--navbar-default-text) !important;
+}
+
+.guest-navbar .nav-link.snapshot-runtime-button-hover[data-nav-btn-hover-adapt="light"]:hover,
+.guest-navbar .nav-link.snapshot-runtime-button-hover[data-nav-btn-hover-adapt="dark"]:hover {
+  color: var(--navbar-btn-hover-ink) !important;
 }
 
 /* ═══════════════════════════════════════════════════════
-   LIGHT BACKGROUND SECTION — dark brown text
-   ═══════════════════════════════════════════════════════ */
-.guest-navbar.is-light-bg .brand-text,
-.guest-navbar.is-light-bg .nav-link,
-.guest-navbar.is-light-bg .mobile-burger-btn {
-  color: var(--navbar-color-light-bg);
-}
-
-.guest-navbar.is-light-bg .active-pill {
-  background: rgba(90, 62, 53, 0.1);
-  border: 1px solid rgba(90, 62, 53, 0.18);
-}
-
-/* ═══════════════════════════════════════════════════════
-   SCROLLED STATE — DYNAMIC ISLAND (PILL SHAPE)
+   SCROLLED STATE — CONSISTENT BRIGHT FROSTED GLASS PILL
    ═══════════════════════════════════════════════════════ */
 .guest-navbar.is-scrolled .navbar-inner {
   pointer-events: auto;
@@ -852,23 +1478,15 @@ onUnmounted(() => {
   padding: 0.85rem 2.25rem;
   border-radius: 999px;
 
-  /* ── FROSTED ICE GLASS (MORE TRANSLUCENT) ─────────────────────────── */
-  /* Lowered opacity to allow more background to show through, while keeping frost texture */
-  background:
-    linear-gradient(
-      160deg,
-      rgba(255, 254, 250, 0.45) 0%,
-      rgba(245, 238, 225, 0.38) 50%,
-      rgba(252, 248, 240, 0.42) 100%
-    );
+  background-color: var(--navbar-glass-bg);
+  background-image: var(--navbar-glass-sheen);
+  backdrop-filter: blur(40px) saturate(1.4) brightness(1.03);
+  border: 1.5px solid var(--navbar-glass-border);
+  box-shadow: var(--navbar-glass-shadow);
+}
 
-  /* Max blur for heavy frost + de-saturate bleed-through */
-  backdrop-filter: blur(40px) saturate(1.1) brightness(1.08) contrast(0.95);
-  -webkit-backdrop-filter: blur(44px) saturate(1.6) brightness(1.08) contrast(0.95);
-
-  /* Crisp white borders — bright top edge = ice surface highlight */
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  box-shadow: none;
+.guest-navbar.is-touch-desktop-mode.is-scrolled .navbar-inner {
+  max-width: 920px;
 }
 
 /* Spacing and text sizing inside Dynamic Island */
@@ -881,41 +1499,14 @@ onUnmounted(() => {
   padding: 0.45rem 1.1rem;
 }
 
-/* ────────────────────────────────────────────────────────────
-   DYNAMIC ISLAND — WHITE FONT SYSTEM
-   White text + dark text-shadow for readability on light frosted glass.
-   All sections use white in scrolled state.
-   ──────────────────────────────────────────────────────────── */
-.guest-navbar.is-scrolled .brand-text,
-.guest-navbar.is-scrolled .nav-link {
-  color: var(--navbar-color-scrolled);
-  /* Dark shadow behind white text keeps it legible on bright frosted glass */
-  text-shadow:
-    0 1px 4px rgba(30, 10, 5, 0.50),
-    0 0   8px rgba(20,  5, 0, 0.25);
-}
-
-/* Active item is brighter white with stronger glow */
-.guest-navbar.is-scrolled .nav-link.is-active {
-  color: var(--navbar-color-scrolled);
-  text-shadow:
-    0 1px 6px rgba(20,  5, 0, 0.60),
-    0 0  12px rgba(20,  5, 0, 0.30);
-}
-
-/* Active pill: dark tinted to contrast white background */
-.guest-navbar.is-scrolled .active-pill {
-  background: rgba(30, 12, 6, 0.18);
-  border: 1px solid rgba(20, 8, 4, 0.22);
-}
-
 /* ═══════════════════════════════════════════════════════
    HIDDEN STATE
    ═══════════════════════════════════════════════════════ */
 .guest-navbar.is-hidden {
-  opacity: 0;
+  /* Slide completely above viewport while keeping opacity: 1 so backdrop blur stays intact on reveal */
+  opacity: 1;
   pointer-events: none;
-  transform: translateY(-110%); /* Slides up smoothly and cleanly */
+  transform: translate3d(0, calc(-100% - 2.75rem), 0);
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -963,33 +1554,25 @@ onUnmounted(() => {
   will-change: transform;
 }
 
-/* Adaptive liquid-glass panel + desktop navbar dynamic font color system */
-.mobile-drawer-overlay.is-dark-bg .mobile-drawer-panel {
-  background: linear-gradient(
-    155deg,
-    rgba(28, 20, 18, 0.56) 0%,
-    rgba(20, 14, 13, 0.46) 55%,
-    rgba(32, 22, 20, 0.52) 100%
-  );
+/* Adaptive liquid-glass drawer panel + smart contrast text */
+.mobile-drawer-overlay.is-dark-glass .mobile-drawer-panel {
+  background-color: var(--navbar-drawer-bg, rgba(26, 18, 16, 0.80));
+  background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
   border-right: 1.5px solid rgba(255, 255, 255, 0.30);
   box-shadow:
     16px 0 44px rgba(10, 5, 3, 0.36),
     inset -1px 0 0 rgba(255, 255, 255, 0.16);
-  color: var(--navbar-color-dark-bg, #FFF0BE);
+  color: var(--navbar-drawer-text, #FFF0BE);
 }
 
-.mobile-drawer-overlay.is-light-bg .mobile-drawer-panel {
-  background: linear-gradient(
-    155deg,
-    rgba(255, 254, 250, 0.72) 0%,
-    rgba(248, 243, 234, 0.62) 55%,
-    rgba(255, 252, 246, 0.68) 100%
-  );
-  border-right: 1.5px solid rgba(255, 255, 255, 0.82);
+.mobile-drawer-overlay.is-light-glass .mobile-drawer-panel {
+  background-color: var(--navbar-drawer-bg, rgba(255, 254, 250, 0.84));
+  background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 252, 246, 0.08) 100%);
+  border-right: 1.5px solid rgba(255, 255, 255, 0.84);
   box-shadow:
     16px 0 44px rgba(45, 28, 18, 0.16),
     inset -1px 0 0 rgba(255, 255, 255, 0.6);
-  color: var(--navbar-color-light-bg, #5A3E35);
+  color: var(--navbar-drawer-text, #5A3E35);
 }
 
 .mobile-drawer-header {
@@ -1059,7 +1642,7 @@ onUnmounted(() => {
   opacity: 0.92;
 }
 
-.mobile-drawer-overlay.is-dark-bg .mobile-drawer-link.is-active {
+.mobile-drawer-overlay.is-dark-glass .mobile-drawer-link.is-active {
   background: linear-gradient(
     135deg,
     rgba(255, 245, 224, 0.2) 0%,
@@ -1071,7 +1654,7 @@ onUnmounted(() => {
     inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
-.mobile-drawer-overlay.is-light-bg .mobile-drawer-link.is-active {
+.mobile-drawer-overlay.is-light-glass .mobile-drawer-link.is-active {
   background: linear-gradient(
     135deg,
     rgba(255, 255, 255, 0.84) 0%,
@@ -1081,6 +1664,10 @@ onUnmounted(() => {
   box-shadow:
     0 8px 20px rgba(73, 54, 47, 0.13),
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.mobile-drawer-overlay .mobile-drawer-link[data-has-custom-bg="true"].is-active {
+  background-image: none;
 }
 
 .mobile-drawer-link:active {
@@ -1199,9 +1786,11 @@ onUnmounted(() => {
       max(1.25rem, env(safe-area-inset-right))
       0.85rem
       max(1.25rem, env(safe-area-inset-left));
-    background: transparent;
-    border: none;
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
     border-radius: 0;
+    box-shadow: none;
     backdrop-filter: none;
     pointer-events: none;
   }
@@ -1248,7 +1837,7 @@ onUnmounted(() => {
     will-change: transform;
     transition:
       transform 0.68s cubic-bezier(0.22, 1.06, 0.32, 1),
-      color 0.32s ease;
+      color 0.38s ease-in;
   }
 
   /* Primary frosted liquid-glass bubble (square -> fluid stretch -> perfect circle) */
@@ -1261,10 +1850,17 @@ onUnmounted(() => {
     opacity: 0;
     transform: scale(0.85);
     backdrop-filter: blur(56px) saturate(1.9) brightness(1.06);
-    border: 1.5px solid rgba(255, 255, 255, 0.62);
+    background-color: var(--navbar-burger-glass-bg);
+    border: 1.5px solid var(--navbar-burger-glass-border);
+    box-shadow: var(--navbar-burger-glass-shadow);
     pointer-events: none;
     will-change: transform, opacity, border-radius;
-    transition: opacity 0.28s ease, transform 0.34s ease, border-radius 0.34s ease;
+    transition:
+      opacity 0.28s ease,
+      transform 0.34s ease,
+      border-radius 0.34s ease,
+      background-color 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.38s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Trailing liquid residue wake */
@@ -1275,43 +1871,10 @@ onUnmounted(() => {
     z-index: 0;
     border-radius: 10px;
     opacity: 0;
+    background: var(--navbar-burger-residue-bg);
     filter: blur(6px);
     pointer-events: none;
     will-change: transform, opacity;
-  }
-
-  .guest-navbar:not(.is-touch-desktop-mode).is-dark-bg .mobile-burger-btn::before {
-    background: linear-gradient(
-      155deg,
-      rgba(34, 24, 20, 0.46) 0%,
-      rgba(24, 18, 16, 0.34) 55%,
-      rgba(36, 26, 22, 0.44) 100%
-    );
-    border-color: rgba(255, 255, 255, 0.44);
-    box-shadow:
-      0 6px 20px rgba(10, 5, 3, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3);
-  }
-
-  .guest-navbar:not(.is-touch-desktop-mode).is-dark-bg .mobile-burger-btn::after {
-    background: radial-gradient(ellipse at 30% 50%, rgba(255, 245, 225, 0.45), rgba(255, 240, 200, 0.14));
-  }
-
-  .guest-navbar:not(.is-touch-desktop-mode).is-light-bg .mobile-burger-btn::before {
-    background: linear-gradient(
-      155deg,
-      rgba(255, 254, 250, 0.54) 0%,
-      rgba(246, 240, 230, 0.38) 55%,
-      rgba(255, 252, 246, 0.50) 100%
-    );
-    border-color: rgba(255, 255, 255, 0.84);
-    box-shadow:
-      0 6px 20px rgba(60, 40, 28, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  }
-
-  .guest-navbar:not(.is-touch-desktop-mode).is-light-bg .mobile-burger-btn::after {
-    background: radial-gradient(ellipse at 30% 50%, rgba(255, 255, 255, 0.78), rgba(205, 185, 168, 0.34));
   }
 
   .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn .burger-bars {
@@ -1345,20 +1908,31 @@ onUnmounted(() => {
   .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn.is-scrolled::after {
     animation: mobile-liquid-residue 0.82s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
+}
 
-  @media (prefers-reduced-motion: reduce) {
-    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn,
-    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::before,
-    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::after {
-      transition: none;
-      animation: none !important;
-    }
+@media (prefers-reduced-motion: reduce) {
+  .guest-navbar,
+  .navbar-inner,
+  .brand-text,
+  .nav-link,
+  .active-pill,
+  .mobile-drawer-overlay,
+  .mobile-drawer-panel,
+  .mobile-drawer-link {
+    transition: none !important;
+  }
 
-    .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn.is-scrolled::before {
-      opacity: 1;
-      border-radius: 9999px;
-      transform: none;
-    }
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn,
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::before,
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn::after {
+    transition: none;
+    animation: none !important;
+  }
+
+  .guest-navbar:not(.is-touch-desktop-mode) .mobile-burger-btn.is-scrolled::before {
+    opacity: 1;
+    border-radius: 9999px;
+    transform: none;
   }
 }
 </style>

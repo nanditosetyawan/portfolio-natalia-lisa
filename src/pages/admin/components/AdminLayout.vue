@@ -55,7 +55,7 @@
             @click="showStorageCleanup = true"
           >
             <Trash2 :size="15" aria-hidden="true" />
-            <span>Clean Storage</span>
+            <span>Clean Trash</span>
           </button>
         </template>
         <template v-else-if="isMessagesPage">
@@ -177,7 +177,6 @@ onBeforeUnmount(() => {
 
 const sidebarItems = [
   { path: '/admin', label: 'Dashboard', icon: 'layout-dashboard' },
-  { path: '/admin/edit', label: 'Edit', icon: 'edit' },
   { path: '/admin/drafts', label: 'Drafts', icon: 'file-text' },
   { path: '/admin/certificates', label: 'Manage Certifikat', icon: 'award' },
   { path: '/admin/favorites', label: 'Favorites', icon: 'heart' },

@@ -306,8 +306,8 @@ onBeforeUnmount(() => {
         <LoaderCircle v-if="busy" class="product-spin" :size="16" aria-hidden="true" />
         <Heart v-else :size="16" :fill="favorite ? 'currentColor' : 'none'" aria-hidden="true" />
       </button>
-      <button type="button" :disabled="busy" @click="emit('open')"><PencilLine :size="13" aria-hidden="true" />Open in Editor</button>
-      <button type="button" class="is-danger" :disabled="busy" @click="emit('delete')"><Trash2 :size="13" aria-hidden="true" />Delete Draft</button>
+      <button type="button" class="draft-library-card__open" :disabled="busy" @click="emit('open')"><PencilLine :size="13" aria-hidden="true" />Open in Editor</button>
+      <button type="button" class="is-danger draft-library-card__delete" aria-label="Delete draft" title="Delete draft" :disabled="busy" @click="emit('delete')"><Trash2 :size="15" aria-hidden="true" /></button>
     </footer>
   </article>
 </template>
@@ -534,7 +534,17 @@ onBeforeUnmount(() => {
 
 .draft-library-card footer .is-danger {
   margin-left: auto;
+  flex: 0 0 2.15rem;
+  width: 2.15rem;
+  padding: 0;
   color: #963f47;
+  border-color: #e6cbc9;
+  background: #fdf4f3;
+}
+
+.draft-library-card footer .is-danger:hover:not(:disabled) {
+  border-color: #d7a6a3;
+  background: #fae6e4;
 }
 
 .draft-library-card button:disabled {
@@ -554,15 +564,16 @@ onBeforeUnmount(() => {
 
 @media (max-width: 520px) {
   .draft-library-card footer {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
-  .draft-library-card footer button:not(.draft-library-card__favorite) {
+  .draft-library-card footer .draft-library-card__open {
     flex: 1;
+    min-width: 0;
   }
 
   .draft-library-card footer .is-danger {
-    margin-left: 0;
+    margin-left: auto;
   }
 }
 

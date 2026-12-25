@@ -14,7 +14,10 @@
           <Plus :size="16" stroke-width="2.5" />
           <span>Tambah Sertifikat</span>
         </button>
-        <span class="cert-count">{{ certificates.length }} / 20 Sertifikat</span>
+        <span class="cert-count">
+          <strong>{{ certificates.length }}</strong>
+          <span>/ 20 Sertifikat</span>
+        </span>
       </div>
 
       <div class="toolbar-right">
@@ -58,10 +61,9 @@
     <div v-if="showModal" class="modal-backdrop" @click.self="handleModalBackdropClick">
       <div class="modal-content cert-form-modal" role="dialog" aria-modal="true" aria-labelledby="cert-form-title">
         <header class="modal-header">
-          <div>
-            <p class="modal-eyebrow">Data Sertifikat</p>
+          <div class="modal-title-group">
             <h2 id="cert-form-title">{{ isEditing ? 'Edit Sertifikat' : 'Tambah Sertifikat' }}</h2>
-            <p class="modal-subtitle">Isi informasi lengkap sertifikat lalu pilih thumbnail dari Galeri Dokumen.</p>
+            <p class="modal-subtitle">Lengkapi informasi sertifikat dan pilih media dari Galeri Dokumen.</p>
           </div>
           <button type="button" class="modal-close-btn" aria-label="Tutup form sertifikat" @click="closeModal" :disabled="isUploading">
             <X :size="18" />
@@ -82,17 +84,17 @@
           </div>
 
           <!-- FULL DATE RANGE / NOW -->
-          <div class="form-group date-range-section">
+          <div class="form-group">
             <div class="field-label-row">
-              <label for="cert-start-date">Periode Tanggal (Hari, Tanggal, Bulan, Tahun)</label>
+              <span class="field-heading">Periode Tanggal</span>
               <label class="now-toggle">
                 <input v-model="formIsNow" type="checkbox" data-test="cert-now-toggle" />
                 <span>Sampai Sekarang (Now)</span>
               </label>
             </div>
             <div class="date-range-grid">
-              <div class="date-input-card">
-                <span class="date-sub-label">Tanggal Mulai</span>
+              <div class="date-field" :class="{ 'is-disabled': false }">
+                <label class="date-sub-label" for="cert-start-date">Tanggal Mulai</label>
                 <input
                   id="cert-start-date"
                   v-model="formStartDate"
@@ -101,8 +103,10 @@
                   data-test="cert-start-date"
                 />
               </div>
-              <div class="date-input-card" :class="{ 'is-disabled': formIsNow }">
-                <span class="date-sub-label">Tanggal Selesai {{ formIsNow ? '(Now)' : '(Opsional)' }}</span>
+              <div class="date-field" :class="{ 'is-disabled': formIsNow }">
+                <label class="date-sub-label" for="cert-end-date">
+                  Tanggal Selesai {{ formIsNow ? '(Now)' : '(Opsional)' }}
+                </label>
                 <input
                   id="cert-end-date"
                   v-model="formEndDate"
@@ -113,10 +117,10 @@
                 />
               </div>
             </div>
-            <div v-if="formattedDatePreview" class="date-preview-pill">
+            <p v-if="formattedDatePreview" class="date-preview-line">
               <Calendar :size="14" aria-hidden="true" />
               <span>{{ formattedDatePreview }}</span>
-            </div>
+            </p>
           </div>
 
           <div class="form-group">
@@ -136,20 +140,15 @@
             ></textarea>
           </div>
 
-          <!-- THUMBNAIL (MEDIA GALLERY DOKUMEN ONLY — NO DIRECT UPLOAD) -->
+          <!-- THUMBNAIL (MEDIA GALLERY DOKUMEN ONLY, NO DIRECT UPLOAD) -->
           <div class="form-group media-section">
-            <div class="field-label-row">
-              <label>Thumbnail (Galeri Dokumen WEBP)</label>
-              <button type="button" class="text-link-btn" @click="goToDocumentUpload">
-                Kelola Galeri Dokumen
-              </button>
-            </div>
+            <label>Thumbnail (Galeri Dokumen WEBP)</label>
 
             <div v-if="activeThumbPreviewUrl" class="selected-thumb-card">
               <img :src="activeThumbPreviewUrl" alt="Preview thumbnail sertifikat" class="thumb-preview-img" />
               <div class="selected-thumb-meta">
                 <strong>{{ activeThumbName }}</strong>
-                <span>Diambil dari Galeri Dokumen (WEBP Sertifikat)</span>
+                <span>Galeri Dokumen (WEBP)</span>
               </div>
               <button
                 type="button"
@@ -174,12 +173,12 @@
               </span>
               <span class="trigger-copy">
                 <strong>Pilih Thumbnail dari Galeri Dokumen</strong>
-                <small>Gunakan gambar WEBP sertifikat yang sudah diunggah di Media → Dokumen.</small>
+                <small>Gunakan file WEBP sertifikat yang tersedia di Media → Dokumen.</small>
               </span>
             </button>
           </div>
 
-          <!-- DETAIL IMAGES (GALLERY DOKUMEN + OPTIONAL WEBP UPLOAD, MAX 3) -->
+          <!-- DETAIL IMAGES (GALLERY DOKUMEN + REDIRECT TO MANAGE MEDIA DOCUMENTS) -->
           <div class="form-group media-section">
             <div class="field-label-row">
               <label>Gambar Detail Sertifikat (Maks. 3)</label>
@@ -188,26 +187,26 @@
 
             <div v-if="totalDetailCount > 0" class="selected-files-list">
               <div v-for="(d, index) in existingDetails" :key="`existing-${d.id}`" class="selected-file-item">
-                <img :src="getMediaUrl(d.media_asset_id)" alt="detail preview" class="tiny-preview" />
-                <span class="file-name">Foto Tersimpan {{ index + 1 }}</span>
+                <div class="detail-frame-media">
+                  <img :src="getMediaUrl(d.media_asset_id)" alt="detail preview" class="tiny-preview" />
+                </div>
+                <div class="detail-frame-meta">
+                  <span class="file-name">{{ mediaAssetsById[d.media_asset_id]?.alt_text || `Foto Tersimpan ${index + 1}` }}</span>
+                </div>
                 <button type="button" class="remove-file-btn" aria-label="Hapus foto tersimpan" @click="removeExistingDetail(index)">
                   <X :size="14" />
                 </button>
               </div>
 
               <div v-for="(asset, index) in selectedDetailAssets" :key="`gallery-${asset.id}-${index}`" class="selected-file-item">
-                <img v-if="asset.thumbnailUrl || asset.sourceUrl" :src="asset.thumbnailUrl || asset.sourceUrl" alt="detail preview" class="tiny-preview" />
-                <ImageIcon v-else :size="16" class="tiny-icon" />
-                <span class="file-name">{{ asset.name }}</span>
+                <div class="detail-frame-media">
+                  <img v-if="asset.thumbnailUrl || asset.sourceUrl" :src="asset.thumbnailUrl || asset.sourceUrl" alt="detail preview" class="tiny-preview" />
+                  <ImageIcon v-else :size="20" class="tiny-icon" />
+                </div>
+                <div class="detail-frame-meta">
+                  <span class="file-name">{{ asset.name }}</span>
+                </div>
                 <button type="button" class="remove-file-btn" aria-label="Hapus foto galeri" @click="removeSelectedDetailAsset(index)">
-                  <X :size="14" />
-                </button>
-              </div>
-
-              <div v-for="(file, index) in formDetailFiles" :key="`upload-${file.name}-${index}`" class="selected-file-item">
-                <ImageIcon :size="16" class="tiny-icon" />
-                <span class="file-name">{{ file.name }}</span>
-                <button type="button" class="remove-file-btn" aria-label="Hapus file upload" @click="removeDetailFile(index)">
                   <X :size="14" />
                 </button>
               </div>
@@ -218,16 +217,22 @@
                 type="button"
                 class="detail-gallery-btn"
                 data-test="pick-detail-btn"
+                :disabled="isUploading"
                 @click="openDocumentPicker('detail')"
               >
                 <FolderOpen :size="16" />
                 <span>Pilih dari Galeri Dokumen</span>
               </button>
-              <label class="detail-upload-btn">
+              <button
+                type="button"
+                class="detail-upload-btn"
+                data-test="cert-upload-redirect-btn"
+                :disabled="isUploading"
+                @click="goToDocumentUpload"
+              >
                 <Upload :size="15" />
-                <span>Upload WEBP</span>
-                <input type="file" accept=".webp,image/webp" multiple @change="handleDetailFiles" class="hidden-input" />
-              </label>
+                <span>Upload</span>
+              </button>
             </div>
             <p v-else class="detail-limit-note">Maksimal 3 gambar detail sudah tercapai.</p>
           </div>
@@ -346,22 +351,27 @@
             <p class="cert-desc">{{ cert.description }}</p>
           </div>
           <div class="cert-actions" @click.stop>
-            <button
-              type="button"
-              @click="openEditModal(cert)"
-              class="edit-btn"
-              :disabled="isDeleting === cert.id || checkingDeleteId === cert.id"
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              @click="requestDeleteCertificate(cert)"
-              class="delete-btn"
-              :disabled="isDeleting === cert.id || checkingDeleteId === cert.id"
-            >
-              {{ isDeleting === cert.id || checkingDeleteId === cert.id ? '...' : 'Hapus' }}
-            </button>
+            <div class="cert-crud-group">
+              <button
+                type="button"
+                @click="openEditModal(cert)"
+                class="edit-btn"
+                :disabled="isDeleting === cert.id || checkingDeleteId === cert.id"
+              >
+                <Pencil :size="13" aria-hidden="true" />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                @click="requestDeleteCertificate(cert)"
+                class="delete-btn"
+                :disabled="isDeleting === cert.id || checkingDeleteId === cert.id"
+              >
+                <Trash2 :size="13" aria-hidden="true" />
+                <span>{{ isDeleting === cert.id || checkingDeleteId === cert.id ? '...' : 'Hapus' }}</span>
+              </button>
+            </div>
+            <span class="cert-actions-divider" aria-hidden="true"></span>
             <button
               type="button"
               class="expand-btn"
@@ -425,8 +435,10 @@ import {
   GripVertical,
   Image as ImageIcon,
   Layers,
+  Pencil,
   Plus,
   RefreshCw,
+  Trash2,
   Upload,
   X
 } from 'lucide-vue-next'
@@ -503,7 +515,6 @@ const formIsNow = ref(false)
 const formDescription = ref('')
 const selectedThumbAsset = ref<MediaLibraryAsset | null>(null)
 const selectedDetailAssets = ref<MediaLibraryAsset[]>([])
-const formDetailFiles = ref<File[]>([])
 const existingThumb = ref<CertImage | null>(null)
 const existingDetails = ref<CertImage[]>([])
 
@@ -633,7 +644,7 @@ const formattedDatePreview = computed(() =>
 )
 
 const totalDetailCount = computed(
-  () => existingDetails.value.length + selectedDetailAssets.value.length + formDetailFiles.value.length
+  () => existingDetails.value.length + selectedDetailAssets.value.length
 )
 
 const currentThumbAssetId = computed(
@@ -873,41 +884,10 @@ function handleDocumentAssetPicked(asset: MediaLibraryAsset) {
 }
 
 function goToDocumentUpload() {
+  if (isUploading.value) return
   pickerMode.value = null
   showModal.value = false
-  void router.push({ name: 'admin-media', query: { upload: 'document' } })
-}
-
-function handleDetailFiles(e: Event) {
-  const target = e.target as HTMLInputElement
-  const newFiles = Array.from(target.files || [])
-  uploadError.value = ''
-
-  if (totalDetailCount.value + newFiles.length > 3) {
-    uploadError.value = 'Maksimal total 3 foto detail.'
-    target.value = ''
-    return
-  }
-
-  for (const f of newFiles) {
-    if (!f.type.includes('webp')) {
-      uploadError.value = 'Semua foto wajib berformat WEBP.'
-      target.value = ''
-      return
-    }
-    if (f.size > 500 * 1024) {
-      uploadError.value = `Ukuran foto ${f.name} melebihi 500KB.`
-      target.value = ''
-      return
-    }
-  }
-
-  formDetailFiles.value = [...formDetailFiles.value, ...newFiles]
-  target.value = ''
-}
-
-function removeDetailFile(index: number) {
-  formDetailFiles.value.splice(index, 1)
+  void router.push({ name: 'admin-media-documents' })
 }
 
 function removeSelectedDetailAsset(index: number) {
@@ -929,7 +909,6 @@ function openAddModal() {
   formDescription.value = ''
   selectedThumbAsset.value = null
   selectedDetailAssets.value = []
-  formDetailFiles.value = []
   existingThumb.value = null
   existingDetails.value = []
   deletedDetails.value = []
@@ -952,7 +931,6 @@ function openEditModal(cert: Certificate) {
   deletedDetails.value = []
   selectedThumbAsset.value = null
   selectedDetailAssets.value = []
-  formDetailFiles.value = []
   uploadError.value = ''
   pickerMode.value = null
   showModal.value = true
@@ -970,39 +948,6 @@ function handleModalBackdropClick() {
     return
   }
   closeModal()
-}
-
-async function uploadFileToSupabase(file: File): Promise<string> {
-  const assetId = crypto.randomUUID()
-  const storagePath = `published/certificates/${assetId}.webp`
-
-  const { error: uploadErr } = await supabaseClient.storage
-    .from(PORTFOLIO_MEDIA_BUCKET)
-    .upload(storagePath, file, { contentType: 'image/webp', cacheControl: '3600' })
-
-  if (uploadErr) throw uploadErr
-
-  const now = new Date().toISOString()
-
-  const { error: dbError } = await supabaseClient
-    .from('media_assets')
-    .insert({
-      id: assetId,
-      storage_bucket: PORTFOLIO_MEDIA_BUCKET,
-      storage_path: storagePath,
-      mime_type: 'image/webp',
-      file_size: file.size,
-      alt_text: file.name,
-      created_at: now,
-      updated_at: now
-    })
-
-  if (dbError) {
-    await supabaseClient.storage.from(PORTFOLIO_MEDIA_BUCKET).remove([storagePath])
-    throw dbError
-  }
-
-  return assetId
 }
 
 function matchesAssetIdentifier(value: unknown, assetId: string, storagePath: string): boolean {
@@ -1249,25 +1194,6 @@ async function submitCertificate() {
           role: 'detail',
           order_index: nextDetailOrderIndex++,
           media_asset_id: asset.id,
-          object_position: '50% 50%',
-          placeholder_config: {},
-          created_at: now,
-          updated_at: now
-        })
-        if (detailInsertErr) throw detailInsertErr
-      }
-    }
-
-    if (formDetailFiles.value.length > 0) {
-      for (let i = 0; i < formDetailFiles.value.length; i++) {
-        uploadProgress.value = `Mengunggah Foto Detail baru ${i + 1}/${formDetailFiles.value.length}...`
-        const dAssetId = await uploadFileToSupabase(formDetailFiles.value[i])
-        const { error: detailInsertErr } = await supabaseClient.from('certificate_images').insert({
-          id: crypto.randomUUID(),
-          certificate_id: certId,
-          role: 'detail',
-          order_index: nextDetailOrderIndex++,
-          media_asset_id: dAssetId,
           object_position: '50% 50%',
           placeholder_config: {},
           created_at: now,
@@ -1627,13 +1553,20 @@ watch(certificates, (nextCards) => {
 .cert-count {
   display: inline-flex;
   align-items: center;
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-  background: #efe9dc;
-  border: 1px solid rgba(91, 67, 57, 0.14);
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #6d584e;
+  gap: 0.32rem;
+  min-height: 2.65rem;
+  padding: 0 0.85rem;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #dfd2c7;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: #7b5f3b;
+}
+
+.cert-count strong {
+  color: #49362f;
+  font-weight: 800;
 }
 
 .toolbar-right {
@@ -1642,26 +1575,27 @@ watch(certificates, (nextCards) => {
 }
 
 .draft-sync-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-  padding: 0.45rem 0.5rem 0.45rem 0.85rem;
-  border-radius: 14px;
-  background: #f3efe6;
-  border: 1px solid rgba(91, 67, 57, 0.16);
-  box-shadow: 0 2px 8px rgba(73, 54, 47, 0.05);
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #decfc5;
+  box-shadow: 0 2px 10px rgba(73, 54, 47, 0.05);
+  overflow: hidden;
 }
 
 .draft-label {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.75rem;
+  gap: 0.4rem;
+  padding: 0 0.85rem;
+  background: #faf6f0;
+  border-right: 1px solid #ede3d8;
+  font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: #7b5f3b;
+  color: #6d584e;
   white-space: nowrap;
 }
 
@@ -1669,35 +1603,34 @@ watch(certificates, (nextCards) => {
   position: relative;
   display: inline-flex;
   align-items: center;
+  min-width: 0;
 }
 
 .draft-dropdown {
   appearance: none;
-  min-width: 235px;
-  max-width: 310px;
-  min-height: 2.35rem;
-  padding: 0.45rem 2.35rem 0.45rem 0.85rem;
-  border-radius: 10px;
-  border: 1px solid rgba(91, 67, 57, 0.22);
-  background: #fffdf8;
+  min-width: 220px;
+  max-width: 300px;
+  min-height: 2.6rem;
+  padding: 0.45rem 2.25rem 0.45rem 0.85rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #49362f;
-  font-size: 0.84rem;
+  font-size: 0.83rem;
   font-weight: 600;
   font-family: inherit;
   outline: none;
   cursor: pointer;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  transition: background-color 0.16s ease;
 }
 
 .draft-dropdown:hover:not(:disabled) {
-  border-color: rgba(141, 54, 58, 0.45);
-  background: #ffffff;
+  background: #faf8f4;
 }
 
-.draft-dropdown:focus {
-  border-color: #8d363a;
-  box-shadow: 0 0 0 3px rgba(141, 54, 58, 0.15);
-  background: #ffffff;
+.draft-dropdown:focus-visible {
+  background: #fff9f2;
+  box-shadow: inset 0 0 0 2px rgba(141, 54, 58, 0.28);
 }
 
 .draft-dropdown:disabled {
@@ -1710,11 +1643,9 @@ watch(certificates, (nextCards) => {
   right: 0.55rem;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: #f3ece0;
-  color: #6d584e;
+  width: 20px;
+  height: 20px;
+  color: #7b5f3b;
   pointer-events: none;
 }
 
@@ -1723,26 +1654,27 @@ watch(certificates, (nextCards) => {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-height: 2.35rem;
-  padding: 0.45rem 1rem;
-  border-radius: 10px;
-  border: 1px solid #245540;
-  background: #2d6a4f;
+  min-height: 2.6rem;
+  padding: 0.45rem 1.05rem;
+  border: 0;
+  border-left: 1px solid #7b2329;
+  border-radius: 0;
+  background: #8d363a;
   color: #fffdf8;
-  font-size: 0.84rem;
+  font-size: 0.83rem;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.16s ease, opacity 0.16s ease;
 }
 
 .update-btn:hover:not(:disabled) {
-  background: #245540;
+  background: #7b2329;
 }
 
 .update-btn:disabled {
-  background: #b5aba0;
-  border-color: #a69c91;
-  color: #f8f5ef;
+  background: #ebe4dc;
+  border-left-color: #decfc5;
+  color: #6b584f;
   cursor: not-allowed;
 }
 
@@ -1765,20 +1697,20 @@ watch(certificates, (nextCards) => {
   align-items: center;
   justify-content: center;
   padding: 1.25rem;
-  background: rgba(49, 37, 32, 0.48);
-  backdrop-filter: blur(4px);
+  background: rgba(17, 17, 19, 0.44);
+  backdrop-filter: blur(6px) grayscale(1);
 }
 
 .modal-content {
   width: min(640px, 100%);
-  max-height: calc(100vh - 2.5rem);
+  max-height: calc(100vh - 1.5rem);
   overflow-y: auto;
   padding: 1.5rem 1.65rem;
-  border-radius: 20px;
-  border: 1px solid rgba(91, 67, 57, 0.18);
-  background: #faf6ee;
+  border-radius: 18px;
+  border: 1px solid #dfd2c7;
+  background: #ffffff;
   color: #49362f;
-  box-shadow: 0 24px 60px rgba(49, 37, 32, 0.24);
+  box-shadow: 0 24px 60px rgba(15, 17, 21, 0.18);
 }
 
 .cert-form-modal {
@@ -1786,12 +1718,21 @@ watch(certificates, (nextCards) => {
   flex-direction: column;
   padding: 0;
   overflow: hidden;
+  background: #ffffff;
 }
 
 .cert-form-modal .modal-header {
   flex-shrink: 0;
   margin-bottom: 0;
-  padding: 1.25rem 1.55rem 0.95rem;
+  padding: 1rem 1.45rem 0.9rem;
+  background: #ffffff;
+  border-bottom: 1px solid #ede4dc;
+}
+
+.modal-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
 }
 
 .cert-form {
@@ -1799,6 +1740,7 @@ watch(certificates, (nextCards) => {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  background: #ffffff;
 }
 
 .cert-form-body {
@@ -1808,14 +1750,16 @@ watch(certificates, (nextCards) => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1.1rem 1.55rem;
+  padding: 1.05rem 1.45rem;
+  background: #ffffff;
 }
 
 .cert-form-modal .modal-actions {
   flex-shrink: 0;
   margin-top: 0;
-  padding: 0.95rem 1.55rem 1.15rem;
-  background: #faf6ee;
+  padding: 0.85rem 1.45rem;
+  background: #ffffff;
+  border-top: 1px solid #ede4dc;
 }
 
 .modal-header {
@@ -1825,7 +1769,7 @@ watch(certificates, (nextCards) => {
   gap: 1rem;
   margin-bottom: 1.25rem;
   padding-bottom: 1rem;
-  border-bottom: 1px solid rgba(91, 67, 57, 0.12);
+  border-bottom: 1px solid #ede4dc;
 }
 
 .modal-header-compact {
@@ -1834,17 +1778,17 @@ watch(certificates, (nextCards) => {
 }
 
 .modal-eyebrow {
-  margin: 0;
+  margin: 0 0 0.2rem;
   color: #b05b68;
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 800;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .modal-header h2 {
-  margin: 0.2rem 0 0.25rem;
-  font: 700 1.4rem/1.15 Georgia, serif;
+  margin: 0;
+  font: 700 1.3rem/1.2 Georgia, serif;
   color: #49362f;
 }
 
@@ -1852,6 +1796,7 @@ watch(certificates, (nextCards) => {
   margin: 0;
   font-size: 0.82rem;
   color: #7b665c;
+  line-height: 1.45;
 }
 
 .modal-close-btn {
@@ -1860,30 +1805,31 @@ watch(certificates, (nextCards) => {
   width: 2.2rem;
   height: 2.2rem;
   flex-shrink: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(91, 67, 57, 0.16);
-  background: #fffdf8;
+  border-radius: 10px;
+  border: 1px solid #e2d5ca;
+  background: #ffffff;
   color: #5a3e35;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .modal-close-btn:hover:not(:disabled) {
-  background: #f2e8dc;
-  border-color: rgba(141, 54, 58, 0.35);
+  background: #f8f6f4;
+  border-color: #c7b1a3;
 }
 
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.48rem;
 }
 
 .form-group > label,
-.field-label-row > label {
+.field-label-row > label,
+.field-heading {
   font-size: 0.82rem;
   font-weight: 700;
-  color: #5a3e35;
+  color: #49362f;
 }
 
 .field-label-row {
@@ -1899,15 +1845,21 @@ watch(certificates, (nextCards) => {
 .form-group textarea {
   width: 100%;
   box-sizing: border-box;
-  padding: 0.68rem 0.85rem;
+  padding: 0.66rem 0.85rem;
   border-radius: 11px;
-  border: 1px solid rgba(91, 67, 57, 0.2);
-  background: #fffdf8;
+  border: 1px solid #dcd0c5;
+  background: #ffffff;
   color: #49362f;
   font-family: inherit;
   font-size: 0.9rem;
   outline: none;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.form-group input[type='date'] {
+  font-size: 0.87rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .form-group input[type='text']:focus,
@@ -1917,10 +1869,16 @@ watch(certificates, (nextCards) => {
   box-shadow: 0 0 0 3px rgba(141, 54, 58, 0.14);
 }
 
+.form-group input[type='date']:disabled {
+  background: #ffffff;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .form-group textarea {
   resize: vertical;
-  min-height: 82px;
-  line-height: 1.48;
+  min-height: 68px;
+  line-height: 1.45;
 }
 
 .char-counter,
@@ -1934,24 +1892,16 @@ watch(certificates, (nextCards) => {
   color: #99500f;
 }
 
-/* Date Range Panel */
-.date-range-section {
-  padding: 0.95rem 1rem;
-  border-radius: 14px;
-  background: #f3ece0;
-  border: 1px solid rgba(91, 67, 57, 0.13);
-}
-
+/* Flat Date Range Fields (Zero Card-in-Card, Pure White Surface) */
 .now-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 999px;
-  background: #fffdf8;
-  border: 1px solid rgba(91, 67, 57, 0.18);
+  gap: 0.42rem;
+  padding: 0.1rem 0;
+  border: 0;
+  background: transparent;
   font-size: 0.76rem;
-  font-weight: 700;
+  font-weight: 600;
   color: #5a3e35;
   cursor: pointer;
   user-select: none;
@@ -1970,69 +1920,49 @@ watch(certificates, (nextCards) => {
   gap: 0.75rem;
 }
 
-.date-input-card {
+.date-field {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.34rem;
 }
 
-.date-input-card.is-disabled {
+.date-field.is-disabled .date-sub-label {
   opacity: 0.55;
 }
 
 .date-sub-label {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #7b5f3b;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #7b665c;
 }
 
-.date-preview-pill {
+.date-preview-line {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  align-self: flex-start;
-  margin-top: 0.15rem;
-  padding: 0.35rem 0.75rem;
-  border-radius: 8px;
-  background: #fffdf8;
-  border: 1px solid rgba(153, 80, 15, 0.22);
-  color: #99500f;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-/* Thumbnail & Detail Gallery Pickers */
-.media-section {
-  padding: 0.95rem 1rem;
-  border-radius: 14px;
-  background: #f3ece0;
-  border: 1px solid rgba(91, 67, 57, 0.13);
-}
-
-.text-link-btn {
-  border: 0;
+  gap: 0.4rem;
+  margin: 0.05rem 0 0;
   padding: 0;
+  border: 0;
   background: transparent;
   color: #8d363a;
-  font-size: 0.76rem;
-  font-weight: 700;
-  text-decoration: underline;
-  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
-.text-link-btn:hover {
-  color: #7b2329;
+/* Thumbnail & Detail Gallery Pickers (Flat Pure White Surface, Zero Nested Cards) */
+.media-section {
+  gap: 0.55rem;
 }
 
 .gallery-picker-trigger {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
+  gap: 0.85rem;
   width: 100%;
-  padding: 0.95rem 1rem;
-  border-radius: 12px;
-  border: 1.5px dashed rgba(141, 54, 58, 0.35);
-  background: #fffdf8;
+  padding: 0.85rem 1rem;
+  border-radius: 11px;
+  border: 1.5px dashed #d5c8be;
+  background: #ffffff;
   color: #49362f;
   text-align: left;
   cursor: pointer;
@@ -2041,17 +1971,17 @@ watch(certificates, (nextCards) => {
 
 .gallery-picker-trigger:hover {
   border-color: #8d363a;
-  background: #fff8f3;
+  background: #fdf9f9;
 }
 
 .trigger-icon-wrap {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
-  border-radius: 11px;
-  background: #f4dfe0;
+  border-radius: 8px;
+  background: transparent;
   color: #8d363a;
 }
 
@@ -2074,33 +2004,33 @@ watch(certificates, (nextCards) => {
 .selected-thumb-card {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: 12px;
-  border: 1px solid rgba(91, 67, 57, 0.16);
-  background: #fffdf8;
+  gap: 0.8rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 11px;
+  border: 1px solid #dcd0c5;
+  background: #ffffff;
 }
 
 .thumb-preview-img {
-  width: 60px;
-  height: 60px;
+  width: 52px;
+  height: 52px;
   flex-shrink: 0;
   object-fit: cover;
-  border-radius: 9px;
-  border: 1px solid rgba(91, 67, 57, 0.14);
-  background: #e8e1d3;
+  border-radius: 8px;
+  border: 0;
+  background: #ffffff;
 }
 
 .selected-thumb-meta {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.18rem;
   flex: 1;
   min-width: 0;
 }
 
 .selected-thumb-meta strong {
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   color: #49362f;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2109,62 +2039,79 @@ watch(certificates, (nextCards) => {
 
 .selected-thumb-meta span {
   font-size: 0.74rem;
-  color: #8a7468;
+  color: #7b665c;
 }
 
 .secondary-picker-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.48rem 0.8rem;
-  border-radius: 9px;
-  border: 1px solid rgba(141, 54, 58, 0.28);
-  background: #f9ecec;
+  gap: 0.38rem;
+  min-height: 2.2rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid #dfc1c3;
+  background: #ffffff;
   color: #8d363a;
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .secondary-picker-btn:hover {
-  background: #f4dfe0;
+  background: #fdf6f6;
+  border-color: #c9999c;
 }
 
 .selected-files-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
 }
 
 .selected-file-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 11px;
+  border: 1px solid #dcd0c5;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.detail-frame-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  max-height: 92px;
+  width: 100%;
+  background: #ffffff;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.45rem 0.6rem;
-  border-radius: 10px;
-  border: 1px solid rgba(91, 67, 57, 0.14);
-  background: #fffdf8;
+  justify-content: center;
+  overflow: hidden;
 }
 
 .tiny-preview {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  border-radius: 7px;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  background: #e8e1d3;
+  display: block;
 }
 
 .tiny-icon {
   color: #8a7468;
-  flex-shrink: 0;
+}
+
+.detail-frame-meta {
+  padding: 0.45rem 0.6rem;
+  border-top: 0;
+  background: #ffffff;
 }
 
 .file-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 0.83rem;
+  display: block;
+  font-size: 0.76rem;
   font-weight: 600;
   color: #49362f;
   overflow: hidden;
@@ -2173,20 +2120,23 @@ watch(certificates, (nextCards) => {
 }
 
 .remove-file-btn {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
-  border: 1px solid rgba(141, 54, 58, 0.18);
-  background: #f9ecec;
-  color: #8d363a;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(24, 24, 28, 0.72);
+  color: #ffffff;
   cursor: pointer;
-  flex-shrink: 0;
+  transition: background-color 0.15s ease;
 }
 
 .remove-file-btn:hover {
-  background: #f2d7d7;
+  background: #8d363a;
 }
 
 .detail-actions-row {
@@ -2200,42 +2150,47 @@ watch(certificates, (nextCards) => {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.58rem 0.95rem;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 10px;
-  border: 1px solid rgba(141, 54, 58, 0.3);
-  background: #fffdf8;
+  border: 1px solid #dfc1c3;
+  background: #ffffff;
   color: #8d363a;
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .detail-gallery-btn:hover {
-  background: #f9ecec;
+  background: #fdf6f6;
+  border-color: #c9999c;
 }
 
 .detail-upload-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.58rem 0.9rem;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 10px;
-  border: 1px solid rgba(91, 67, 57, 0.2);
-  background: #fffdf8;
+  border: 1px solid #dcd0c5;
+  background: #ffffff;
   color: #5a3e35;
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.detail-upload-btn:hover {
-  background: #f2e8dc;
+.detail-upload-btn:hover:not(:disabled) {
+  background: #f8f6f4;
+  border-color: #cbbab0;
 }
 
-.hidden-input {
-  display: none !important;
+.detail-upload-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .detail-limit-note {
@@ -2272,14 +2227,14 @@ watch(certificates, (nextCards) => {
   gap: 0.65rem;
   margin-top: 0.5rem;
   padding-top: 1rem;
-  border-top: 1px solid rgba(91, 67, 57, 0.12);
+  border-top: 1px solid #ede4dc;
 }
 
 .cancel-btn {
   padding: 0.62rem 1.1rem;
   border-radius: 10px;
-  border: 1px solid rgba(91, 67, 57, 0.2);
-  background: #fffdf8;
+  border: 1px solid #dcd0c5;
+  background: #ffffff;
   color: #5a3e35;
   font-size: 0.86rem;
   font-weight: 700;
@@ -2287,7 +2242,7 @@ watch(certificates, (nextCards) => {
 }
 
 .cancel-btn:hover:not(:disabled) {
-  background: #f2e8dc;
+  background: #f8f6f4;
 }
 
 .primary-btn {
@@ -2396,34 +2351,34 @@ watch(certificates, (nextCards) => {
   cursor: not-allowed;
 }
 
-/* Redesigned Certificate Cards — Clear, Simple, Muted Bone Off-White (#F3EFE6) */
+/* Clean White (#FFFFFF) Certificate Cards */
 .certificates-list {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.9rem;
 }
 
 .cert-item {
   display: flex;
   flex-direction: column;
-  background: #f3efe6;
-  border: 1px solid rgba(91, 67, 57, 0.16);
+  background: #ffffff;
+  border: 1px solid #e6d8cf;
   border-radius: 16px;
-  box-shadow: 0 2px 8px rgba(73, 54, 47, 0.05);
+  box-shadow: 0 4px 16px -6px rgba(73, 54, 47, 0.08);
   overflow: hidden;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .cert-item:hover {
-  border-color: rgba(141, 54, 58, 0.3);
-  box-shadow: 0 6px 18px rgba(73, 54, 47, 0.08);
+  border-color: rgba(141, 54, 58, 0.32);
+  box-shadow: 0 8px 22px -6px rgba(73, 54, 47, 0.12);
 }
 
 .cert-header {
   display: flex;
   align-items: center;
   padding: 1rem 1.2rem;
-  gap: 1.1rem;
+  gap: 1.05rem;
   cursor: pointer;
 }
 
@@ -2443,12 +2398,12 @@ watch(certificates, (nextCards) => {
 }
 
 .cert-thumb {
-  width: 76px;
-  height: 76px;
+  width: 72px;
+  height: 72px;
   flex-shrink: 0;
   border-radius: 11px;
-  border: 1px solid rgba(91, 67, 57, 0.14);
-  background: #e8e1d3;
+  border: 1px solid #e8ddd4;
+  background: #faf8f4;
   overflow: hidden;
 }
 
@@ -2488,9 +2443,9 @@ watch(certificates, (nextCards) => {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 700;
-  color: #99500f;
+  color: #8d363a;
 }
 
 .cert-desc {
@@ -2504,38 +2459,57 @@ watch(certificates, (nextCards) => {
 .cert-actions {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.cert-crud-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cert-actions-divider {
+  width: 1px;
+  height: 24px;
+  background: #e6d8cf;
   flex-shrink: 0;
 }
 
 .edit-btn,
 .delete-btn {
-  padding: 0.46rem 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.15rem;
+  padding: 0.4rem 0.82rem;
   border-radius: 9px;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .edit-btn {
-  background: #eae2d3;
+  background: #faf6f0;
   color: #49362f;
-  border: 1px solid rgba(91, 67, 57, 0.18);
+  border: 1px solid #dfd2c7;
 }
 
 .edit-btn:hover:not(:disabled) {
-  background: #e0d5c1;
+  background: #f2ebe1;
+  border-color: #cbbab0;
 }
 
 .delete-btn {
-  background: #f6e2e1;
+  background: #fdf4f4;
   color: #8d363a;
-  border: 1px solid rgba(141, 54, 58, 0.2);
+  border: 1px solid #ecd0cf;
 }
 
 .delete-btn:hover:not(:disabled) {
-  background: #eed0ce;
+  background: #fae4e3;
+  border-color: #dcb1b0;
 }
 
 .edit-btn:disabled,
@@ -2547,18 +2521,19 @@ watch(certificates, (nextCards) => {
 .expand-btn {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 1px solid rgba(91, 67, 57, 0.15);
-  background: #fffdf8;
-  color: #6d584e;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid #e6d8cf;
+  background: #faf8f4;
+  color: #5a3e35;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .expand-btn:hover {
-  background: #efe6d8;
+  background: #f3ece2;
+  border-color: #d2c1b4;
   color: #49362f;
 }
 
@@ -2616,9 +2591,9 @@ watch(certificates, (nextCards) => {
 }
 
 .cert-body {
-  border-top: 1px solid rgba(91, 67, 57, 0.12);
+  border-top: 1px solid #efe6dd;
   padding: 1.25rem 1.5rem 1.4rem;
-  background: #ece6da;
+  background: #faf8f4;
 }
 
 .cert-slideshow {
@@ -2636,9 +2611,9 @@ watch(certificates, (nextCards) => {
   aspect-ratio: 297 / 210;
   overflow: hidden;
   border-radius: 12px;
-  border: 1px solid rgba(91, 67, 57, 0.14);
-  background: #e4ddd0;
-  box-shadow: 0 4px 14px rgba(73, 54, 47, 0.08);
+  border: 1px solid #e5d9ce;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(73, 54, 47, 0.06);
 }
 
 .slide-track {
@@ -2653,13 +2628,15 @@ watch(certificates, (nextCards) => {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0.45rem;
+  box-sizing: border-box;
   overflow: hidden;
 }
 
 .slide-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .no-slide {
@@ -2694,6 +2671,10 @@ watch(certificates, (nextCards) => {
     grid-template-columns: 1fr;
   }
 
+  .selected-files-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .cert-header {
     flex-wrap: wrap;
     gap: 0.85rem;
@@ -2701,14 +2682,17 @@ watch(certificates, (nextCards) => {
 
   .cert-actions {
     width: 100%;
-    justify-content: flex-end;
-    padding-top: 0.5rem;
-    border-top: 1px solid rgba(91, 67, 57, 0.1);
+    justify-content: space-between;
+    padding-top: 0.6rem;
+    border-top: 1px solid #efe6dd;
+  }
+
+  .cert-actions-divider {
+    display: none;
   }
 
   .draft-sync-bar {
     width: 100%;
-    justify-content: space-between;
   }
 
   .draft-dropdown {
@@ -2718,7 +2702,7 @@ watch(certificates, (nextCards) => {
 
   .draft-dropdown-wrapper {
     flex: 1;
-    min-width: 160px;
+    min-width: 140px;
   }
 }
 

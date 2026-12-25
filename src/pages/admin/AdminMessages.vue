@@ -48,9 +48,8 @@
                   <HighlightedText v-if="msg.email" class="message-email" :text="msg.email" :query="search" />
                 </span>
                 <HighlightedText class="message-preview" :text="msg.message" :query="search" />
-                <span class="message-meta">
-                  <span v-if="msg.is_saved" class="message-badge message-badge--saved"><Heart :size="12" fill="currentColor" /> Saved</span>
-                  <span v-else class="message-badge">Expires in {{ expiresIn(msg.expires_at) }}</span>
+                <span v-if="!msg.is_saved" class="message-meta">
+                  <span class="message-badge">Expires in {{ expiresIn(msg.expires_at) }}</span>
                 </span>
               </span>
             </button>
@@ -69,26 +68,35 @@
       <div class="messages-detail-panel">
         <div v-if="selectedMessage" class="message-detail">
           <div class="detail-header">
-            <div class="detail-topline">
-              <span v-if="!selectedMessage.read_at" class="new-badge">NEW</span>
-              <span v-else class="detail-status" :class="{ 'detail-status--saved': selectedMessage.is_saved }">
-                {{ selectedMessage.is_saved ? 'Saved' : `Expires in ${expiresIn(selectedMessage.expires_at)}` }}
-              </span>
-              <button type="button" class="detail-save" :disabled="isMessageBusy(selectedMessage.id)" :aria-busy="isMessageBusy(selectedMessage.id)" @click="toggleSaved(selectedMessage)">
-                <Heart :size="16" :fill="selectedMessage.is_saved ? 'currentColor' : 'none'" />
-                {{ selectedMessage.is_saved ? 'Unsave' : 'Save' }}
+            <div class="detail-header-main">
+              <div class="detail-sender-identity">
+                <span class="detail-avatar" aria-hidden="true">{{ initials(selectedMessage.name) }}</span>
+                <div class="detail-sender-meta">
+                  <div class="detail-sender-line">
+                    <h2 class="detail-sender-name">
+                      <HighlightedText :text="selectedMessage.name" :query="search" />
+                    </h2>
+                    <span v-if="!selectedMessage.read_at" class="new-badge">NEW</span>
+                    <span v-else class="detail-status" :class="{ 'detail-status--saved': selectedMessage.is_saved }">
+                      {{ selectedMessage.is_saved ? 'Saved' : `Expires in ${expiresIn(selectedMessage.expires_at)}` }}
+                    </span>
+                  </div>
+                  <p v-if="selectedMessage.email" class="detail-sender-email">
+                    <HighlightedText :text="selectedMessage.email" :query="search" />
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="detail-save"
+                :class="{ 'detail-save--active': selectedMessage.is_saved }"
+                :disabled="isMessageBusy(selectedMessage.id)"
+                :aria-busy="isMessageBusy(selectedMessage.id)"
+                @click="toggleSaved(selectedMessage)"
+              >
+                <Heart :size="15" :fill="selectedMessage.is_saved ? 'currentColor' : 'none'" aria-hidden="true" />
+                <span>{{ selectedMessage.is_saved ? 'Unsave' : 'Save' }}</span>
               </button>
-            </div>
-            <div class="detail-divider-solid" aria-hidden="true"></div>
-            <div class="detail-meta-row">
-              <div class="detail-field detail-field--from">
-                <label class="detail-label">From</label>
-                <HighlightedText class="detail-value" :text="selectedMessage.name" :query="search" />
-              </div>
-              <div v-if="selectedMessage.email" class="detail-field detail-field--email">
-                <label class="detail-label">Email</label>
-                <HighlightedText class="detail-value" :text="selectedMessage.email" :query="search" />
-              </div>
             </div>
           </div>
           <div class="detail-field detail-field--message">
@@ -98,7 +106,8 @@
             </div>
           </div>
           <div class="detail-footer">
-            <div class="detail-footnote">Received {{ relativeTime(selectedMessage.created_at) }}</div>
+            <span class="detail-footnote">Received {{ relativeTime(selectedMessage.created_at) }}</span>
+            <time class="detail-timestamp" :datetime="selectedMessage.created_at">{{ fullTimestamp(selectedMessage.created_at) }}</time>
           </div>
         </div>
         <ProductEmptyState v-else compact title="Select a message" description="Choose a message from the inbox to read its complete content." eyebrow="Message details" :icon="MailOpen" />
@@ -149,6 +158,20 @@ function relativeTime(value: string): string {
   if (seconds < 2_592_000) return `${Math.floor(seconds / 604800)} minggu lalu`
   if (seconds < 31_536_000) return `${Math.floor(seconds / 2_592_000)} bulan lalu`
   return `${Math.floor(seconds / 31_536_000)} tahun lalu`
+}
+
+function fullTimestamp(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(parsed)
 }
 
 function expiresIn(value: string | null): string {
@@ -305,7 +328,7 @@ onBeforeUnmount(() => {
 .message-actions { display: flex; align-items: center; gap: .15rem; padding:.6rem .45rem .6rem 0; }
 .message-save-btn, .message-delete-btn, .detail-save { display: grid; place-items: center; border: 0; border-radius: .5rem; color: #b8a88a; background: transparent; cursor: pointer; transition: color .18s ease, background .18s ease, transform .18s ease; }
 .message-save-btn, .message-delete-btn { width: 2rem; height: 2rem; }
-.message-save-btn:hover, .message-save-btn--active { color: #c05c70; background: #f9e2e5; transform: scale(1.08); }
+.message-save-btn:hover, .message-save-btn--active { color: #c05c70; background: transparent; transform: scale(1.08); }
 .message-delete-btn:hover { color: #b44e2a; background: #ffeeec; transform: scale(1.05); }
 .messages-detail-panel {
   min-width: 0;
@@ -340,37 +363,94 @@ onBeforeUnmount(() => {
 .detail-header {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid #ead8ce;
   flex-shrink: 0;
 }
-.detail-topline { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.detail-divider-solid {
-  width: calc(100% + 4rem);
-  margin-left: -2rem;
-  margin-right: -2rem;
-  height: 1px;
-  background-color: #7B2329;
-  flex-shrink: 0;
-}
-.detail-save { display: inline-flex; gap: .35rem; padding: .45rem .65rem; color: #a34e5d; font: inherit; font-size: .75rem; font-weight: 700; }
-.detail-save:hover { background: #f9e2e5; transform: translateY(-1px); }
-.detail-field { display: flex; flex-direction: column; gap: .35rem; }
-.detail-meta-row {
+.detail-header-main {
   display: flex;
   align-items: flex-start;
-  gap: 2.25rem;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
 }
-.detail-field--from {
-  min-width: 10.5rem;
-  max-width: 65%;
-}
-.detail-field--email {
+.detail-sender-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 1;
 }
+.detail-avatar {
+  flex: 0 0 2.75rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, #8d363a, #b85b69);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+.detail-sender-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.detail-sender-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.detail-sender-name {
+  margin: 0;
+  color: #49362f;
+  font-family: Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  word-break: break-word;
+}
+.detail-sender-email {
+  margin: 0;
+  color: #7b5f3b;
+  font-size: 0.82rem;
+  word-break: break-word;
+}
+.detail-save {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: .38rem;
+  min-height: 2.35rem;
+  padding: .42rem .75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: #7b665c;
+  background: transparent;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+}
+.detail-save:hover {
+  color: #8d363a;
+  background: transparent;
+  border-color: transparent;
+  transform: translateY(-1px);
+}
+.detail-save--active,
+.detail-save--active:hover {
+  color: #8d363a;
+  background: #f9e2e5;
+  border-color: #dfafb5;
+}
+.detail-field { display: flex; flex-direction: column; gap: .35rem; }
 .detail-label { color: #9a8b73; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.detail-value, .detail-message { color: #5a3e35; font-size: .95rem; line-height: 1.7; }
+.detail-message { color: #5a3e35; font-size: .95rem; line-height: 1.7; }
 .detail-field--message {
   flex: 1 1 auto;
   min-height: 0;
@@ -402,10 +482,23 @@ onBeforeUnmount(() => {
 .detail-message { margin: 0; white-space: pre-wrap; word-break: break-word; }
 .detail-footer {
   flex-shrink: 0;
-  padding-top: .75rem;
-  border-top: 1px solid #f6f0ea;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  flex-wrap: wrap;
+  padding-top: .85rem;
+  border-top: 1px solid #f0e6dc;
 }
-.detail-footnote { color: #b8a88a; font-size: .72rem; }
+.detail-footnote,
+.detail-timestamp {
+  color: #8c776b;
+  font-size: .74rem;
+}
+.detail-timestamp {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .messages-empty, .detail-empty { height: 100%; display: grid; place-items: center; align-content: center; gap: .45rem; padding: 2rem; color: #b8a88a; font-size: .9rem; text-align: center; }
 mark { padding: 0 .08em; border-radius: .18em; color: #7b3f48; background: #f4d29a; }
 @media (max-width: 1024px) {
@@ -413,7 +506,6 @@ mark { padding: 0 .08em; border-radius: .18em; color: #7b3f48; background: #f4d2
   .messages-list-panel { width: 100%; max-width: none; min-width: 0; max-height: 45vh; border-right: 0; border-bottom: 1px solid #e8ded0; }
   .messages-detail-panel { min-height: 50vh; height: 55vh; padding: 1rem; }
   .message-detail { padding: 1.25rem 1.5rem; }
-  .detail-divider-solid { width: calc(100% + 3rem); margin-left: -1.5rem; margin-right: -1.5rem; }
 }
 @media (max-width: 600px) {
   .messages-toolbar { align-items: stretch; flex-direction: column; padding: 1.25rem 1rem .8rem; }
@@ -423,6 +515,5 @@ mark { padding: 0 .08em; border-radius: .18em; color: #7b3f48; background: #f4d2
   .message-timestamp { font-size: .65rem; }
   .messages-detail-panel { padding: .75rem; }
   .message-detail { padding: 1rem; border-radius: 1rem; }
-  .detail-divider-solid { width: calc(100% + 2rem); margin-left: -1rem; margin-right: -1rem; }
 }
 </style>
