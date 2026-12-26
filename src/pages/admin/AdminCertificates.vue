@@ -126,16 +126,16 @@
           <div class="form-group">
             <div class="field-label-row">
               <label for="cert-desc-input">Deskripsi</label>
-              <span class="char-counter" :class="{ 'near-limit': formDescription.length >= 320 }">
-                {{ formDescription.length }} / 355
+              <span class="char-counter" :class="{ 'near-limit': formDescription.length >= 140 }">
+                {{ formDescription.length }} / 160
               </span>
             </div>
             <textarea
               id="cert-desc-input"
               v-model="formDescription"
               required
-              rows="3"
-              maxlength="355"
+              rows="2"
+              maxlength="160"
               placeholder="Ringkasan singkat penyelenggara atau pencapaian sertifikat..."
             ></textarea>
           </div>
@@ -1124,7 +1124,7 @@ async function submitCertificate() {
       const { error } = await supabaseClient.from('certificates').update({
         title: formTitle.value.trim(),
         date: formattedDate,
-        description: formDescription.value.trim(),
+        description: formDescription.value.trim().slice(0, 160),
         updated_at: now
       }).eq('id', certId).select().single()
       if (error) throw error
@@ -1133,7 +1133,7 @@ async function submitCertificate() {
         id: certId,
         title: formTitle.value.trim(),
         date: formattedDate,
-        description: formDescription.value.trim(),
+        description: formDescription.value.trim().slice(0, 160),
         order_index: 0,
         active: true,
         created_at: now,

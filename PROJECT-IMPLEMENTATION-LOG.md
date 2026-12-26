@@ -848,3 +848,36 @@
 - **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md`.
 - **Current Project Status**: Retensi otomatis maksimal 5 revisi `published` berjalan normal.
 - **Next Required Step**: Pengguna melanjutkan pengujian di browser.
+
+
+---
+
+## Request #368
+
+- **Date/Time**: 2026-12-26T22:07:00+07:00
+- **User Instruction**: Menanyakan apakah ukuran/height card per sertifikat fix atau bisa diedit oleh Admin.
+- **Execution Mode**: Read-only inspection (`0` perubahan kode/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `src/editor/objectRegistry.ts`, `src/sections/certificate/CertificateSection.vue`.
+- **Work Actually Completed**: Memeriksa kebijakan `certificateCardUxPolicy` dan CSS `.certificate-card` di `CertificateSection.vue`. Card sertifikat tidak memiliki kontrol resize bebas (`height` otomatis mengikuti konten/teks deskripsi + padding `1.5rem 1.8rem` dan expand gambar detail).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Tidak berubah; siap diuji pengguna.
+- **Next Required Step**: Pengguna menguji di browser atau memberi instruksi jika ingin menambah kontrol ukuran khusus.
+
+
+---
+
+## Request #369
+
+- **Date/Time**: 2026-12-26T22:17:00+07:00
+- **User Instruction**: Mengubah ukuran card sertifikat: mengurangi padding atas-bawah sebesar 30%, membatasi deskripsi maksimal 2 baris pertama dengan pengaman batas karakter di Admin, mengecilkan ukuran thumbnail, dan meratakan tengah terhadap teks di kanannya.
+- **Execution Mode**: Surgical UI & validation update (`ponytail`).
+- **Specifications & Design References Consulted**: `src/sections/certificate/CertificateSection.vue`, `src/pages/admin/AdminCertificates.vue`, screenshot `media_1798298021571_f12ff0e3.png`.
+- **Work Actually Completed**:
+  - Updated `src/sections/certificate/CertificateSection.vue`: mengurangi `.certificate-card` padding vertikal 30% (`1.5rem 1.8rem` -> `1.05rem 1.8rem`), mengecilkan `.card-thumbnail` (`110px` -> `92px`, tetap `align-items: center` di `.card-header`), dan menambahkan `-webkit-line-clamp: 2` / `line-clamp: 2` pada `.info-description`.
+  - Updated `src/pages/admin/AdminCertificates.vue`: menurunkan batas input deskripsi dari `355` menjadi `160` karakter (`maxlength="160"`, counter `X / 160`, `near-limit` `>= 140`, dan `.slice(0, 160)` saat insert/update).
+- **Files Modified**: `src/sections/certificate/CertificateSection.vue`, `src/pages/admin/AdminCertificates.vue`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Validation Performed (After Final Edit)**:
+  - `npm run build` (`vue-tsc && vite build`) — **PASS** (`2.56s`).
+  - `node tests/admin-32kpi-ui-runtime.mjs` — **PASS**.
+- **Current Project Status**: Pembaruan ukuran card sertifikat & pengaman batas deskripsi Admin selesai dan lulus build + uji UI Admin.
+- **Next Required Step**: Pengguna refresh browser (`localhost:5173`) dan memeriksa tampilan card sertifikat.

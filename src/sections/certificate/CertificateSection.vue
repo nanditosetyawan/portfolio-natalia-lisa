@@ -822,7 +822,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   border-radius: 20px; /* Large rounded corners */
-  padding: 1.5rem 1.8rem;
+  padding: 1.05rem 1.8rem;
   gap: 0;
   /* Soft outer shadow + subtle inner highlight */
   box-shadow: 
@@ -851,8 +851,8 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 .card-thumbnail {
-  width: 110px;
-  height: 110px;
+  width: 92px;
+  height: 92px;
   aspect-ratio: 1 / 1;
   background-color: #B5ABA0; /* Taupe / warm gray */
   border-radius: 12px;
@@ -931,6 +931,13 @@ onBeforeUnmount(() => {
   font-style: inherit;
   letter-spacing: inherit;
   text-shadow: inherit;
+}
+.info-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 /* Typography now driven from vConfig via inline :style */
 /* --- Region 3: Action Arrow Button --- */
