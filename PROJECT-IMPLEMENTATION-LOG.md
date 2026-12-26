@@ -1160,3 +1160,139 @@
 - **Errors Encountered**: Tidak ada setelah pemulihan `return { ... }` pada `certAAudit`.
 - **Current Project Status**: File aplikasi dan file tes di disk konsisten dan lolos seluruh verifikasi; jika dialog VS Code masih terbuka di layar pengguna, cukup ditutup / `File: Revert File` karena agen tidak memiliki akses GUI untuk menekan tombol dialog tab IDE.
 - **Next Required Step**: Tutup/revert tab IDE jika popup tab lama masih terbuka (jangan Overwrite), lalu konfirmasi langkah selanjutnya.
+
+
+---
+
+## Request #388
+
+- **Date/Time**: 2026-12-27T01:36:00+07:00
+- **User Instruction**: Mengubah label area Experience di Editor menjadi `Area 1`/`2`/`3` dengan background dark glass (`rgba(24, 18, 16, 0.72)` + blur), mengubah teks batas scroll GSAP menjadi `'Hindari area ini'`, serta menggeser turun kanvas preview di `AdminEdit.vue` agar tidak tertimpa toolbar atas (`Editing...`, `Zoom Fit`, `Elements`, `LIVE EDITOR PREVIEW`) saat posisi scroll paling atas.
+- **Execution Mode**: Edit terarah + build & verifikasi visual headless Chrome (`ponytail`, `agy-fast`).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `media_1798309701670_60af4753.png`, `media_1798309791893_50a9d315.jpg`, `src/sections/experience/ExperienceSection.vue`, `src/pages/admin/AdminEdit.vue`.
+- **Work Actually Completed**:
+  - `src/sections/experience/ExperienceSection.vue`: Mengubah `.exp-zone-badge` menjadi `Area {{ i + 1 }}` dengan background dark glass (`rgba(24, 18, 16, 0.72)`, `backdrop-filter: blur(8px)`, border `rgba(255, 255, 255, 0.16)`, teks `#FFFFFF`) serta `.exp-zone-seam-warning` menjadi `Hindari area ini`.
+  - `src/pages/admin/AdminEdit.vue`: Menaikkan margin atas `.preview-frame` dari `1.5rem` menjadi `3.35rem` (`margin: 3.35rem auto 7rem;`) agar seluruh header kanvas preview berada bersih di bawah toolbar atas saat posisi scroll teratas.
+- **Files Created / Deleted**: Tidak ada.
+- **Files Modified**: `src/sections/experience/ExperienceSection.vue`, `src/pages/admin/AdminEdit.vue`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Files Protected**: `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: PASS (`0` error).
+  - `npm run build`: PASS (`built in 2.78s`).
+  - Headless Chrome visual QA (`editor-top-clearance.png` & `editor-exp-guides.png`): PASS (toolbar atas tidak menimpa kanvas merah; badge `Area 1`/`2`/`3` dark glass & label `Hindari area ini` tampil rapi).
+  - `git diff --check src/`: PASS.
+- **Errors Encountered**: Tidak ada.
+- **Current Project Status**: Selesai dan terverifikasi; siap di-commit.
+- **Next Required Step**: Commit perubahan atau lanjut pengecekan manual di browser.
+
+
+---
+
+## Request #389
+
+- **Date/Time**: 2026-12-27T01:58:00+07:00
+- **User Instruction**: Menanyakan penyebab elemen dekorasi DNA yang ditaruh di antara dua area Experience pada Editor bergeser naik jauh hingga menabrak judul `"Experience"` saat di-publish (`media_1798311314458_ca15ff84.png` vs `media_1798311348965_6aeec799.png`).
+- **Execution Mode**: Read-only diagnosis (kode & live Supabase `public.site_revisions` `revision_number = 17` / `15`).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `src/runtime/dynamicInstanceRuntime.ts`, `src/sections/experience/ExperienceSection.vue`, `public.site_revisions` (`experience-decor-ee21c9f7-32d3-479b-9e99-66499f1398e3`).
+- **Work Actually Completed**:
+  - Memeriksa koordinat tersimpan pada snapshot `revision_number = 17` (Published): DNA Helix berada di `y = 612.783`, `height = 240` (`centerY = 732.783`), tepat melintasi batas `168 + 540 = 708px` antara Card 1 dan Card 2.
+  - Mengidentifikasi 2 penyebab pergeseran di `resolveExperienceElementSlot` / `applyExperienceStickyDecorations` (`src/runtime/dynamicInstanceRuntime.ts:105-169`):
+    1. Titik tengah DNA (`732.783 > 708`) terikat ke `cardIndex = 1` (Card 2) dengan `offsetFromNaturalCenter = -245.2px` (jauh di atas pusat Card 2), sehingga di mode sticky GSAP (`stickyCardCenter ≈ 445`, `cardOffsetScale ≈ 0.80`) koordinatnya terproyeksi naik ke `y ≈ 129px` dan menabrak judul `"Experience"`.
+    2. Konstanta statis `EXPERIENCE_EDITOR_TITLE_HEIGHT = 168` dan `EXPERIENCE_EDITOR_CARD_HEIGHT = 540` di Editor (`padding: 3.5rem`) tidak sejajar dengan zona konten Published (`paddingTop ≈ 192px` di bawah judul `"Experience"`), serta tidak membatasi batas atas kartu agar elemen area kartu tidak masuk ke area judul.
+- **Files Created / Modified**: Log diperbarui (`PROJECT-IMPLEMENTATION-LOG.md`); `0` perubahan kode aplikasi.
+- **Files Protected**: `src/*`, `tests/*`, `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Current Project Status**: Akar masalah teridentifikasi jelas; siap memperbaiki pemetaan koordinat & opsi perilaku dekorasi antar-area bila disetujui user.
+- **Next Required Step**: Konfirmasi user apakah DNA tetap mengikuti salah satu Card (dengan batas aman agar tidak naik menimpa `"Experience"` + akurasi posisi 1:1 Editor->Published) atau dibuat diam/mengikuti aturan tertentu.
+
+
+---
+
+## Request #390
+
+- **Date/Time**: 2026-12-27T02:13:00+07:00
+- **User Instruction**: Memperbaiki koordinat dan pemotongan dekorasi/elemen Experience di batas `"Hindari area ini"` agar saat di-publish posisi sesuai Editor (tidak melonjak menabrak judul `"Experience"`), serta bila elemen diletakkan menempel/melintasi garis pemisah antar-kartu, tiap kartu (`Card i` sisi bawah dan `Card i+1` sisi atas) memotong bagiannya masing-masing secara rapi (`clip-path`).
+- **Execution Mode**: Perbaikan terarah (`ponytail`, `agy-fast`) + verifikasi runtime & visual headless Chrome (`AGENTS.md §7`).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `src/runtime/dynamicInstanceRuntime.ts`, `src/sections/experience/ExperienceSection.vue`, `media_1798311314458_ca15ff84.png`, `media_1798311348965_6aeec799.png`.
+- **Work Actually Completed**:
+  - `src/runtime/dynamicInstanceRuntime.ts`:
+    - Menyelaraskan `EXPERIENCE_EDITOR_TITLE_HEIGHT` dari `168` menjadi `196` agar sama dengan tinggi terukur `.experience-title` di Editor & Guest (`196px`), serta menambahkan `EXPERIENCE_CARD_0_TOP_SAFE_Y = 140`.
+    - Mengganti pemetaan slot tunggal `resolveExperienceElementSlot` menjadi `resolveExperienceElementSlots(element, cardCount, isDecoration)` yang mengumpulkan semua `cardIndex` kartu (`[196 + i*540, 196 + (i+1)*540]`) yang bersinggungan dengan elemen/dekorasi.
+    - Memperbarui `applyExperienceStickyDecorations` dan `clearExperienceStickyDecorations` untuk memilih slot dengan visibilitas (`alpha`) tertinggi saat transisi GSAP dan menerapkan `clipPath` horizontal (`inset(clipTop 0px clipBottom 0px)` atau kosong `''`) agar elemen yang melintasi batas kartu terpotong rapi di sisi bawah `Card i` dan sisi atas `Card i+1` tanpa naik menutupi judul `"Experience"`.
+  - `src/sections/experience/ExperienceSection.vue`:
+    - Memperbarui skala `cardOffsetScale` di `syncStageClipAndDecor` dari `contentHeight / 672` menjadi `Math.min(1.15, Math.max(0.6, contentHeight / 540))` agar proyeksi offset Y di GSAP sticky selaras 1:1 dengan tinggi kartu Editor (`540px`).
+- **Files Created / Deleted**: Tidak ada file repo yang dibuat/dihapus; direktori QA sementara di `$env:TEMP` dibersihkan setelah inspeksi.
+- **Files Modified**: `src/runtime/dynamicInstanceRuntime.ts`, `src/sections/experience/ExperienceSection.vue`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Files Protected**: `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: PASS (`0` error).
+  - `npm run build`: PASS (`built in 2.54s`).
+  - `node tests/decoration-instances-unit.mjs`: PASS (`176 assertions passed`).
+  - `node tests/experience-gsap-snap-runtime.mjs`: PASS (`status: "PASS"`, `stops: [0,1,2,3,1,3,2,1,0,1,1]`).
+  - Visual & DOM QA headless Chrome (`1440×900` dengan 5 dekorasi uji termasuk DNA Helix `y=612.783, h=240`, Ribbon Medal `y=1192.608, h=150`, Syringe Line `y=180.609, h=72`, Crosshair `y=1742.74, h=160`, dan Sparkle interior `Card 3`): PASS (`DNA` terpotong rapi `inset(0px 0px 116.81px)` di bawah `Card 1` dan `inset(123.19px 0px 0px)` di atas `Card 2` di bawah judul `"Experience"`; `Medal` terpotong rapi `inset(0px 0px 66.67px)` di bawah `Card 2` dan `inset(83.33px 0px 0px)` di atas `Card 3`).
+  - `git diff --check src/`: PASS (`exit code 0`).
+- **Errors Encountered**: Tidak ada error tersisa; direktori sementara `portfolio-exp-dna-qa` dan `exp-gsap-qa-verify` di `%TEMP%` telah dihapus.
+- **Current Project Status**: Selesai, teruji secara fungsional dan visual tanpa perubahan skema DB.
+- **Next Required Step**: Siap di-commit dan dites ulang langsung oleh user pada halaman Editor / Published.
+
+
+---
+
+## Request #391
+
+- **Date/Time**: 2026-12-27T02:18:00+07:00
+- **User Instruction**: Memeriksa mengapa ikon dekorasi Ribbon Medal di Experience 3 terlihat terpotong di bawah judul `"Experience"` pada tampilan tamu (`media_1798312467671_84dd45bb.png`), memastikan apakah judul `"Experience"` memiliki background box, serta memverifikasi dekorasi kiri atas, kanan atas, dan kanan bawah agar tetap murni elemen/teks tanpa background.
+- **Execution Mode**: Read-only inspection (`agy-fast`, `AGENTS.md §25`).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `media_1798312467671_84dd45bb.png`, `src/sections/experience/ExperienceSection.vue`, `src/runtime/dynamicInstanceRuntime.ts`, `src/styles/main.css`, `src/editor/decorationCatalog.ts`, `src/assets/decorations/medal-star.svg`, `syringe-illustrated.svg`, `dot-grid.svg`, `ecg-wave.svg`, `src/runtime/publishedSnapshotDom.ts`.
+- **Work Actually Completed**:
+  - Memverifikasi `.experience-title` ([ExperienceSection.vue](file:///d:/DITO/portfolio_natalia/portfolio-project/src/sections/experience/ExperienceSection.vue#L90-L101), [L770-L781](file:///d:/DITO/portfolio_natalia/portfolio-project/src/sections/experience/ExperienceSection.vue#L770-L781)): murni teks HTML (`z-index: 10`), tanpa properti `background`/`background-color` (transparan sepenuhnya).
+  - Memverifikasi 4 dekorasi bawaan Experience ([decorationCatalog.ts](file:///d:/DITO/portfolio_natalia/portfolio-project/src/editor/decorationCatalog.ts#L204-L207), [dynamicInstanceRuntime.ts](file:///d:/DITO/portfolio_natalia/portfolio-project/src/runtime/dynamicInstanceRuntime.ts#L509-L518), [main.css](file:///d:/DITO/portfolio_natalia/portfolio-project/src/styles/main.css#L208-L230)):
+    - Kiri atas (`decor-experience-syringe` / `syringe-illustrated.svg`): SVG murni tanpa background box (`element.style.backgroundColor = ''`).
+    - Kanan atas (`decor-experience-dots` / `dot-grid.svg`): SVG kumpulan `<circle>` tanpa background.
+    - Kanan bawah (`decor-experience-ecg` / `ecg-wave.svg` + `decor-experience-circle` / `soft-circle`): garis ECG SVG `fill="none"` tanpa background; `soft-circle` berbentuk lingkaran penuh (`border-radius: 50%`) transparan sesuai desain.
+  - Mengonfirmasi penyebab terpotongnya Ribbon Medal (`medal-star.svg`) di Experience 3 (`media_1798312467671_84dd45bb.png`): berasal dari `clip-path: inset(clipTop 0px 0px 0px)` pada `applyExperienceStickyDecorations` (`dynamicInstanceRuntime.ts:194-204`) karena Ribbon Medal berada melintasi batas antar-kartu (`y = 1192.608`, batas Card 2/3 di `1276px`), sehingga paruh atasnya dipotong di sisi atas Card 3 (`~192px`) bukan tertutup oleh background judul `"Experience"`.
+- **Files Created / Deleted**: Tidak ada.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` (1 entri log; `0` perubahan pada kode aplikasi).
+- **Files Protected**: `src/*`, `tests/*`, `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Validation Performed**: Inspeksi kode sumber & stylesheet statis; tidak menjalankan mutasi kode maupun test suite karena permintaan bersifat read-only.
+- **Errors Encountered**: Tidak ada.
+- **Current Project Status**: Terjawab; tidak ada background tak diinginkan pada judul `"Experience"` maupun dekorasi pojok.
+- **Next Required Step**: Jika ingin ikon Ribbon Medal tampil utuh tanpa terpotong di Card 3, geser posisinya ke dalam `Area 3` (menjauhi garis `"Hindari area ini"`), atau konfirmasi bila ingin aturan potong-setengah di batas kartu diubah.
+
+
+---
+
+## Request #392
+
+- **Date/Time**: 2026-12-27T02:23:00+07:00
+- **User Instruction**: Menanyakan bagaimana hasilnya bila pemotongan `clip-path: inset(clipTop 0px 0px 0px)` pada `applyExperienceStickyDecorations` dihilangkan, dikaitkan dengan keinginan agar elemen di antara Area 1 dan Area 2 tampil setengah di Area 1 dan setengah di Area 2.
+- **Execution Mode**: Read-only explanation / architectural Q&A (`AGENTS.md §25`).
+- **Specifications & Design References Consulted**: `src/runtime/dynamicInstanceRuntime.ts` (`applyExperienceStickyDecorations`, `EXPERIENCE_EDITOR_TITLE_HEIGHT = 196`, `EXPERIENCE_EDITOR_CARD_HEIGHT = 540`), `PROJECT-IMPLEMENTATION-LOG.md` (Request #390–#391).
+- **Work Actually Completed**:
+  - Menjelaskan peran `clip-path: inset(clipTop 0px clipBottom 0px)` sebagai mekanisme yang memang menghasilkan tampilan setengah-di-Area-i dan setengah-di-Area-(i+1) pada satu elemen DOM dekorasi/konten.
+  - Menjelaskan konsekuensi bila `clip-path` dihapus (elemen tampil 100% utuh di kedua stop dan bagian atas elemen perbatasan kembali naik menabrak judul `"Experience"` seperti sebelum perbaikan Request #390), serta mengklarifikasi bahwa Ribbon Medal yang terpotong pada Experience 3 terjadi karena posisinya pada `revision_number = 17` (`y = 1192.608, h = 150`) melintasi garis batas Area 2 / Area 3 (`1276px`).
+- **Files Created / Deleted**: Tidak ada.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` (1 entri log; `0` perubahan kode aplikasi).
+- **Files Protected**: `src/*`, `tests/*`, `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Validation Performed**: Evaluasi konseptual & logika kode terhadap implementasi `applyExperienceStickyDecorations` yang telah terverifikasi pada Request #390; tidak ada perubahan kode.
+- **Errors Encountered**: Tidak ada.
+- **Current Project Status**: Menunggu konfirmasi user apakah mempertahankan perilaku potong-setengah (`clip-path`) saat ini (cukup geser Ribbon Medal ke dalam Area 3 bila ingin utuh) atau menginginkan perilaku alternatif tanpa pemotongan.
+- **Next Required Step**: Konfirmasi user bila ada perubahan perilaku yang diinginkan.
+
+
+---
+
+## Request #393
+
+- **Date/Time**: 2026-12-27T02:24:00+07:00
+- **User Instruction**: Mengonfirmasi untuk mempertahankan perilaku potong-setengah (`clip-path`) Experience yang ada saat ini ("yaudh biarin aja dh").
+- **Execution Mode**: User decision confirmation (`AGENTS.md §6`, `AGENTS.md §37`).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir, Request #390–#392).
+- **Work Actually Completed**:
+  - Mencatat persetujuan final user untuk mempertahankan implementasi `clip-path` perbatasan antar-kartu Experience (`applyExperienceStickyDecorations` di `src/runtime/dynamicInstanceRuntime.ts`) tanpa mengubah kode aplikasi.
+- **Files Created / Deleted**: Tidak ada.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` (1 entri log keputusan; `0` perubahan kode aplikasi).
+- **Files Protected**: `src/*`, `tests/*`, `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Validation Performed**: Tidak diperlukan perubahan kode maupun eksekusi ulang test (kode identik dengan status lolos penuh pada Request #390).
+- **Errors Encountered**: Tidak ada.
+- **Current Project Status**: Implementasi Experience (koordinat 1:1 & pemotongan batas kartu) disetujui final; perubahan di working tree siap untuk di-commit.
+- **Next Required Step**: Commit perubahan atau lanjut ke tugas berikutnya sesuai arahan user.

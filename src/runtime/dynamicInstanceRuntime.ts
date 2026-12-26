@@ -87,9 +87,10 @@ const FROZEN_EXPERIENCE_SEED_IDS = new Set([
   'decor-experience-dots',
   'decor-experience-circle'
 ])
-const EXPERIENCE_EDITOR_TITLE_HEIGHT = 168
+const EXPERIENCE_EDITOR_TITLE_HEIGHT = 196
 const EXPERIENCE_EDITOR_CARD_HEIGHT = 540
 const EXPERIENCE_FROZEN_REF_HEIGHT = 900
+const EXPERIENCE_CARD_0_TOP_SAFE_Y = 140
 const decorationScaleObservers = new WeakMap<HTMLElement, ResizeObserver>()
 
 function parsePixelMetric(value: number | string | undefined, fallback: number): number {
@@ -106,25 +107,43 @@ interface ExperienceCardDecorationSlot {
   offsetFromNaturalCenter: number
 }
 
-function resolveExperienceElementSlot(
+function resolveExperienceElementSlots(
   element: HTMLElement,
   cardCount: number,
   isDecoration: boolean
-): ExperienceCardDecorationSlot | null {
-  if (cardCount <= 0) return null
+): ExperienceCardDecorationSlot[] {
+  if (cardCount <= 0) return []
   const baseY = Number(isDecoration ? element.dataset.decorBaseY : element.dataset.instanceBaseY)
   const baseH = Number(isDecoration ? element.dataset.decorBaseH : element.dataset.instanceBaseH)
-  if (!Number.isFinite(baseY) || !Number.isFinite(baseH)) return null
+  if (!Number.isFinite(baseY) || !Number.isFinite(baseH)) return []
   const id = element.dataset.snapshotInstanceId ?? ''
-  if (isDecoration && FROZEN_EXPERIENCE_SEED_IDS.has(id) && baseY <= 920) return null
-  const centerY = baseY + baseH / 2
-  if (isDecoration && centerY < 160) return null
-  const cardIndex = Math.max(0, Math.min(cardCount - 1, Math.floor((centerY - EXPERIENCE_EDITOR_TITLE_HEIGHT) / EXPERIENCE_EDITOR_CARD_HEIGHT)))
-  const naturalCenterY = EXPERIENCE_EDITOR_TITLE_HEIGHT + (cardIndex + 0.5) * EXPERIENCE_EDITOR_CARD_HEIGHT
-  return {
-    cardIndex,
-    offsetFromNaturalCenter: centerY - naturalCenterY
+  if (isDecoration && FROZEN_EXPERIENCE_SEED_IDS.has(id) && baseY <= 920) return []
+  const elTop = baseY
+  const elBottom = baseY + Math.max(1, baseH)
+  // Keep decorations placed purely inside the top Experience title bar pinned statically
+  if (isDecoration && elBottom <= EXPERIENCE_EDITOR_TITLE_HEIGHT) return []
+
+  const slots: ExperienceCardDecorationSlot[] = []
+  for (let cardIndex = 0; cardIndex < cardCount; cardIndex += 1) {
+    const cardTop = EXPERIENCE_EDITOR_TITLE_HEIGHT + cardIndex * EXPERIENCE_EDITOR_CARD_HEIGHT
+    const cardBottom = cardTop + EXPERIENCE_EDITOR_CARD_HEIGHT
+    if (elBottom > cardTop && elTop < cardBottom) {
+      const naturalCenterY = cardTop + 0.5 * EXPERIENCE_EDITOR_CARD_HEIGHT
+      slots.push({
+        cardIndex,
+        offsetFromNaturalCenter: (baseY + baseH / 2) - naturalCenterY
+      })
+    }
   }
+  if (slots.length > 0) return slots
+
+  // Below last card (or edge-case overflow): bind to nearest boundary card
+  const fallbackIndex = elBottom <= EXPERIENCE_EDITOR_TITLE_HEIGHT ? 0 : cardCount - 1
+  const naturalCenterY = EXPERIENCE_EDITOR_TITLE_HEIGHT + (fallbackIndex + 0.5) * EXPERIENCE_EDITOR_CARD_HEIGHT
+  return [{
+    cardIndex: fallbackIndex,
+    offsetFromNaturalCenter: (baseY + baseH / 2) - naturalCenterY
+  }]
 }
 
 function isStickyDesktopExperienceHost(host: HTMLElement): boolean {
@@ -143,28 +162,52 @@ export function applyExperienceStickyDecorations(
 ): void {
   if (section.closest('[data-editor-mode="true"]') || section.classList.contains('is-editor-preview') || section.classList.contains('is-touch-natural-flow')) return
   const stageSlidePx = Math.round(Math.max(44, Math.min(84, stickyHeight * 0.085)))
+  const halfCardVisual = 0.5 * EXPERIENCE_EDITOR_CARD_HEIGHT * cardOffsetScale
 
   const syncLayer = (selector: string, isDecoration: boolean) => {
     const layer = section.querySelector<HTMLElement>(selector)
     if (!layer) return
     for (const child of layer.children) {
       if (!(child instanceof HTMLElement) || !child.dataset.snapshotInstanceId) continue
-      const slot = resolveExperienceElementSlot(child, cardCount, isDecoration)
-      if (!slot) {
+      const slots = resolveExperienceElementSlots(child, cardCount, isDecoration)
+      if (!slots.length) {
         delete child.dataset.decorCardTracked
+        child.style.clipPath = ''
         continue
       }
       child.dataset.decorCardTracked = 'true'
       const xRaw = Number(isDecoration ? (child.dataset.decorScaledX ?? child.dataset.decorBaseX) : child.dataset.instanceBaseX)
       const x = Number.isFinite(xRaw) ? xRaw : 0
       const baseH = Number.parseFloat(child.style.height) || Number(isDecoration ? child.dataset.decorBaseH : child.dataset.instanceBaseH) || 0
-      const delta = progress - slot.cardIndex
-      const alpha = delta >= 0 ? Math.max(0, 1 - delta / 0.42) : Math.max(0, 1 - (-delta) / 0.56)
-      const slideY = -Math.max(-1, Math.min(1, delta)) * stageSlidePx
-      const stickyY = stickyCardCenter + slot.offsetFromNaturalCenter * cardOffsetScale - baseH / 2 + slideY
+
+      // When an element spans across a seam (Card i bottom & Card i+1 top), show the slice matching the active/brightest card
+      let chosen = slots[0]!
+      let chosenAlpha = -1
+      let chosenDelta = 0
+      for (const slot of slots) {
+        const delta = progress - slot.cardIndex
+        const alpha = delta >= 0 ? Math.max(0, 1 - delta / 0.42) : Math.max(0, 1 - (-delta) / 0.56)
+        if (alpha > chosenAlpha) {
+          chosen = slot
+          chosenAlpha = alpha
+          chosenDelta = delta
+        }
+      }
+
+      const slideY = -Math.max(-1, Math.min(1, chosenDelta)) * stageSlidePx
+      const stickyY = stickyCardCenter + chosen.offsetFromNaturalCenter * cardOffsetScale - baseH / 2 + slideY
+      const cardFrameTop = stickyCardCenter - halfCardVisual + slideY
+      const cardFrameBottom = stickyCardCenter + halfCardVisual + slideY
+      const topLimit = chosen.cardIndex === 0 ? (EXPERIENCE_CARD_0_TOP_SAFE_Y + slideY) : cardFrameTop
+      const clipTop = chosen.cardIndex > 0 || slots.length > 1 ? Math.max(0, topLimit - stickyY) : 0
+      const clipBottom = chosen.cardIndex < cardCount - 1 ? Math.max(0, (stickyY + baseH) - cardFrameBottom) : 0
+
       const baseOpacity = Number(child.dataset.instanceBaseOpacity ?? 1)
-      const effectiveAlpha = Number(((Number.isFinite(baseOpacity) ? baseOpacity : 1) * alpha).toFixed(3))
+      const effectiveAlpha = Number(((Number.isFinite(baseOpacity) ? baseOpacity : 1) * chosenAlpha).toFixed(3))
       child.style.translate = `${x}px ${Number(stickyY.toFixed(2))}px`
+      child.style.clipPath = clipTop > 0.5 || clipBottom > 0.5
+        ? `inset(${clipTop.toFixed(2)}px 0px ${clipBottom.toFixed(2)}px 0px)`
+        : ''
       child.style.opacity = String(effectiveAlpha)
       child.style.visibility = effectiveAlpha <= 0.01 ? 'hidden' : 'visible'
       child.style.pointerEvents = !isDecoration && effectiveAlpha > 0.1 ? 'auto' : 'none'
@@ -183,6 +226,7 @@ export function clearExperienceStickyDecorations(section: HTMLElement): void {
     for (const child of layer.children) {
       if (child instanceof HTMLElement && child.dataset.decorCardTracked) {
         delete child.dataset.decorCardTracked
+        child.style.clipPath = ''
         child.style.opacity = child.dataset.instanceBaseOpacity ?? ''
         child.style.visibility = ''
         child.style.pointerEvents = selector.includes('decoration') ? 'none' : 'auto'
@@ -232,7 +276,7 @@ function syncDecorationScale(layer: HTMLElement): void {
     const nextW = isIdentity ? baseW : Number((baseW * sizeScale).toFixed(2))
     const nextH = isIdentity ? baseH : Number((baseH * sizeScale).toFixed(2))
     const nextX = isIdentity ? baseX : Number(((baseX + baseW / 2) * sx - nextW / 2).toFixed(2))
-    const isCardTracked = stickyExp && Boolean(resolveExperienceElementSlot(child, cardCount, true))
+    const isCardTracked = stickyExp && resolveExperienceElementSlots(child, cardCount, true).length > 0
     const effectiveSy = stickyExp && !isCardTracked ? frozenSy : sy
     const nextY = (Math.abs(effectiveSy - 1) < 0.002 && isIdentity)
       ? baseY

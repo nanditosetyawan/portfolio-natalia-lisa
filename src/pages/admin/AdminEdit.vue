@@ -6179,7 +6179,7 @@ function cancelLibrarySwitch(): void {
 .editor-recovery p { margin: 0 0 .35rem; }.editor-recovery small { display: block; margin-bottom: .75rem; }.editor-recovery button { border: 1px solid #e8ded0; border-radius: 10px; padding: .6rem 1rem; background: #fff5eb; color: #5a3e35; cursor: pointer; }
 .canvas-label { position: absolute; z-index: 1000; top: .75rem; right: 1rem; padding: .35rem .55rem; border-radius: 999px; background: rgba(35,28,25,.78); color: #fff; font: 600 .68rem/1 system-ui; letter-spacing: .08em; }
 .canvas-scroll { width: 100%; height: calc(100% - 2.2rem); min-width: 0; min-height: 0; overflow-x: auto; overflow-y: auto; touch-action: pan-x pan-y; background: #fff; scrollbar-gutter: stable; }.canvas-scroll.is-panning,.canvas-scroll.is-panning :deep(*) { cursor: grabbing !important; user-select: none !important; }
-.preview-frame { position: relative; margin: 1.5rem auto 7rem; background: #fff; box-shadow: 0 1rem 2rem rgba(73,54,47,.12); }
+.preview-frame { position: relative; margin: 3.35rem auto 7rem; background: #fff; box-shadow: 0 1rem 2rem rgba(73,54,47,.12); }
 .preview-stage { position: relative; transform-origin: top left; }
 .editor-selection-box { position: absolute; z-index: 1499; pointer-events: none; box-sizing: border-box; outline: var(--selection-border, 2px) solid rgba(184,91,105,.78); outline-offset: 0; }
 .editor-selection-box.is-primary { outline-width: var(--selection-primary-border, 2.8px); outline-color: rgba(184,91,105,.98); }

@@ -132,10 +132,10 @@
           <!-- Editor-only safe zone & GSAP boundary guide so placed elements stay inside a single stop -->
           <div v-if="isEditorMode" class="exp-editor-zone-guide" aria-hidden="true">
             <span class="exp-zone-badge">
-              Area Experience {{ i + 1 }} · {{ item.title }}
+              Area {{ i + 1 }}
             </span>
             <span v-if="i < items.length - 1" class="exp-zone-seam-warning">
-              Batas scroll GSAP Experience {{ i + 1 }} / {{ i + 2 }} — hindari menaruh elemen di garis ini
+              Hindari area ini
             </span>
           </div>
           <!-- Text block — independent drag group; its 3 children style independently -->
@@ -329,7 +329,7 @@ function syncStageClipAndDecor(progress: number): void {
   const paddingBottom = cardStyle ? (Number.parseFloat(cardStyle.paddingBottom) || 36) : 36
   const contentHeight = Math.max(240, cardHeight - paddingTop - paddingBottom)
   const stickyCardCenter = paddingTop + contentHeight / 2
-  const cardOffsetScale = Math.min(1.05, Math.max(0.6, contentHeight / 672))
+  const cardOffsetScale = Math.min(1.15, Math.max(0.6, contentHeight / 540))
 
   if (cardsViewportRef.value) {
     // Keep inset(0px) across scroll & stops so rotated polaroid drop shadows never flash cut horizontally
@@ -707,9 +707,11 @@ onUnmounted(() => {
   max-width: calc(100% - 28px);
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(141, 54, 58, 0.28);
-  color: #8D363A;
+  background: rgba(24, 18, 16, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 12px;
   font-weight: 700;
