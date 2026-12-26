@@ -11,9 +11,11 @@ import {
   FavoriteLimitError,
   type SaveDraftResult
 } from '../../repositories/editorRevisionRepository'
+import { useEditorStore } from '../../stores/editor'
 import DraftLibraryCard from './components/DraftLibraryCard.vue'
 
 const router = useRouter()
+const editor = useEditorStore()
 const drafts = ref<SaveDraftResult[]>([])
 const favorites = ref(new Set<string>())
 const loading = ref(true)
@@ -98,6 +100,31 @@ async function deleteDraft(item: SaveDraftResult): Promise<void> {
   }
 }
 
+async function renameDraft(item: SaveDraftResult, draftName: string | null): Promise<void> {
+  pendingId.value = item.revision.id
+  errorMessage.value = ''
+  try {
+    const saved = await editorDraftRepository.renameDraft({
+      draftRevisionId: item.revision.id,
+      draftName,
+      expectedDraftLockVersion: item.revision.lock_version
+    })
+    drafts.value = drafts.value.map((candidate) => (
+      candidate.revision.id === saved.revision.id ? saved : candidate
+    ))
+    if (editor.draftRevisionId === saved.revision.id) {
+      editor.draftName = saved.revision.draft_name ?? null
+      editor.draftLockVersion = saved.revision.lock_version
+    }
+    productFeedback.success('Nama draft diperbarui', saved.revision.draft_name || `Draft #${saved.revision.revision_number}`)
+  } catch (error) {
+    errorMessage.value = normalizeError(error, 'Nama draft gagal diperbarui.')
+    productFeedback.error('Gagal ubah nama draft', errorMessage.value)
+  } finally {
+    pendingId.value = null
+  }
+}
+
 onMounted(() => void load())
 </script>
 
@@ -142,6 +169,7 @@ onMounted(() => void load())
         @open="openDraft(item.revision.id)"
         @favorite="void toggleFavorite(item)"
         @delete="void deleteDraft(item)"
+        @rename="void renameDraft(item, $event)"
       />
     </div>
   </section>

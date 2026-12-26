@@ -26,6 +26,9 @@ const props = defineProps<{ editorPreview?: boolean }>()
 const site = useSiteStore()
 const isTouchDesktopMode = provideTouchDesktopMode(!props.editorPreview)
 const runtimeRoot = ref<HTMLElement | null>(null)
+const guestStageScale = ref(1)
+const guestExpStageScale = ref(1)
+const isStageScaled = ref(false)
 const heroImageSource = computed(() => site.mediaSourceForUsage(site.current.content.profile.mediaUsageId))
 let unsubscribeRuntimeInvalidation: (() => void) | null = null
 let appliedRuntimeBreakpoint: ResponsiveBreakpoint | null = null
@@ -39,6 +42,43 @@ function isCompactMobileViewport(width: number): boolean {
   if (isTouchDesktopMode.value) return false
   return width <= 767 || (evaluateIsTouchDevice() && window.innerHeight <= 500)
 }
+
+function updateGuestStageScale(): void {
+  if (props.editorPreview || typeof window === 'undefined' || typeof document === 'undefined') {
+    isStageScaled.value = false
+    guestStageScale.value = 1
+    guestExpStageScale.value = 1
+    return
+  }
+  const clientWidth = document.documentElement.clientWidth || window.innerWidth
+  const clientHeight = window.innerHeight || document.documentElement.clientHeight || 760
+  const checkWidth = resolveBreakpointWidth(document.documentElement) || clientWidth
+  if (isCompactMobileViewport(checkWidth)) {
+    isStageScaled.value = false
+    guestStageScale.value = 1
+    guestExpStageScale.value = 1
+    return
+  }
+  const widthZoom = isTouchDesktopMode.value ? 1 : Number((clientWidth / 1440).toFixed(6))
+  const expZoom = isTouchDesktopMode.value
+    ? 1
+    : Number(Math.min(clientWidth / 1440, clientHeight / 760).toFixed(6))
+  isStageScaled.value = true
+  guestStageScale.value = widthZoom > 0 ? widthZoom : 1
+  guestExpStageScale.value = expZoom > 0 ? expZoom : 1
+}
+
+const guestStageStyle = computed(() => (
+  isStageScaled.value
+    ? {
+        '--guest-stage-zoom': String(guestStageScale.value),
+        '--exp-stage-zoom': String(guestExpStageScale.value),
+        '--guest-vh': '760px',
+        '--guest-vh-unit': '7.6px',
+        '--guest-vw-unit': '14.4px'
+      }
+    : {}
+))
 
 function applyMobileGeometryGuard(root: HTMLElement, snapshot: EditorSnapshot): void {
   const width = root.clientWidth || window.innerWidth
@@ -83,6 +123,7 @@ if (parentDomReapply) {
 }
 
 async function applyPublishedStyles(): Promise<void> {
+  updateGuestStageScale()
   await nextTick()
   if (!props.editorPreview && runtimeRoot.value && activeGuestEditorSnapshot.value) {
     const savedScrollY = window.scrollY
@@ -99,6 +140,7 @@ async function applyPublishedStyles(): Promise<void> {
 
 function handleRuntimeResize(): void {
   if (props.editorPreview || !runtimeRoot.value || !activeGuestEditorSnapshot.value) return
+  updateGuestStageScale()
   const width = resolveBreakpointWidth(runtimeRoot.value)
   const next = responsiveBreakpointForWidth(width)
   const nextMobileFlow = isCompactMobileViewport(width)
@@ -203,7 +245,8 @@ function handleMediaLoadError(event: Event): void {
     v-if="editorPreview || site.publishedRuntimeStatus === 'ready'"
     ref="runtimeRoot"
     class="guest-home"
-    :class="{ 'is-touch-desktop-mode': isTouchDesktopMode }"
+    :class="{ 'is-touch-desktop-mode': isTouchDesktopMode, 'is-stage-scaled': isStageScaled }"
+    :style="guestStageStyle"
     @load.capture="handleMediaLoad"
     @error.capture="handleMediaLoadError"
   >
@@ -245,4 +288,14 @@ function handleMediaLoadError(event: Event): void {
 .published-runtime-state p { margin: 0; }
 .published-runtime-kicker { color: #b85b69; font-size: .75rem; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
 .published-runtime-state button { justify-self: center; padding: .65rem 1.15rem; border: 1px solid #d7b9ae; border-radius: 999px; color: #5a3e35; background: #fffaf4; cursor: pointer; }
+</style>
+
+<style>
+/* Unscoped child rules so Vue scoped attribute rewriting never breaks CSS zoom on sections */
+.guest-home.is-stage-scaled > .portfolio-section,
+.guest-home.is-stage-scaled > section:not(#experience),
+.guest-home.is-stage-scaled > .education-global {
+  width: 1440px;
+  zoom: var(--guest-stage-zoom, 1);
+}
 </style>

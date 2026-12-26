@@ -17,6 +17,7 @@ export interface RevisionRecord {
   id: string
   revision_number: number
   lock_version: number
+  draft_name?: string | null
   status: RevisionStatus
   snapshot: EditorSnapshot
   base_revision_number: number | null
@@ -48,6 +49,12 @@ export interface SaveDraftInput {
   createNew?: boolean
 }
 
+export interface RenameDraftInput {
+  draftRevisionId: string
+  draftName: string | null
+  expectedDraftLockVersion?: number | null
+}
+
 export interface DraftMediaUploadResult extends DraftMediaReference {
   previewUrl: string
 }
@@ -62,6 +69,7 @@ export interface EditorDraftRepository {
   listDrafts(): Promise<SaveDraftResult[]>
   countDrafts(): Promise<number>
   saveDraft(input: SaveDraftInput): Promise<SaveDraftResult>
+  renameDraft(input: RenameDraftInput): Promise<SaveDraftResult>
   uploadDraftMedia(file: File, draftScope: string): Promise<DraftMediaUploadResult>
   getDraftMediaUrl(reference: DraftMediaReference): Promise<string>
   discardDraft(draftRevisionId?: string): Promise<void>
@@ -355,10 +363,33 @@ export class InMemoryEditorRevisionRepository implements EditorDraftRepository, 
     const now = new Date().toISOString()
     const revision: RevisionRecord = existing
       ? { ...existing, snapshot: withDraftMedia(normalizedSnapshot, input.mediaReferences), base_revision_number: input.expectedBaseRevision, lock_version: existing.lock_version + 1, updated_at: now }
-      : { id: `draft-${nextRevision(this.records)}`, revision_number: nextRevision(this.records), lock_version: 1, status: 'draft', snapshot: withDraftMedia(normalizedSnapshot, input.mediaReferences), base_revision_number: input.expectedBaseRevision, created_by: this.actorId, created_at: now, updated_at: now, published_at: null, source_draft_revision_id: null, published_by: null, publish_note: null, publication_kind: null, rollback_source_revision_id: null }
+      : { id: `draft-${nextRevision(this.records)}`, revision_number: nextRevision(this.records), lock_version: 1, draft_name: null, status: 'draft', snapshot: withDraftMedia(normalizedSnapshot, input.mediaReferences), base_revision_number: input.expectedBaseRevision, created_by: this.actorId, created_at: now, updated_at: now, published_at: null, source_draft_revision_id: null, published_by: null, publish_note: null, publication_kind: null, rollback_source_revision_id: null }
     this.records = [...this.records.filter((candidate) => candidate.id !== revision.id), revision]
     this.media.set(revision.id, clone(input.mediaReferences))
     return { revision: clone(revision), mediaReferences: clone(input.mediaReferences) }
+  }
+
+  async renameDraft(input: RenameDraftInput): Promise<SaveDraftResult> {
+    if (input.draftName !== null && /[\u0000-\u001F\u007F]/.test(input.draftName)) {
+      throw new Error('Draft name contains unsupported control characters.')
+    }
+    const normalizedName = input.draftName?.trim() || null
+    if (normalizedName && normalizedName.length > 80) {
+      throw new Error('Draft name must be 80 characters or fewer.')
+    }
+    const existing = this.records.find((candidate) => candidate.status === 'draft' && candidate.id === input.draftRevisionId)
+    if (!existing) throw new Error('Draft revision was not found.')
+    if (input.expectedDraftLockVersion !== undefined && input.expectedDraftLockVersion !== null && existing.lock_version !== input.expectedDraftLockVersion) {
+      throw new RevisionConflictError('The Draft changed since it was loaded. Reload the latest Draft.')
+    }
+    const updated: RevisionRecord = {
+      ...existing,
+      draft_name: normalizedName,
+      lock_version: existing.lock_version + 1,
+      updated_at: new Date().toISOString()
+    }
+    this.records = [...this.records.filter((candidate) => candidate.id !== updated.id), updated]
+    return { revision: clone(updated), mediaReferences: clone(this.media.get(updated.id) ?? snapshotMediaReferences(updated.snapshot)) }
   }
 
   async uploadDraftMedia(file: File, draftScope: string): Promise<DraftMediaUploadResult> {
@@ -530,6 +561,7 @@ function fromRow(row: RevisionRow): RevisionRecord {
   const normalized = assertSnapshot(snapshot)
   return {
     ...row,
+    draft_name: row.draft_name ?? null,
     revision_number: Number(row.revision_number),
     lock_version: Number(row.lock_version ?? 1),
     snapshot: clone(normalized),
@@ -601,6 +633,35 @@ export class SupabaseEditorDraftRepository implements EditorDraftRepository {
   async discardDraft(draftRevisionId?: string): Promise<void> {
     const draft = await this.loadDraft(draftRevisionId)
     if (draft) await supabaseRpc('discard_editor_draft', { p_draft_id: draft.revision.id })
+  }
+
+  async renameDraft(input: RenameDraftInput): Promise<SaveDraftResult> {
+    if (input.draftName !== null && /[\u0000-\u001F\u007F]/.test(input.draftName)) {
+      throw new Error('Draft name contains unsupported control characters.')
+    }
+    const normalizedName = input.draftName?.trim() || null
+    if (normalizedName && normalizedName.length > 80) {
+      throw new Error('Draft name must be 80 characters or fewer.')
+    }
+    let renamed: RevisionRow[]
+    try {
+      renamed = await supabaseRpc<RevisionRow[]>('rename_editor_draft', {
+        p_draft_id: input.draftRevisionId,
+        p_draft_name: normalizedName,
+        ...(input.expectedDraftLockVersion !== undefined && input.expectedDraftLockVersion !== null
+          ? { p_expected_lock_version: input.expectedDraftLockVersion }
+          : {})
+      })
+    } catch (error) {
+      if (error instanceof Error && (error.message.includes('changed since it was loaded') || error.message.includes('(409)'))) {
+        throw new RevisionConflictError(error.message)
+      }
+      throw error
+    }
+    const row = renamed[0]
+    if (!row) throw new Error('Draft revision was not found.')
+    const revision = fromRow(row)
+    return { revision, mediaReferences: snapshotMediaReferences(revision.snapshot) }
   }
 
   async getDraftStatus(): Promise<DraftStatus> {

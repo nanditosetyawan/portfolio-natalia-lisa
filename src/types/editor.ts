@@ -231,6 +231,7 @@ export interface DraftMediaReference {
 export interface EditorRevisionState {
   draftRevisionId: string | null
   draftRevisionNumber: number | null
+  draftName?: string | null
   draftLockVersion: number | null
   publishedRevisionNumber: number | null
   baseRevisionNumber: number | null

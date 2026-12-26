@@ -353,19 +353,21 @@ html.is-touch-desktop-mode .mailto-modal-backdrop {
   color: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(4px);
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
   opacity: 0;
   transition: opacity 0.18s ease, background-color 0.16s ease, transform 0.15s ease;
 }
 
-.video-media-wrap:hover .video-media-expand-btn,
-.video-media-wrap:focus-within .video-media-expand-btn {
+.video-media-wrap.is-playing:hover .video-media-expand-btn,
+.video-media-wrap.is-playing .video-media-expand-btn:focus-visible {
   opacity: 1;
+  pointer-events: auto;
 }
 
 @media (hover: none) {
   .video-media-wrap.is-playing .video-media-expand-btn {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 

@@ -6,8 +6,8 @@ const HTML_CLASS = 'is-touch-desktop-mode'
 const DEFAULT_VIEWPORT_META = 'width=device-width, initial-scale=1.0, viewport-fit=cover'
 const GUEST_DESKTOP_VIEWPORT_META = 'width=1440, viewport-fit=cover'
 const fallbackInactive = readonly(ref(false))
-// Matches typical 16:9 laptop browser viewport height (1536x864 @125% minus taskbar/chrome bar ≈ 730px)
-const TOUCH_DESKTOP_VH_UNIT = 7.3
+// Aligns touch desktop canvas proportions with the 1440x760 Admin desktop reference
+const TOUCH_DESKTOP_VH_UNIT = 7.6
 const TOUCH_DESKTOP_VW_UNIT = 14.4
 
 let activeGuestProviders = 0
@@ -145,13 +145,19 @@ export function useInjectedTouchDevice(): Readonly<Ref<boolean>> {
 }
 
 /**
- * Translates viewport-relative vh/vw units to the 1440x730 desktop canvas scale
- * ONLY when touch desktop mode is active. Real laptops/desktops receive the
- * original string unmodified.
+ * Translates viewport-relative vh/vw units to the shared guest reference units
+ * (--guest-vh-unit / --guest-vw-unit) on desktop stage-scaled viewports and to
+ * fixed 1440x760 pixels in touch desktop mode. Real unscaled mobile falls back
+ * cleanly to 1vh / 1vw.
  */
 export function resolveGuestViewportUnits(value: string | undefined, active: boolean): string | undefined {
-  if (!active || !value) return value
+  if (!value) return value
+  if (active) {
+    return value
+      .replace(/(-?\d+(?:\.\d+)?)[dls]?vh\b/gi, (_, n: string) => `${Number((Number(n) * TOUCH_DESKTOP_VH_UNIT).toFixed(3))}px`)
+      .replace(/(-?\d+(?:\.\d+)?)vw\b/gi, (_, n: string) => `${Number((Number(n) * TOUCH_DESKTOP_VW_UNIT).toFixed(3))}px`)
+  }
   return value
-    .replace(/(-?\d+(?:\.\d+)?)[dls]?vh\b/gi, (_, n: string) => `${Number((Number(n) * TOUCH_DESKTOP_VH_UNIT).toFixed(3))}px`)
-    .replace(/(-?\d+(?:\.\d+)?)vw\b/gi, (_, n: string) => `${Number((Number(n) * TOUCH_DESKTOP_VW_UNIT).toFixed(3))}px`)
+    .replace(/(-?\d+(?:\.\d+)?)[dls]?vh\b/gi, (_, n: string) => `calc(${n} * var(--guest-vh-unit, 1vh))`)
+    .replace(/(-?\d+(?:\.\d+)?)vw\b/gi, (_, n: string) => `calc(${n} * var(--guest-vw-unit, 1vw))`)
 }

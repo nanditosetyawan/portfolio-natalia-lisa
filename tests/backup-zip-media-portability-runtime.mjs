@@ -372,6 +372,27 @@ function startMockSupabaseServer(state) {
         return
       }
 
+      if (p === '/rest/v1/rpc/rename_editor_draft') {
+        const payload = JSON.parse(rawBody.toString('utf8'))
+        const target = state.revisions.find((r) => r.id === payload.p_draft_id && r.status === 'draft')
+        if (!target) {
+          res.writeHead(404, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ message: 'Draft revision was not found.' }))
+          return
+        }
+        if (payload.p_expected_lock_version !== undefined && payload.p_expected_lock_version !== null && Number(target.lock_version) !== Number(payload.p_expected_lock_version)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ message: 'The Draft changed since it was loaded.' }))
+          return
+        }
+        target.draft_name = payload.p_draft_name?.trim() || null
+        target.lock_version = Number(target.lock_version) + 1
+        target.updated_at = new Date().toISOString()
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify([target]))
+        return
+      }
+
       if (p === '/rest/v1/rpc/save_editor_draft') {
         if (state.forceDraftCountQuota) {
           res.writeHead(400, { 'Content-Type': 'application/json' })
@@ -767,6 +788,7 @@ try {
         id: 'a-draft-1',
         revision_number: 1,
         lock_version: 2,
+        draft_name: 'Draft Pertama Kustom',
         status: 'draft',
         snapshot: seedDraftA,
         base_revision_number: null,
@@ -1233,6 +1255,7 @@ try {
     const restoredDrafts = stateC.revisions.filter((r) => r.status === 'draft')
     const restoredPublished = stateC.revisions.filter((r) => r.status === 'published')
     assert(restoredDrafts.length === 2, `Expected 2 drafts restored in Account C, got ${restoredDrafts.length}`)
+    assert(restoredDrafts.some((r) => r.draft_name === 'Draft Pertama Kustom'), `Custom draft_name lost on full ZIP restore: ${JSON.stringify(restoredDrafts.map((r) => r.draft_name))}`)
     assert(restoredDrafts.some((r) => r.snapshot.content.about.title === 'Lisa Natalia Second Draft'), 'Second draft missing from 1-click full restore')
     assert(stateC.favorites.length === 1 && restoredDrafts.some((r) => r.id === stateC.favorites[0].revision_id), `Draft Favorite not re-linked: favs=${JSON.stringify(stateC.favorites)}`)
     assert(restoredPublished.length === 1, `Expected 1 Published site restored in Account C, got ${restoredPublished.length}`)

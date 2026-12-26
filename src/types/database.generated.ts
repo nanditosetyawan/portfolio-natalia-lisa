@@ -771,6 +771,7 @@ export type Database = {
           base_revision_number: number | null
           created_at: string
           created_by: string
+          draft_name: string | null
           id: string
           lock_version: number
           publication_kind: string | null
@@ -788,6 +789,7 @@ export type Database = {
           base_revision_number?: number | null
           created_at?: string
           created_by: string
+          draft_name?: string | null
           id?: string
           lock_version?: number
           publication_kind?: string | null
@@ -805,6 +807,7 @@ export type Database = {
           base_revision_number?: number | null
           created_at?: string
           created_by?: string
+          draft_name?: string | null
           id?: string
           lock_version?: number
           publication_kind?: string | null
@@ -951,6 +954,37 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      rename_editor_draft: {
+        Args: {
+          p_draft_id: string
+          p_draft_name?: string
+          p_expected_lock_version?: number
+        }
+        Returns: {
+          base_revision_number: number | null
+          created_at: string
+          created_by: string
+          draft_name: string | null
+          id: string
+          lock_version: number
+          publication_kind: string | null
+          publish_note: string | null
+          published_at: string | null
+          published_by: string | null
+          revision_number: number
+          rollback_source_revision_id: string | null
+          snapshot: Json
+          source_draft_revision_id: string | null
+          status: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "site_revisions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       save_editor_draft: {
         Args: {
           p_create_new?: boolean
@@ -963,6 +997,7 @@ export type Database = {
           base_revision_number: number | null
           created_at: string
           created_by: string
+          draft_name: string | null
           id: string
           lock_version: number
           publication_kind: string | null

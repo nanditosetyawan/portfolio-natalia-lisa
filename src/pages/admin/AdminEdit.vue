@@ -352,7 +352,7 @@ const previewStage = ref<HTMLElement | null>(null)
 const previewRuntime = ref<HTMLElement | null>(null)
 const fitScale = ref(0.6)
 const userZoom = ref<number | null>(null)
-const previewHeight = ref(900)
+const previewHeight = ref(760)
 const activeCanvasPresetId = ref<ResponsiveCanvasPresetId>(defaultResponsiveCanvasPresetId)
 const draftScope = ref(`editor-session-${crypto.randomUUID()}`)
 const mediaInputVersion = ref(0)
@@ -385,6 +385,30 @@ let selectionBoxAdditive = false
 let previewDrag: PreviewDragState | null = null
 const resizeOverlayBox = ref<ResizeOverlayBox | null>(null)
 const selectionOverlayBoxes = ref<SelectionOverlayBox[]>([])
+interface MediaPanEditState {
+  objectId: string
+  photoAreaId: string
+  element: HTMLElement
+  mediaEl: HTMLImageElement | HTMLVideoElement
+  naturalWidth: number
+  naturalHeight: number
+  objectFit: 'cover' | 'contain' | 'scale-down'
+  angleRad: number
+  startPosX: number
+  startPosY: number
+  currentPosX: number
+  currentPosY: number
+  originalObjectPosition: string
+}
+interface MediaPanPointerDrag {
+  pointerId: number
+  startClientX: number
+  startClientY: number
+}
+const mediaPanEdit = ref<MediaPanEditState | null>(null)
+const mediaPanDragging = ref(false)
+const mediaPanOverlayBox = ref<ResizeOverlayBox | null>(null)
+let mediaPanDrag: MediaPanPointerDrag | null = null
 let cornerResize: CornerResizeState | null = null
 let handleRotate: HandleRotateState | null = null
 const liveRotateDraft = ref<{ objectId: string; deg: number } | null>(null)
@@ -416,6 +440,7 @@ function canRunAutoSave(): boolean {
     && (editor.hasUnsavedChanges || editorHasChanges.value)
     && editor.registeredPropertyErrors.length === 0
     && !inlineTextEdit.value
+    && !mediaPanEdit.value
     && !previewDrag?.moved
     && !cornerResize?.moved
     && !handleRotate?.moved
@@ -450,6 +475,7 @@ interface PersistedUnsavedWorkspace {
   userId: string | null
   draftRevisionId: string | null
   draftRevisionNumber: number | null
+  draftName?: string | null
   draftLockVersion: number | null
   baseRevisionNumber: number | null
   publishedRevisionNumber: number | null
@@ -521,6 +547,7 @@ function flushPersistedUnsavedWorkspace(): void {
     userId: auth.session?.user?.id ?? null,
     draftRevisionId: editor.draftRevisionId,
     draftRevisionNumber: editor.draftRevisionNumber,
+    draftName: editor.draftName,
     draftLockVersion: editor.draftLockVersion,
     baseRevisionNumber: editor.baseRevisionNumber,
     publishedRevisionNumber: editor.publishedRevisionNumber,
@@ -655,7 +682,7 @@ const activeCanvasWidth = computed(() => activeCanvasPreset.value.width)
 const activeViewportLabel = 'Desktop'
 const previewScale = computed(() => userZoom.value ?? fitScale.value)
 const sourceLabel = computed(() => editor.draftRevisionId
-  ? `Editing: ${route.query.source === 'favorite' ? 'Favorite - ' : ''}Draft #${editor.draftRevisionNumber ?? '-'}`
+  ? `Editing: ${route.query.source === 'favorite' ? 'Favorite - ' : ''}${editor.draftName?.trim() || `Draft #${editor.draftRevisionNumber ?? '-'}`}`
   : 'Editing: New draft from Published')
 const canAlignSelection = computed(() => editor.selectedObjectIds.length > 1)
 const canDistributeSelection = computed(() => editor.selectedObjectIds.length > 2)
@@ -869,7 +896,7 @@ const previewStageStyle = computed(() => ({
   transform: `scale(${previewScale.value})`,
   '--guest-vw-unit': `${activeCanvasWidth.value / 100}px`,
   ...(activeBreakpoint.value === 'desktop'
-    ? { '--guest-vh': '900px', '--guest-vh-unit': '9px' }
+    ? { '--guest-vh': '760px', '--guest-vh-unit': '7.6px' }
     : {})
 }))
 
@@ -1801,6 +1828,7 @@ async function initializeEditor(): Promise<void> {
           revision: {
             draftRevisionId: persistedBackup.draftRevisionId,
             draftRevisionNumber: persistedBackup.draftRevisionNumber,
+            draftName: persistedBackup.draftName ?? savedDraft?.revision.draft_name ?? null,
             draftLockVersion: persistedBackup.draftLockVersion,
             baseRevisionNumber: published ? persistedBackup.baseRevisionNumber : (savedDraft?.revision.base_revision_number ?? null),
             publishedRevisionNumber: published?.revision.revision_number ?? null
@@ -1823,6 +1851,7 @@ async function initializeEditor(): Promise<void> {
             revision: {
               draftRevisionId: savedDraft.revision.id,
               draftRevisionNumber: savedDraft.revision.revision_number,
+              draftName: savedDraft.revision.draft_name ?? null,
               draftLockVersion: savedDraft.revision.lock_version,
               baseRevisionNumber: published?.revision.source_draft_revision_id === savedDraft.revision.id
                 ? published.revision.revision_number
@@ -2603,9 +2632,11 @@ function handlePropertyAction(property: PanelProperty): void {
   if (handler) void handler(property)
 }
 
-async function setMediaCrop(objectPosition: string, commandType: EditorCommandType): Promise<void> {
-  const entity = selectedEntity.value
-  const target = selectedPhotoArea.value
+async function setMediaCrop(objectPosition: string, commandType: EditorCommandType, objectIdOverride?: string): Promise<void> {
+  const entity = objectIdOverride
+    ? editorEntities.value.find((candidate) => candidate.id === objectIdOverride)
+    : selectedEntity.value
+  const target = objectIdOverride ? photoAreaForEntity(entity) : selectedPhotoArea.value
   if (!entity || !target) return
   const currentMedia = cloneEditorData(editor.draftSnapshot.media)
   const assignment = currentMedia.assignments.find((candidate) => candidate.entityId === target.id)
@@ -2943,10 +2974,30 @@ async function removeSelectedMedia(commandType: EditorCommandType): Promise<void
   const assignment = selectedMediaAssignment.value
   if (!entity || !target) return
   if (!assignment) {
-    setObjectHidden(entity.id, true)
+    if (isDynamicInstance(editor.draftSnapshot, entity.id)) {
+      const changes = deleteEditorInstanceChanges(editor.draftSnapshot, entity.id)
+      if (!changes.length || !editor.setProperties(entity.id, changes, {
+        objectIds: [entity.id],
+        interaction: 'delete-empty-frame-instance'
+      }, 'DELETE_INSTANCE')) return
+      markEditorChanged()
+      await nextTick()
+      reconcileEditorInstances()
+      selectAfterObjectRemoval([entity.id])
+      saveStatus.value = `Frame ${entity.label} dihapus dari halaman.`
+      productFeedback.success('Frame dihapus', `Frame ${entity.label} berhasil dihapus dari halaman.`)
+      return
+    }
+    if (!editor.setProperties(entity.id, [
+      ...removeResponsiveObjectChanges(editor.draftSnapshot, entity.id),
+      { propertyPath: `layout.${entity.id}.display`, nextValue: 'none' },
+      { propertyPath: `session.objectStates.${entity.id}`, nextValue: undefined }
+    ], { objectIds: [entity.id], interaction: 'delete-empty-frame' }, 'SET_PROPERTY')) return
+    if (editor.objectState(entity.id).hidden) setObjectHidden(entity.id, false)
+    markEditorChanged()
     clearSelection()
-    saveStatus.value = `Frame ${entity.label} disembunyikan dari halaman.`
-    productFeedback.success('Frame disembunyikan', 'Frame kosong disembunyikan dari halaman. Anda bisa memunculkannya kembali lewat panel Layers.')
+    saveStatus.value = `Frame ${entity.label} dihapus dari halaman (ikut terhapus saat Publish).`
+    productFeedback.success('Frame dihapus dari halaman', 'Frame disembunyikan di draf dan akan ikut terhapus pada halaman Publish.')
     return
   }
   if (isDynamicInstance(editor.draftSnapshot, entity.id)) {
@@ -3250,6 +3301,7 @@ async function performSaveDraft(): Promise<void> {
       editor.markDraftSaved({
         draftRevisionId: result.revision.id,
         draftRevisionNumber: result.revision.revision_number,
+        draftName: result.revision.draft_name ?? null,
         draftLockVersion: result.revision.lock_version,
         baseRevisionNumber: result.revision.base_revision_number
       })
@@ -3262,6 +3314,7 @@ async function performSaveDraft(): Promise<void> {
       // Preserve edits typed/dragged while DB RPC was in flight and schedule next auto-save.
       editor.draftRevisionId = result.revision.id
       editor.draftRevisionNumber = result.revision.revision_number
+      editor.draftName = result.revision.draft_name ?? null
       editor.draftLockVersion = result.revision.lock_version
       editor.baseRevisionNumber = result.revision.base_revision_number
       editor.hasUnsavedChanges = true
@@ -3620,7 +3673,10 @@ function updateResizeOverlay(): void {
   const stage = previewStage.value
   const scale = previewScale.value || 1
   updateSelectionOverlayBoxes(stage ?? null, scale)
-  if ((!canResizeSelectedMedia.value && !canRotateSelected.value) || !stage) {
+  mediaPanOverlayBox.value = mediaPanEdit.value && stage
+    ? measureStageOverlayBox(mediaPanEdit.value.element, stage, scale)
+    : null
+  if (mediaPanEdit.value || (!canResizeSelectedMedia.value && !canRotateSelected.value) || !stage) {
     resizeOverlayBox.value = null
     return
   }
@@ -3912,6 +3968,19 @@ function resolvePreviewHitTarget(event: { target: EventTarget | null; clientX: n
 
 function beginPreviewPointer(event: PointerEvent): void {
   if ((event.target as HTMLElement).closest('[contenteditable="true"]')) return
+  if (mediaPanEdit.value) {
+    const pan = mediaPanEdit.value
+    const targetEl = event.target as HTMLElement | null
+    if (targetEl?.closest('.editor-media-pan-toolbar')) return
+    const clickedInside = pan.element.contains(targetEl)
+      || (targetEl?.closest<HTMLElement>('[data-editor-object-id]')?.dataset.editorObjectId === pan.objectId)
+    if (clickedInside && event.button === 0) {
+      beginMediaPanDrag(event)
+      return
+    }
+    void commitMediaPanEdit()
+    return
+  }
   const target = resolvePreviewHitTarget(event)
   const objectId = target?.dataset.editorObjectId
   if (!target || !objectId) {
@@ -4598,7 +4667,11 @@ async function deleteSelectedObjects(): Promise<void> {
     })
   }
   for (const source of sources.filter((object) => !hardDeleteIds.has(object.id))) {
-    changes.push({ propertyPath: `layout.${source.id}.display`, nextValue: 'none' })
+    changes.push(
+      ...removeResponsiveObjectChanges(editor.draftSnapshot, source.id),
+      { propertyPath: `layout.${source.id}.display`, nextValue: 'none' },
+      { propertyPath: `session.objectStates.${source.id}`, nextValue: undefined }
+    )
   }
   if (hardDeleteIds.size) {
     const fixedHardDeleteIds = new Set([...hardDeleteIds].filter((objectId) => !isDynamicInstance(editor.draftSnapshot, objectId)))
@@ -4974,6 +5047,188 @@ function placeInlineCaret(element: HTMLElement, event: MouseEvent, selectAll: bo
   selection.addRange(range)
 }
 
+function parseObjectPositionPercent(raw: string): [number, number] {
+  const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const parseToken = (token: string | undefined, fallback: number): number => {
+    if (!token || token === 'center') return 50
+    if (token === 'left' || token === 'top') return 0
+    if (token === 'right' || token === 'bottom') return 100
+    const pct = token.match(/^(-?\d+(?:\.\d+)?)%$/)
+    if (pct) return Math.min(100, Math.max(0, Number(pct[1])))
+    return fallback
+  }
+  if (tokens.length === 1 && (tokens[0] === 'top' || tokens[0] === 'bottom')) {
+    return [50, parseToken(tokens[0], 50)]
+  }
+  return [parseToken(tokens[0], 50), parseToken(tokens[1], 50)]
+}
+
+function resolvePanTargetMedia(boundary: HTMLElement): { mediaEl: HTMLImageElement | HTMLVideoElement; naturalWidth: number; naturalHeight: number } | null {
+  const video = boundary.matches('video')
+    ? boundary as HTMLVideoElement
+    : boundary.querySelector<HTMLVideoElement>('video.video-media-el, video')
+  if (video && (video.dataset.rawSrc || video.currentSrc || video.src)) {
+    const nw = video.videoWidth || Number(video.dataset.naturalWidth) || 0
+    const nh = video.videoHeight || Number(video.dataset.naturalHeight) || 0
+    return { mediaEl: video, naturalWidth: nw, naturalHeight: nh }
+  }
+  const img = boundary.matches('img')
+    ? boundary as HTMLImageElement
+    : boundary.querySelector<HTMLImageElement>('img.photo-area-image, img')
+  if (img && img.getAttribute('src')) {
+    return { mediaEl: img, naturalWidth: img.naturalWidth || 0, naturalHeight: img.naturalHeight || 0 }
+  }
+  return null
+}
+
+function handlePreviewDoubleClick(event: MouseEvent): void {
+  const target = resolvePreviewHitTarget(event) ?? (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
+  const entityId = target?.dataset.editorObjectId
+  const entity = entityId ? editorEntities.value.find((candidate) => candidate.id === entityId) : undefined
+  if (target && entity && !editor.objectState(entity.id).locked) {
+    const photoArea = photoAreaForEntity(entity)
+    const assignment = photoArea
+      ? editor.draftSnapshot.media.assignments.find((candidate) => candidate.entityId === photoArea.id)
+      : undefined
+    const resolved = photoArea && assignment ? resolvePanTargetMedia(target) : null
+    if (photoArea && resolved) {
+      event.preventDefault()
+      event.stopPropagation()
+      void beginMediaPanEdit(entity, photoArea, target, resolved.mediaEl, resolved.naturalWidth, resolved.naturalHeight)
+      return
+    }
+  }
+  void beginInlineTextEdit(event)
+}
+
+async function beginMediaPanEdit(
+  entity: EditorRuntimeObject,
+  photoArea: { id: string; objectPosition: string },
+  element: HTMLElement,
+  mediaEl: HTMLImageElement | HTMLVideoElement,
+  naturalWidth: number,
+  naturalHeight: number
+): Promise<void> {
+  if (inlineTextEdit.value) await commitInlineTextEdit()
+  if (mediaPanEdit.value) await commitMediaPanEdit()
+  if (editor.selectedObjectId !== entity.id) selectEntity(entity.id, element)
+  const cs = getComputedStyle(mediaEl)
+  const rawFit = cs.objectFit
+  const objectFit: 'cover' | 'contain' | 'scale-down' =
+    rawFit === 'contain' || rawFit === 'scale-down' ? rawFit : 'cover'
+  const originalObjectPosition = photoArea.objectPosition || cs.objectPosition || '50% 50%'
+  const [startPosX, startPosY] = parseObjectPositionPercent(originalObjectPosition)
+  element.classList.add('editor-media-pan-active')
+  mediaPanEdit.value = {
+    objectId: entity.id,
+    photoAreaId: photoArea.id,
+    element,
+    mediaEl,
+    naturalWidth,
+    naturalHeight,
+    objectFit,
+    angleRad: (elementVisualAngleDeg(element) * Math.PI) / 180,
+    startPosX,
+    startPosY,
+    currentPosX: startPosX,
+    currentPosY: startPosY,
+    originalObjectPosition
+  }
+  updateResizeOverlay()
+}
+
+function beginMediaPanDrag(event: PointerEvent): void {
+  const pan = mediaPanEdit.value
+  if (!pan) return
+  event.preventDefault()
+  event.stopPropagation()
+  pan.startPosX = pan.currentPosX
+  pan.startPosY = pan.currentPosY
+  mediaPanDrag = { pointerId: event.pointerId, startClientX: event.clientX, startClientY: event.clientY }
+  mediaPanDragging.value = true
+  pan.element.classList.add('is-panning')
+  window.addEventListener('pointermove', moveMediaPanDrag)
+  window.addEventListener('pointerup', endMediaPanDrag, { once: true })
+  window.addEventListener('pointercancel', endMediaPanDrag, { once: true })
+}
+
+function moveMediaPanDrag(event: PointerEvent): void {
+  const pan = mediaPanEdit.value
+  const drag = mediaPanDrag
+  if (!pan || !drag || drag.pointerId !== event.pointerId) return
+  event.preventDefault()
+  const scale = previewScale.value || 1
+  const dxStage = (event.clientX - drag.startClientX) / scale
+  const dyStage = (event.clientY - drag.startClientY) / scale
+  const boxW = pan.mediaEl.clientWidth || pan.element.clientWidth || 1
+  const boxH = pan.mediaEl.clientHeight || pan.element.clientHeight || 1
+  const natW = pan.naturalWidth || (pan.mediaEl instanceof HTMLVideoElement ? pan.mediaEl.videoWidth : pan.mediaEl.naturalWidth)
+  const natH = pan.naturalHeight || (pan.mediaEl instanceof HTMLVideoElement ? pan.mediaEl.videoHeight : pan.mediaEl.naturalHeight)
+  if (!natW || !natH) return
+  const cosA = Math.cos(pan.angleRad)
+  const sinA = Math.sin(pan.angleRad)
+  const dxLocal = dxStage * cosA + dyStage * sinA
+  const dyLocal = -dxStage * sinA + dyStage * cosA
+  let fitScale = Math.max(boxW / natW, boxH / natH)
+  if (pan.objectFit === 'contain') fitScale = Math.min(boxW / natW, boxH / natH)
+  else if (pan.objectFit === 'scale-down') fitScale = Math.min(1, boxW / natW, boxH / natH)
+  const slackX = boxW - natW * fitScale
+  const slackY = boxH - natH * fitScale
+  const nextX = Math.abs(slackX) >= 1
+    ? Math.min(100, Math.max(0, Number((pan.startPosX + (dxLocal / slackX) * 100).toFixed(1))))
+    : pan.startPosX
+  const nextY = Math.abs(slackY) >= 1
+    ? Math.min(100, Math.max(0, Number((pan.startPosY + (dyLocal / slackY) * 100).toFixed(1))))
+    : pan.startPosY
+  pan.currentPosX = nextX
+  pan.currentPosY = nextY
+  pan.mediaEl.style.objectPosition = `${nextX}% ${nextY}%`
+}
+
+function endMediaPanDrag(): void {
+  window.removeEventListener('pointermove', moveMediaPanDrag)
+  window.removeEventListener('pointerup', endMediaPanDrag)
+  window.removeEventListener('pointercancel', endMediaPanDrag)
+  mediaPanDrag = null
+  mediaPanDragging.value = false
+  mediaPanEdit.value?.element.classList.remove('is-panning')
+}
+
+function finishMediaPanElement(pan: MediaPanEditState): void {
+  endMediaPanDrag()
+  pan.element.classList.remove('editor-media-pan-active', 'is-panning')
+  mediaPanEdit.value = null
+  mediaPanOverlayBox.value = null
+  updateResizeOverlay()
+}
+
+function resetMediaPanEdit(): void {
+  const pan = mediaPanEdit.value
+  if (!pan) return
+  pan.startPosX = 50
+  pan.startPosY = 50
+  pan.currentPosX = 50
+  pan.currentPosY = 50
+  pan.mediaEl.style.objectPosition = '50% 50%'
+}
+
+async function commitMediaPanEdit(): Promise<void> {
+  const pan = mediaPanEdit.value
+  if (!pan) return
+  const nextPos = `${pan.currentPosX}% ${pan.currentPosY}%`
+  finishMediaPanElement(pan)
+  if (nextPos !== pan.originalObjectPosition) {
+    await setMediaCrop(nextPos, 'SET_PROPERTY', pan.objectId)
+  }
+}
+
+function cancelMediaPanEdit(): void {
+  const pan = mediaPanEdit.value
+  if (!pan) return
+  pan.mediaEl.style.objectPosition = pan.originalObjectPosition
+  finishMediaPanElement(pan)
+}
+
 async function beginInlineTextEdit(event: MouseEvent, options: { placeCaretAtPoint?: boolean } = {}): Promise<void> {
   const boundary = (event.target as HTMLElement).closest<HTMLElement>('[data-editor-object-id]')
   const entityId = boundary?.dataset.editorObjectId
@@ -5063,11 +5318,21 @@ function isTextEntryTarget(target: EventTarget | null): boolean {
 
 function handleEditorKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
+    if (mediaPanEdit.value) {
+      event.preventDefault()
+      cancelMediaPanEdit()
+      return
+    }
     if (inlineTextEdit.value) {
       event.preventDefault()
       cancelInlineTextEdit()
     }
     contextMenu.value.open = false
+    return
+  }
+  if (mediaPanEdit.value && event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+    void commitMediaPanEdit()
     return
   }
   if (inlineTextEdit.value && event.key === 'Enter' && !event.shiftKey && inlineTextEdit.value.property.metadata.control !== 'textarea') {
@@ -5579,7 +5844,7 @@ function cancelLibrarySwitch(): void {
       <div ref="canvasScroll" class="canvas-scroll" data-lenis-prevent :class="{ 'is-panning': isPanning }" @scroll="persistPreviewScroll" @wheel="handleCanvasWheel" @pointerdown="beginCanvasPan" @click="handleCanvasScrollClick">
         <div class="preview-frame" :style="previewFrameStyle">
           <div ref="previewStage" class="preview-stage" :style="previewStageStyle" :data-canvas-width="activeCanvasWidth" :data-responsive-breakpoint="activeBreakpoint">
-            <div ref="previewRuntime" class="editor-preview-runtime" data-editor-mode="true" :data-responsive-breakpoint="activeBreakpoint" @dragstart.prevent @pointerdown.capture="beginPreviewPointer" @click.capture="selectPreviewEntity" @dblclick.capture="beginInlineTextEdit" @input.capture="inlineTextEdit ? updateResizeOverlay() : undefined">
+            <div ref="previewRuntime" class="editor-preview-runtime" data-editor-mode="true" :data-responsive-breakpoint="activeBreakpoint" @dragstart.prevent @pointerdown.capture="beginPreviewPointer" @click.capture="selectPreviewEntity" @dblclick.capture="handlePreviewDoubleClick" @input.capture="inlineTextEdit ? updateResizeOverlay() : undefined">
               <HomePage editor-preview />
               <ContactDetail editor-preview />
             </div>
@@ -5600,6 +5865,28 @@ function cancelLibrarySwitch(): void {
                 '--selection-primary-border': `${Math.max(2, 2.8 / box.scale)}px`
               }"
             />
+            <div
+              v-if="mediaPanOverlayBox && mediaPanEdit"
+              class="editor-media-pan-overlay"
+              :class="{ 'is-panning': mediaPanDragging }"
+              :style="{
+                left: `${mediaPanOverlayBox.left}px`,
+                top: `${mediaPanOverlayBox.top}px`,
+                width: `${mediaPanOverlayBox.width}px`,
+                height: `${mediaPanOverlayBox.height}px`,
+                transform: `rotate(${mediaPanOverlayBox.angleDeg}deg)`,
+                '--pan-inv-scale': String(1 / Math.max(0.25, mediaPanOverlayBox.scale))
+              }"
+            >
+              <div class="editor-media-pan-grid" aria-hidden="true">
+                <span /><span /><span /><span />
+              </div>
+              <div class="editor-media-pan-toolbar" @pointerdown.stop @click.stop>
+                <span class="pan-pos-readout">{{ Math.round(mediaPanEdit.currentPosX) }}% · {{ Math.round(mediaPanEdit.currentPosY) }}%</span>
+                <button type="button" @click="resetMediaPanEdit">Reset</button>
+                <button type="button" class="is-done" @click="void commitMediaPanEdit()">Selesai</button>
+              </div>
+            </div>
             <div
               v-if="resizeOverlayBox"
               class="editor-resize-overlay"
@@ -5911,6 +6198,20 @@ function cancelLibrarySwitch(): void {
 .editor-rotate-handle.is-rotating { cursor: grabbing; background: #8d363a; color: #fff; }
 .editor-rotate-icon { width: var(--rotate-icon-size, 15px); height: var(--rotate-icon-size, 15px); }
 .editor-rotate-badge { position: absolute; top: calc(100% + var(--rotate-handle-offset, 26px) + var(--rotate-handle-size, 28px) + 6px); left: 50%; padding: 2px 7px; border-radius: 999px; background: #3f2b25; color: #fffaf4; font: 700 12px/1.2 system-ui,sans-serif; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.editor-media-pan-overlay { position: absolute; z-index: 1510; pointer-events: none; box-sizing: border-box; outline: 2.5px solid #8d363a; box-shadow: 0 0 0 9999px rgba(32, 22, 18, 0.08); }
+.editor-media-pan-grid { position: absolute; inset: 0; pointer-events: none; opacity: 0.45; }
+.editor-media-pan-grid span { position: absolute; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 1px rgba(45, 32, 28, 0.45); }
+.editor-media-pan-grid span:nth-child(1) { top: 33.333%; left: 0; right: 0; height: 1px; }
+.editor-media-pan-grid span:nth-child(2) { top: 66.666%; left: 0; right: 0; height: 1px; }
+.editor-media-pan-grid span:nth-child(3) { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.editor-media-pan-grid span:nth-child(4) { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+.editor-media-pan-toolbar { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%) scale(var(--pan-inv-scale, 1)); transform-origin: bottom center; display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid rgba(73, 54, 47, 0.18); border-radius: 999px; background: rgba(255, 253, 247, 0.98); box-shadow: 0 8px 20px rgba(45, 32, 28, 0.18); pointer-events: auto; white-space: nowrap; }
+.editor-media-pan-toolbar .pan-pos-readout { padding: 0 4px; color: #7a6056; font: 700 11px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.editor-media-pan-toolbar button { border: 1px solid rgba(73, 54, 47, 0.16); border-radius: 999px; padding: 4px 10px; background: #fff8ef; color: #5a3e35; font: 700 11px/1.1 system-ui, sans-serif; cursor: pointer; }
+.editor-media-pan-toolbar button:hover { background: #fff0e5; color: #8d363a; }
+.editor-media-pan-toolbar button.is-done { border-color: #8d363a; background: #8d363a; color: #fffaf4; }
+.editor-preview-runtime :deep(.editor-media-pan-active) { cursor: grab !important; }
+.editor-preview-runtime :deep(.editor-media-pan-active.is-panning) { cursor: grabbing !important; }
 .editor-preview-runtime :deep([data-editor-object-id]) { cursor: pointer; outline-offset: 3px; user-select: none; }
 .editor-preview-runtime :deep(.snapshot-dynamic-decoration) { pointer-events: auto !important; cursor: pointer; }
 .editor-preview-runtime :deep([data-editor-object-id]:not(.editor-preview-selected):hover) { outline: 1px dashed rgba(184,91,105,.55); }

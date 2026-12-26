@@ -6,9 +6,11 @@ import ProductEmptyState from '../../components/ProductEmptyState.vue'
 import ProductSkeleton from '../../components/ProductSkeleton.vue'
 import { productFeedback } from '../../composables/useProductFeedback'
 import { editorDraftRepository, favoriteRepository, type FavoriteDraft } from '../../repositories/editorRevisionRepository'
+import { useEditorStore } from '../../stores/editor'
 import DraftLibraryCard from './components/DraftLibraryCard.vue'
 
 const router = useRouter()
+const editor = useEditorStore()
 const favorites = ref<FavoriteDraft[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
@@ -72,6 +74,33 @@ async function deleteDraft(id: string): Promise<void> {
   }
 }
 
+async function renameDraft(item: FavoriteDraft, draftName: string | null): Promise<void> {
+  pendingId.value = item.revision.id
+  errorMessage.value = ''
+  try {
+    const saved = await editorDraftRepository.renameDraft({
+      draftRevisionId: item.revision.id,
+      draftName,
+      expectedDraftLockVersion: item.revision.lock_version
+    })
+    favorites.value = favorites.value.map((candidate) => (
+      candidate.revision.id === saved.revision.id
+        ? { ...candidate, revision: saved.revision, mediaReferences: saved.mediaReferences }
+        : candidate
+    ))
+    if (editor.draftRevisionId === saved.revision.id) {
+      editor.draftName = saved.revision.draft_name ?? null
+      editor.draftLockVersion = saved.revision.lock_version
+    }
+    productFeedback.success('Nama draft diperbarui', saved.revision.draft_name || `Draft #${saved.revision.revision_number}`)
+  } catch (error) {
+    errorMessage.value = normalizeError(error, 'Nama draft gagal diperbarui.')
+    productFeedback.error('Gagal ubah nama draft', errorMessage.value)
+  } finally {
+    pendingId.value = null
+  }
+}
+
 onMounted(() => void load())
 </script>
 
@@ -99,6 +128,7 @@ onMounted(() => void load())
         @open="openDraft(item.revision.id)"
         @favorite="void removeFavorite(item.revision.id)"
         @delete="void deleteDraft(item.revision.id)"
+        @rename="void renameDraft(item, $event)"
       />
     </div>
   </section>

@@ -29,6 +29,7 @@
       ── native 60fps scrolling with zero clipping or sticky jitter.     ──
     -->
     <div ref="stickyViewportRef" class="exp-sticky-viewport">
+      <div ref="stickyStageRef" class="exp-sticky-stage">
 
       <!-- ── Background decorations — FROZEN, inside sticky ── -->
       <div class="exp-decor" aria-hidden="true">
@@ -86,7 +87,6 @@
 
       <!-- ── Section title — FROZEN (position:absolute, no transform) ── -->
       <h2
-        ref="titleRef"
         class="experience-title"
         :data-entity-id="site.current.content.experience.id"
         :style="{
@@ -109,7 +109,7 @@
       <div class="timeline-rail" data-entity-id="experience-timeline" aria-hidden="true">
         <div class="timeline-line"></div>
         <!-- Active pulsing dot: updated directly via DOM ref on scroll (zero Vue re-render) -->
-        <div ref="dotRef" class="tl-active-dot" style="top: 50vh"></div>
+        <div ref="dotRef" class="tl-active-dot" style="top: 50%"></div>
       </div>
 
       <!--
@@ -129,6 +129,15 @@
             paddingBottom: (isDesktop && !useNaturalFlow) ? unit(vConfig.card.paddingBottom) : undefined
           }"
         >
+          <!-- Editor-only safe zone & GSAP boundary guide so placed elements stay inside a single stop -->
+          <div v-if="isEditorMode" class="exp-editor-zone-guide" aria-hidden="true">
+            <span class="exp-zone-badge">
+              Area Experience {{ i + 1 }} · {{ item.title }}
+            </span>
+            <span v-if="i < items.length - 1" class="exp-zone-seam-warning">
+              Batas scroll GSAP Experience {{ i + 1 }} / {{ i + 2 }} — hindari menaruh elemen di garis ini
+            </span>
+          </div>
           <!-- Text block — independent drag group; its 3 children style independently -->
           <div class="exp-text" :data-entity-id="item.id">
             <h3 class="exp-item-title"
@@ -206,6 +215,7 @@
         </div>
       </div>
 
+      </div><!-- /exp-sticky-stage -->
     </div><!-- /exp-sticky-viewport -->
   </section>
 </template>
@@ -278,7 +288,7 @@ const placeholderStyle = (frameId: ExperienceFrameId) => {
 // ──────────────────────────────────────────────
 const sectionRef = ref<HTMLElement | null>(null)
 const stickyViewportRef = ref<HTMLElement | null>(null)
-const titleRef = ref<HTMLElement | null>(null)
+const stickyStageRef = ref<HTMLElement | null>(null)
 const cardsViewportRef = ref<HTMLElement | null>(null)
 const dotRef = ref<HTMLElement | null>(null)
 const cardRefs: Array<HTMLElement | null> = []
@@ -311,21 +321,22 @@ function syncStageClipAndDecor(progress: number): void {
 
   const sticky = stickyViewportRef.value
   const stickyHeight = sticky?.offsetHeight || window.innerHeight
+  const stageHeight = stickyStageRef.value?.offsetHeight || stickyHeight
   const firstCard = cardRefs[0]
+  const cardHeight = firstCard?.offsetHeight || stageHeight
   const cardStyle = firstCard ? window.getComputedStyle(firstCard) : null
   const paddingTop = cardStyle ? (Number.parseFloat(cardStyle.paddingTop) || 192) : 192
   const paddingBottom = cardStyle ? (Number.parseFloat(cardStyle.paddingBottom) || 36) : 36
-  const contentHeight = Math.max(240, stickyHeight - paddingTop - paddingBottom)
+  const contentHeight = Math.max(240, cardHeight - paddingTop - paddingBottom)
   const stickyCardCenter = paddingTop + contentHeight / 2
   const cardOffsetScale = Math.min(1.05, Math.max(0.6, contentHeight / 672))
 
-  if (cardsViewportRef.value && titleRef.value) {
-    const titleBottom = titleRef.value.offsetTop + titleRef.value.offsetHeight
-    const clipTop = Math.max(0, Math.min(paddingTop - 8, Math.round(titleBottom + 6)))
-    cardsViewportRef.value.style.clipPath = `inset(${clipTop}px 0px 0px 0px)`
+  if (cardsViewportRef.value) {
+    // Keep inset(0px) across scroll & stops so rotated polaroid drop shadows never flash cut horizontally
+    cardsViewportRef.value.style.clipPath = 'inset(0px 0px 0px 0px)'
   }
 
-  applyExperienceStickyDecorations(section, progress, stickyHeight, count, stickyCardCenter, cardOffsetScale)
+  applyExperienceStickyDecorations(section, progress, cardHeight, count, stickyCardCenter, cardOffsetScale)
 }
 
 function teardownGsapExperience(): void {
@@ -348,7 +359,7 @@ function clearCardInlineStyles(): void {
       inner.style.transform = ''
     }
   }
-  if (dotRef.value) dotRef.value.style.top = '50vh'
+  if (dotRef.value) dotRef.value.style.top = '50%'
   if (sectionRef.value) clearExperienceStickyDecorations(sectionRef.value)
 }
 
@@ -365,8 +376,8 @@ function buildGsapExperience(): void {
   const cards = cardRefs.slice(0, count).filter((card): card is HTMLElement => Boolean(card))
   if (!section || !cards.length) return
 
-  const stickyHeight = stickyViewportRef.value?.offsetHeight || window.innerHeight
-  const stageSlidePx = Math.round(Math.max(44, Math.min(84, stickyHeight * 0.085)))
+  const stageHeight = stickyStageRef.value?.offsetHeight || stickyViewportRef.value?.offsetHeight || window.innerHeight
+  const stageSlidePx = Math.round(Math.max(44, Math.min(84, stageHeight * 0.085)))
 
   gsapContext = gsap.context(() => {
     // Initialize deterministic starting pose (Card 0 crisp centered, Cards 1..N tucked smoothly below stage)
@@ -384,7 +395,7 @@ function buildGsapExperience(): void {
     })
 
     if (dotRef.value) {
-      gsap.set(dotRef.value, { top: `${dotStopVh(0, count)}vh` })
+      gsap.set(dotRef.value, { top: `${dotStopVh(0, count)}%` })
     }
 
     if (count === 1) {
@@ -438,12 +449,12 @@ function buildGsapExperience(): void {
         const endVh = dotStopVh(i + 1, count)
         const dipVh = Math.max(startVh, endVh) + 10
         tl.to(dotRef.value, {
-          top: `${dipVh}vh`,
+          top: `${dipVh}%`,
           duration: 0.5,
           ease: 'sine.inOut'
         }, i)
         tl.to(dotRef.value, {
-          top: `${endVh}vh`,
+          top: `${endVh}%`,
           duration: 0.5,
           ease: 'sine.out'
         }, i + 0.5)
@@ -468,12 +479,15 @@ function buildGsapExperience(): void {
       scrub: true,
       snap: {
         snapTo: (value) => {
+          if (typeof document !== 'undefined' && document.documentElement.dataset.expStepActive === '1') {
+            return value
+          }
           const nearest = Math.round(value / stepIncrement) * stepIncrement
           // Do not trigger an extra GSAP snap tween when Lenis already rests within 0.005 of a card stop
           return Math.abs(value - nearest) < 0.005 ? value : clamp01(nearest)
         },
         duration: { min: 0.24, max: 0.52 },
-        delay: 0.4,
+        delay: 0.72,
         ease: 'power3.out',
         inertia: false
       },
@@ -526,7 +540,7 @@ watch(() => items.value.length, () => {
 onMounted(() => {
   isEditorRuntime.value = !!sectionRef.value?.closest('.editor-preview-runtime')
   isDesktop.value = !isTouchDevice.value && window.innerWidth > 900
-  stickyViewportRef.value?.addEventListener('experience-decor-sync', handleExperienceDecorSync)
+  sectionRef.value?.addEventListener('experience-decor-sync', handleExperienceDecorSync)
   void nextTick(() => {
     buildGsapExperience()
     ScrollTrigger.refresh()
@@ -536,7 +550,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (resizeFrameId) cancelAnimationFrame(resizeFrameId)
-  stickyViewportRef.value?.removeEventListener('experience-decor-sync', handleExperienceDecorSync)
+  sectionRef.value?.removeEventListener('experience-decor-sync', handleExperienceDecorSync)
   window.removeEventListener('resize', onResize)
   teardownGsapExperience()
 })
@@ -575,10 +589,28 @@ onUnmounted(() => {
   background: inherit;
 }
 
+.exp-sticky-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
 @media (min-width: 901px) {
   .exp-sticky-viewport {
     position: sticky;
     top: 0;
+  }
+
+  :global(.guest-home.is-stage-scaled .experience-section:not(.is-editor-preview):not(.is-touch-natural-flow) .exp-sticky-viewport) {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  :global(.guest-home.is-stage-scaled .experience-section:not(.is-editor-preview):not(.is-touch-natural-flow) .exp-sticky-stage) {
+    width: 1440px;
+    height: calc(100% / var(--exp-stage-zoom, 1));
+    margin: 0 auto;
+    zoom: var(--exp-stage-zoom, 1);
   }
 }
 
@@ -637,6 +669,11 @@ onUnmounted(() => {
   overflow: visible;
 }
 
+.experience-section.is-editor-preview .exp-sticky-stage,
+.experience-section.is-touch-natural-flow .exp-sticky-stage {
+  height: auto;
+}
+
 .experience-section.is-editor-preview .exp-card,
 .experience-section.is-touch-natural-flow .exp-card {
   position: relative;
@@ -652,6 +689,50 @@ onUnmounted(() => {
   min-height: auto;
   padding-top: 2rem !important;
   padding-bottom: 2rem !important;
+}
+
+.exp-editor-zone-guide {
+  position: absolute;
+  inset: 14px 24px;
+  border: 2px dashed rgba(141, 54, 58, 0.32);
+  border-radius: 16px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.exp-zone-badge {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  max-width: calc(100% - 28px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(141, 54, 58, 0.28);
+  color: #8D363A;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exp-zone-seam-warning {
+  position: absolute;
+  left: 50%;
+  bottom: -24px;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(141, 54, 58, 0.92);
+  color: #FFF6E9;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(45, 25, 26, 0.14);
 }
 
 /* ══════════════════════════════════════════════════════════════════

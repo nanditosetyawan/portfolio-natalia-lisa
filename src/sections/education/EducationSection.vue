@@ -89,8 +89,8 @@ const vConfig = computed(() => site.current.visual.education)
 .education-section {
   position: relative;
   padding-bottom: calc(clamp(4rem, calc(10 * var(--guest-vh-unit, 1vh)), 8rem) + 200px);
-  overflow: hidden;
-  isolation: isolate;
+  overflow: visible;
+  isolation: auto;
 }
 
 .education-container {

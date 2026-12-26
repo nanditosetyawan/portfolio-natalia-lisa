@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
-import { ArrowDown, Heart, LoaderCircle, PencilLine, Pill, Plus, Sparkles, Trash2 } from 'lucide-vue-next'
+import { ArrowDown, Check, Heart, LoaderCircle, PencilLine, Pill, Plus, Sparkles, Trash2, X } from 'lucide-vue-next'
 import gambar1 from '../../../data/default/template_gambar/gambar1.webp'
 import { defaultNavigation } from '../../../data/default/navigation'
 import { defaultProfile } from '../../../data/default/profile'
@@ -28,10 +28,15 @@ const emit = defineEmits<{
   open: []
   favorite: []
   delete: []
+  rename: [draftName: string | null]
 }>()
 
 const previewViewport = ref<HTMLElement | null>(null)
 const previewStage = ref<HTMLElement | null>(null)
+const renameInputRef = ref<HTMLInputElement | null>(null)
+const renameButtonRef = ref<HTMLButtonElement | null>(null)
+const isEditingName = ref(false)
+const draftNameInput = ref('')
 const previewScale = ref(280 / STAGE_WIDTH)
 let resizeObserver: ResizeObserver | null = null
 
@@ -78,8 +83,40 @@ const profileImageSrc = computed(() => {
 
 const profileObjectPosition = computed(() => profileImageAssignment.value?.objectPosition || '50% 50%')
 
+function fallbackTitle(): string {
+  return props.revision.snapshot.content.portfolio.title || `Draft #${props.revision.revision_number}`
+}
+
 function title(): string {
-  return props.revision.snapshot.content.portfolio.title || `Draft ${props.revision.revision_number}`
+  return props.revision.draft_name?.trim() || fallbackTitle()
+}
+
+async function toggleRename(): Promise<void> {
+  if (props.busy) return
+  if (isEditingName.value) {
+    cancelRename()
+    return
+  }
+  draftNameInput.value = props.revision.draft_name?.trim() || ''
+  isEditingName.value = true
+  await nextTick()
+  renameInputRef.value?.focus()
+  renameInputRef.value?.select()
+}
+
+function cancelRename(): void {
+  isEditingName.value = false
+  draftNameInput.value = props.revision.draft_name?.trim() || ''
+  void nextTick(() => renameButtonRef.value?.focus())
+}
+
+function submitRename(): void {
+  if (props.busy) return
+  const normalized = draftNameInput.value.trim().slice(0, 80)
+  const current = props.revision.draft_name?.trim() || ''
+  isEditingName.value = false
+  if (normalized === current) return
+  emit('rename', normalized || null)
 }
 
 function relative(value: string): string {
@@ -130,7 +167,13 @@ onBeforeUnmount(() => {
 
 <template>
   <article class="draft-library-card" :aria-busy="busy">
-    <button type="button" class="draft-library-card__surface" :aria-label="`Open ${title()} in Editor`" :disabled="busy" @click="emit('open')">
+    <button
+      type="button"
+      class="draft-library-card__surface"
+      :aria-label="`Open ${title()} in Editor`"
+      :disabled="busy"
+      @click="isEditingName ? cancelRename() : emit('open')"
+    >
       <span ref="previewViewport" class="draft-library-card__preview" aria-hidden="true">
         <span
           ref="previewStage"
@@ -295,18 +338,40 @@ onBeforeUnmount(() => {
         </span>
       </span>
 
-      <span class="draft-library-card__copy">
+      <span v-if="!isEditingName" class="draft-library-card__copy">
         <strong>{{ title() }}</strong>
         <small>Revision {{ revision.revision_number }} · base {{ revision.base_revision_number ?? '—' }}</small>
         <small>Modified {{ relative(revision.updated_at) }}</small>
       </span>
     </button>
+    <div v-if="isEditingName" class="draft-library-card__copy draft-library-card__copy--editing" @keydown.esc.stop.prevent="cancelRename">
+      <form class="draft-library-card__rename-form" @submit.prevent="submitRename">
+        <input
+          ref="renameInputRef"
+          v-model="draftNameInput"
+          type="text"
+          maxlength="80"
+          class="draft-library-card__rename-input"
+          aria-label="Nama draft"
+          :placeholder="fallbackTitle()"
+          :disabled="busy"
+        />
+        <button type="submit" class="draft-library-card__rename-action is-save" aria-label="Simpan nama draft" title="Simpan" :disabled="busy">
+          <Check :size="14" aria-hidden="true" />
+        </button>
+        <button type="button" class="draft-library-card__rename-action is-cancel" aria-label="Batal ubah nama" title="Batal" :disabled="busy" @click="cancelRename">
+          <X :size="14" aria-hidden="true" />
+        </button>
+      </form>
+      <small>Revision {{ revision.revision_number }} · base {{ revision.base_revision_number ?? '—' }}</small>
+      <small>Modified {{ relative(revision.updated_at) }}</small>
+    </div>
     <footer>
       <button type="button" class="draft-library-card__favorite" :aria-label="favorite ? 'Remove favorite' : 'Add favorite'" :aria-pressed="favorite" :disabled="busy" @click="emit('favorite')">
         <LoaderCircle v-if="busy" class="product-spin" :size="16" aria-hidden="true" />
         <Heart v-else :size="16" :fill="favorite ? 'currentColor' : 'none'" aria-hidden="true" />
       </button>
-      <button type="button" class="draft-library-card__open" :disabled="busy" @click="emit('open')"><PencilLine :size="13" aria-hidden="true" />Open in Editor</button>
+      <button ref="renameButtonRef" type="button" class="draft-library-card__rename" :aria-expanded="isEditingName" :disabled="busy" @click.stop="toggleRename"><PencilLine :size="13" aria-hidden="true" />Edit Nama</button>
       <button type="button" class="is-danger draft-library-card__delete" aria-label="Delete draft" title="Delete draft" :disabled="busy" @click="emit('delete')"><Trash2 :size="15" aria-hidden="true" /></button>
     </footer>
   </article>
@@ -495,6 +560,57 @@ onBeforeUnmount(() => {
   font-size: 0.72rem;
 }
 
+.draft-library-card__rename-form {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.draft-library-card__rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 1.65rem;
+  padding: 0 0 0.1rem;
+  border: 0;
+  border-bottom: 1.5px solid #c58c82;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #5a3e35;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.draft-library-card__rename-input:focus {
+  outline: none;
+  border-bottom-color: #8d363a;
+  box-shadow: none;
+}
+
+.draft-library-card__rename-action {
+  flex: 0 0 1.9rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid #e2d5cb;
+  background: #fff9f2;
+  color: #684e45;
+  cursor: pointer;
+}
+
+.draft-library-card__rename-action.is-save {
+  border-color: #8d363a;
+  background: #8d363a;
+  color: #fff;
+}
+
+.draft-library-card__rename-action.is-cancel:hover:not(:disabled) {
+  background: #f5ebe0;
+}
+
 .draft-library-card footer {
   display: flex;
   align-items: center;
@@ -567,7 +683,7 @@ onBeforeUnmount(() => {
     flex-wrap: nowrap;
   }
 
-  .draft-library-card footer .draft-library-card__open {
+  .draft-library-card footer .draft-library-card__rename {
     flex: 1;
     min-width: 0;
   }

@@ -237,7 +237,22 @@ let flickTimer: ReturnType<typeof setTimeout> | null = null
 let navClickTimer: ReturnType<typeof setTimeout> | null = null
 let rafId             = 0
 let suppressHide      = false
+let navProgrammaticLockActive = false
 let isFlicking        = false    // true when a single fast-flick is detected
+
+function acquireNavProgrammaticLock(): void {
+  if (navProgrammaticLockActive) return
+  navProgrammaticLockActive = true
+  educationCollegeMagnet.setProgrammaticNavigation(true)
+  experienceStepSnap.setProgrammaticNavigation(true)
+}
+
+function releaseNavProgrammaticLock(): void {
+  if (!navProgrammaticLockActive) return
+  navProgrammaticLockActive = false
+  educationCollegeMagnet.setProgrammaticNavigation(false)
+  experienceStepSnap.setProgrammaticNavigation(false)
+}
 
 const SCROLL_TOP_THRESHOLD   = 18    // px from top
 const HIDE_THRESH_SCROLL_MIN = 80    // min scroll depth before hide is possible
@@ -846,8 +861,7 @@ function handleNavClick(event: Event, item: NavItem) {
   downScrollAccumMs = 0
   lastDownScrollAt  = null
   suppressHide     = true
-  educationCollegeMagnet.setProgrammaticNavigation(true)
-  experienceStepSnap.setProgrammaticNavigation(true)
+  acquireNavProgrammaticLock()
 
   // Update active nav item immediately on click; surface contrast stays driven by live viewport position
   const sec = sections.value.find(s => s.id === item.targetSectionId)
@@ -864,15 +878,18 @@ function handleNavClick(event: Event, item: NavItem) {
   // Lenis scroll
   const targetEl = document.getElementById(item.targetSectionId)
   if (targetEl && lenis) {
-    // Contact = last section → stop at the very bottom (element bottom = viewport bottom)
-    const bottomDelta = targetEl.offsetHeight - window.innerHeight
+    // Sync Lenis limit after any CSS zoom/layout change, then pass viewport-derived Y
+    lenis.resize()
+    const rect = targetEl.getBoundingClientRect()
+    const targetTop = rect.top + window.scrollY
+    const targetHeight = rect.height || targetEl.offsetHeight
+    const bottomDelta = targetHeight - window.innerHeight
     const offset = item.offsetMode === 'align-bottom'
       ? (isTouchDesktopMode.value ? Math.max(0, bottomDelta) : bottomDelta) + item.offset
       : item.offset
-    lenis.scrollTo(targetEl, {
+    lenis.scrollTo(Math.max(0, Math.round(targetTop + offset)), {
       duration: reduced ? 0 : 1.3,
       immediate: reduced,
-      offset,
     })
   } else {
     // Fallback (Lenis unavailable)
@@ -886,8 +903,7 @@ function handleNavClick(event: Event, item: NavItem) {
   }
   navClickTimer = setTimeout(() => {
     suppressHide      = false
-    educationCollegeMagnet.setProgrammaticNavigation(false)
-    experienceStepSnap.setProgrammaticNavigation(false)
+    releaseNavProgrammaticLock()
     downScrollAccumMs = 0
     lastDownScrollAt  = null
     navClickTimer     = null
@@ -1057,6 +1073,11 @@ function handleResize() {
   if (mobileMenuOpen.value && window.innerWidth > 767) closeMobileMenu()
   updatePill(activeKey.value)
   scheduleContrastSync()
+  if (lenis) {
+    void nextTick(() => {
+      if (!isUnmounted) lenis?.resize()
+    })
+  }
 }
 
 onMounted(() => {
@@ -1125,6 +1146,7 @@ onUnmounted(() => {
     clearTimeout(navClickTimer)
     navClickTimer = null
   }
+  releaseNavProgrammaticLock()
   observer?.disconnect()
   educationCollegeMagnet.destroy()
   experienceStepSnap.destroy()

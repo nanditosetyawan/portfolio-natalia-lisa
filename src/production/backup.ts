@@ -40,6 +40,7 @@ import { getRuntimeDiagnostics } from './monitoring'
 export interface BackupSnapshotChoice {
   id: string
   label: string
+  draftName?: string | null
   snapshot: EditorSnapshot
 }
 
@@ -49,6 +50,7 @@ export const PRODUCTION_BACKUP_VERSION = 1 as const
 
 const DOWNLOAD_CONCURRENCY = 4
 const FETCH_TIMEOUT_MS = 15_000
+const VIDEO_FETCH_TIMEOUT_MS = 60_000
 const MEBIBYTE = 1024 * 1024
 const STREAM_CHUNK_BYTES = 512 * 1024
 const MAX_JSON_ENTRY_BYTES = 64 * MEBIBYTE
@@ -118,13 +120,38 @@ export interface BackupCertificateEntry {
   images: BackupCertificateImageEntry[]
 }
 
+export type BackupBundledMime = 'image/webp' | 'image/gif' | 'video/mp4' | 'video/webm' | 'video/quicktime'
+
+const BUNDLED_MEDIA_RULE_BY_MIME: Record<BackupBundledMime, { ext: 'webp' | 'gif' | 'mp4' | 'webm' | 'mov'; maxBytes: number; isVideo: boolean }> = {
+  'image/webp': { ext: 'webp', maxBytes: 2 * MEBIBYTE, isVideo: false },
+  'image/gif': { ext: 'gif', maxBytes: 10 * MEBIBYTE, isVideo: false },
+  'video/mp4': { ext: 'mp4', maxBytes: 40 * MEBIBYTE, isVideo: true },
+  'video/webm': { ext: 'webm', maxBytes: 40 * MEBIBYTE, isVideo: true },
+  'video/quicktime': { ext: 'mov', maxBytes: 40 * MEBIBYTE, isVideo: true }
+}
+
+function isSupportedBundledMime(value: unknown): value is BackupBundledMime {
+  return typeof value === 'string' && value in BUNDLED_MEDIA_RULE_BY_MIME
+}
+
+function inferBundledMediaMime(mimeHint: string | null | undefined, pathOrUrl: string | null | undefined): BackupBundledMime {
+  const hint = (mimeHint ?? '').trim().toLowerCase()
+  if (isSupportedBundledMime(hint)) return hint
+  const ext = (pathOrUrl ?? '').split(/[?#]/)[0]?.split('.').pop()?.toLowerCase()
+  if (ext === 'gif') return 'image/gif'
+  if (ext === 'mp4') return 'video/mp4'
+  if (ext === 'webm') return 'video/webm'
+  if (ext === 'mov') return 'video/quicktime'
+  return 'image/webp'
+}
+
 export interface BackupMediaIndexEntry {
   zipPath: string
   sourceKey: string
   assetIds: string[]
   storagePaths: string[]
   sourceUrls: string[]
-  mimeType: 'image/webp' | 'image/gif'
+  mimeType: BackupBundledMime
   byteLength: number
   crc32: number
   isCertificateDocument: boolean
@@ -134,7 +161,7 @@ export interface EmbeddedBackupMediaFile {
   zipPath: string
   sourceBlob: Blob
   byteLength: number
-  mimeType: 'image/webp' | 'image/gif'
+  mimeType: BackupBundledMime
   fileName: string
   crc32: number
   isCertificateDocument: boolean
@@ -309,7 +336,7 @@ function snapshotMediaLocations(
           assetId: `cert:${normalizedPath ?? source}`,
           bucket: normalizedPath ? PORTFOLIO_MEDIA_BUCKET : null,
           storagePath: normalizedPath,
-          mimeType: source.toLowerCase().endsWith('.gif') ? 'image/gif' : 'image/webp',
+          mimeType: inferBundledMediaMime(null, source),
           locations: [location],
           sourceUrl: source,
           isCertificateDocument: true
@@ -341,7 +368,7 @@ function snapshotMediaLocations(
         assetId: img.mediaAssetId || `cert:${cert.id}:${img.id}`,
         bucket: normalizedPath ? PORTFOLIO_MEDIA_BUCKET : null,
         storagePath: normalizedPath ?? img.storagePath,
-        mimeType: img.sourceUrl?.toLowerCase().endsWith('.gif') ? 'image/gif' : 'image/webp',
+        mimeType: inferBundledMediaMime(null, img.sourceUrl ?? img.storagePath),
         locations: ['library'],
         sourceUrl: img.sourceUrl,
         isCertificateDocument: true
@@ -361,7 +388,7 @@ function collectExportLibraryAssets(rows: MediaAssetRow[]): BackupLibraryAsset[]
       id: row.id,
       storageBucket: row.storage_bucket ?? null,
       storagePath: row.storage_path ?? null,
-      mimeType: row.mime_type || (row.storage_path?.toLowerCase().endsWith('.gif') ? 'image/gif' : 'image/webp'),
+      mimeType: row.mime_type || inferBundledMediaMime(null, row.storage_path ?? row.source_url),
       fileSize: row.file_size === null || row.file_size === '' ? null : (Number.isFinite(Number(row.file_size)) ? Number(row.file_size) : null),
       width: row.width ?? null,
       height: row.height ?? null,
@@ -585,6 +612,9 @@ function validateRevisionsAndFavorites(
     if (!isRecord(candidate) || candidate.status !== 'draft' || typeof candidate.id !== 'string') {
       errors.push(`drafts[${index}] is not a Draft revision.`)
       return
+    }
+    if (candidate.draft_name !== undefined && candidate.draft_name !== null && (typeof candidate.draft_name !== 'string' || /[\u0000-\u001F\u007F]/.test(candidate.draft_name) || candidate.draft_name.trim().length > 80)) {
+      errors.push(`drafts[${index}].draft_name must be null or <= 80 characters without control characters.`)
     }
     if (draftIds.has(candidate.id)) errors.push(`drafts[${index}] duplicates revision ${candidate.id}.`)
     draftIds.add(candidate.id)
@@ -831,7 +861,8 @@ export function listBackupSnapshots(result: BackupValidationResult): BackupSnaps
   for (const draft of archive.drafts) {
     choices.push({
       id: `draft-${draft.id}`,
-      label: `Draft #${draft.revision_number} · ${formatBackupDate(draft.updated_at || draft.created_at)}`,
+      label: `${draft.draft_name?.trim() ? `${draft.draft_name.trim()} · ` : ''}Draft #${draft.revision_number} · ${formatBackupDate(draft.updated_at || draft.created_at)}`,
+      draftName: draft.draft_name ?? null,
       snapshot: clone(draft.snapshot)
     })
   }
@@ -1150,8 +1181,11 @@ async function uploadMediaBatch(
         label: item.bundled.fileName
       })
       const file = new File([item.bundled.sourceBlob], item.bundled.fileName, { type: item.bundled.mimeType })
+      const uploadCategory = item.bundled.mimeType.startsWith('video/')
+        ? 'video'
+        : (item.isCertificateDocument && item.bundled.mimeType === 'image/webp' ? 'document' : 'library')
       const uploaded = await uploadLibraryMedia(file, {
-        category: item.isCertificateDocument && item.bundled.mimeType === 'image/webp' ? 'document' : 'library'
+        category: uploadCategory
       })
       uploadedRows.push(uploaded.row)
       const mapped = { row: uploaded.row, previewUrl: uploaded.previewUrl }
@@ -1177,6 +1211,7 @@ export async function importBackupSnapshotAsDraft(
   snapshot: EditorSnapshot,
   options?: {
     embeddedMedia?: EmbeddedBackupMediaBundle
+    draftName?: string | null
     onProgress?: (progress: BackupProgressEvent) => void
   }
 ): Promise<{ revisionId: string; revisionNumber: number; uploadedMediaCount: number }> {
@@ -1241,7 +1276,20 @@ export async function importBackupSnapshotAsDraft(
       expectedBaseRevision: published?.revision_number ?? null,
       createNew: true
     })
-    return { revisionId: saved.revision.id, revisionNumber: saved.revision.revision_number, uploadedMediaCount: uploadedRows.length }
+    const normalizedDraftName = options?.draftName?.trim().slice(0, 80) || null
+    let revision = saved.revision
+    if (normalizedDraftName) {
+      try {
+        revision = (await editorDraftRepository.renameDraft({
+          draftRevisionId: saved.revision.id,
+          draftName: normalizedDraftName,
+          expectedDraftLockVersion: saved.revision.lock_version
+        })).revision
+      } catch {
+        // Keep imported Draft if optional custom name rename fails cleanly
+      }
+    }
+    return { revisionId: revision.id, revisionNumber: revision.revision_number, uploadedMediaCount: uploadedRows.length }
   } catch (error) {
     await Promise.all(uploadedRows.map((row) => deleteLibraryMedia(row).catch(() => undefined)))
     throw error
@@ -1438,6 +1486,14 @@ export async function restoreFullBackup(
         createNew: true
       })
       createdDraftIds.push(savedDraft.revision.id)
+      const restoredName = draft.draft_name?.trim().slice(0, 80) || null
+      if (restoredName) {
+        await editorDraftRepository.renameDraft({
+          draftRevisionId: savedDraft.revision.id,
+          draftName: restoredName,
+          expectedDraftLockVersion: savedDraft.revision.lock_version
+        })
+      }
       draftIdMap.set(draft.id, savedDraft.revision.id)
     }
 
@@ -1818,7 +1874,11 @@ async function indexBackupZipEntries(blob: Blob): Promise<Map<string, IndexedZip
   return entries
 }
 
-function detectImageMimeFromBytes(bytes: Uint8Array): 'image/webp' | 'image/gif' | null {
+function detectBundledMediaMimeFromBytes(
+  bytes: Uint8Array,
+  mimeHint?: string | null,
+  pathHint?: string | null
+): BackupBundledMime | null {
   if (
     bytes.length >= 12
     && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
@@ -1832,6 +1892,16 @@ function detectImageMimeFromBytes(bytes: Uint8Array): 'image/webp' | 'image/gif'
     && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61
   ) {
     return 'image/gif'
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+    return 'video/webm'
+  }
+  if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    const brand = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!)
+    if (brand === 'qt  ' || mimeHint?.toLowerCase() === 'video/quicktime' || pathHint?.toLowerCase().endsWith('.mov')) {
+      return 'video/quicktime'
+    }
+    return 'video/mp4'
   }
   return null
 }
@@ -1878,7 +1948,7 @@ async function buildValidatedEmbeddedMedia(
       return bundle
     }
     for (const [idx, item] of mediaIndexRaw.entries()) {
-      if (!isRecord(item) || typeof item.zipPath !== 'string' || (item.mimeType !== 'image/webp' && item.mimeType !== 'image/gif')) {
+      if (!isRecord(item) || typeof item.zipPath !== 'string' || !isSupportedBundledMime(item.mimeType)) {
         errors.push(`media-index.json[${idx}] is invalid.`)
         continue
       }
@@ -1912,23 +1982,23 @@ async function buildValidatedEmbeddedMedia(
     if (actualCrc !== indexed.crc32) {
       throw new Error(`ZIP integrity check failed for "${entryName}".`)
     }
-    const detectedMime = detectImageMimeFromBytes(head)
+    const indexMeta = indexByZipPath.get(entryName)
+    const detectedMime = detectBundledMediaMimeFromBytes(head, indexMeta?.mimeType, entryName)
     if (!detectedMime) {
-      errors.push(`Bundled media file "${entryName}" is not a valid WEBP or GIF image.`)
+      errors.push(`Bundled media file "${entryName}" is not a valid WEBP, GIF, MP4, WEBM, or MOV file.`)
       continue
     }
+    const rule = BUNDLED_MEDIA_RULE_BY_MIME[detectedMime]
     const extension = entryName.split('.').pop()?.toLowerCase() ?? ''
-    const expectedExt = detectedMime === 'image/gif' ? 'gif' : 'webp'
+    const expectedExt = rule.ext
     if (extension !== expectedExt) {
       errors.push(`Bundled media file "${entryName}" extension does not match ${detectedMime}.`)
       continue
     }
-    const maxBytes = detectedMime === 'image/gif' ? 10 * MEBIBYTE : 2 * MEBIBYTE
-    if (indexed.size > maxBytes) {
-      errors.push(`Bundled media file "${entryName}" exceeds the ${detectedMime === 'image/gif' ? '10MB' : '2MB'} limit.`)
+    if (indexed.size > rule.maxBytes) {
+      errors.push(`Bundled media file "${entryName}" exceeds the ${rule.maxBytes / MEBIBYTE}MB limit.`)
       continue
     }
-    const indexMeta = indexByZipPath.get(entryName)
     if (indexMeta && typeof indexMeta.crc32 === 'number' && actualCrc !== indexMeta.crc32) {
       errors.push(`Bundled media "${entryName}" checksum mismatch.`)
       continue
@@ -2103,9 +2173,8 @@ interface PendingExportMediaTarget {
 }
 
 function makeExportZipPath(normalizedPath: string | null, assetId: string, mimeHint: string | null, url: string | null): string {
-  const extFromMime = mimeHint?.toLowerCase().includes('gif') ? 'gif' : mimeHint?.toLowerCase().includes('webp') ? 'webp' : null
-  const extFromPath = (normalizedPath || url || '').split('?')[0]?.split('.').pop()?.toLowerCase()
-  const ext = extFromMime ?? (extFromPath === 'gif' ? 'gif' : 'webp')
+  const mime = inferBundledMediaMime(mimeHint, normalizedPath || url)
+  const ext = BUNDLED_MEDIA_RULE_BY_MIME[mime].ext
   if (normalizedPath) {
     const cleaned = sanitizeZipEntryPath(normalizedPath.replace(/\.[^.]+$/, '') + '.' + ext)
     return `media/${cleaned}`
@@ -2245,21 +2314,27 @@ async function fetchMediaBytesForExport(
   target: PendingExportMediaTarget,
   offlinePreviewUrls: Map<string, string>,
   signal?: AbortSignal
-): Promise<{ bytes: Uint8Array; mimeType: 'image/webp' | 'image/gif' }> {
+): Promise<{ bytes: Uint8Array; mimeType: BackupBundledMime }> {
   const timeoutController = new AbortController()
   const onParentAbort = () => timeoutController.abort()
   signal?.addEventListener('abort', onParentAbort, { once: true })
-  const timer = globalThis.setTimeout(() => timeoutController.abort(), FETCH_TIMEOUT_MS)
+  const timeoutMs = BUNDLED_MEDIA_RULE_BY_MIME[inferBundledMediaMime(target.declaredMimeType, target.storagePath || target.sourceUrl)].isVideo
+    ? VIDEO_FETCH_TIMEOUT_MS
+    : FETCH_TIMEOUT_MS
+  const timer = globalThis.setTimeout(() => timeoutController.abort(), timeoutMs)
 
-  const readBlobVerified = async (blob: Blob, label: string): Promise<{ bytes: Uint8Array; mimeType: 'image/webp' | 'image/gif' }> => {
+  const readBlobVerified = async (blob: Blob, label: string): Promise<{ bytes: Uint8Array; mimeType: BackupBundledMime }> => {
     const bytes = new Uint8Array(await blob.arrayBuffer())
     if (bytes.byteLength === 0) throw new Error(`Media "${label}" downloaded empty (0 bytes).`)
-    const detected = detectImageMimeFromBytes(bytes)
+    const detected = detectBundledMediaMimeFromBytes(bytes, target.declaredMimeType, target.storagePath || label)
     if (!detected) {
-      throw new Error(`Media "${label}" is not a valid WEBP or GIF binary. Only WEBP and GIF assets can be bundled.`)
+      throw new Error(`Media "${label}" is not a valid WEBP, GIF, MP4, WEBM, or MOV file.`)
     }
     const file = new File([bytes], label, { type: detected })
-    validateMediaUploadFile(file, target.isCertificateDocument && detected === 'image/webp' ? 'document' : 'library')
+    const purpose = BUNDLED_MEDIA_RULE_BY_MIME[detected].isVideo
+      ? 'video'
+      : (target.isCertificateDocument && detected === 'image/webp' ? 'document' : 'library')
+    validateMediaUploadFile(file, purpose)
     return { bytes, mimeType: detected }
   }
 
@@ -2378,7 +2453,7 @@ async function bundleMediaEntriesForZip(
       const target = targets[idx]!
       const label = target.zipPath.split('/').pop() || target.sourceKey
       const { bytes, mimeType } = await fetchMediaBytesForExport(target, offlinePreviewUrls, options?.signal)
-      const expectedExt = mimeType === 'image/gif' ? 'gif' : 'webp'
+      const expectedExt = BUNDLED_MEDIA_RULE_BY_MIME[mimeType].ext
       const normalizedZipPath = target.zipPath.replace(/\.[^.]+$/, `.${expectedExt}`)
       binaryEntries[idx] = { name: normalizedZipPath, content: bytes }
       mediaIndex[idx] = {

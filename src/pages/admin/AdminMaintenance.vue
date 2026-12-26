@@ -777,6 +777,7 @@ async function restoreSnapshotAsDraft(): Promise<void> {
   try {
     const saved = await importBackupSnapshotAsDraft(choice.snapshot, {
       embeddedMedia: importResult.value?.embeddedMedia,
+      draftName: choice.draftName ?? null,
       onProgress: (progress) => {
         importProgress.value = progress
       }

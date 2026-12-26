@@ -33,8 +33,7 @@ const selectedFrameId = computed(() => {
     :class="{ 'is-touch-desktop': isTouchDesktopMode }"
     :style="{
       backgroundColor: vConfig.section.backgroundColor,
-      minHeight: unit(vConfig.section.minHeight),
-      zIndex: vConfig.section.zIndex
+      minHeight: unit(vConfig.section.minHeight)
     }"
   >
     <div class="shs-container">
@@ -224,8 +223,8 @@ const selectedFrameId = computed(() => {
 <style scoped>
 .shs-section {
   position: relative;
-  overflow: clip;
-  isolation: isolate;
+  overflow: visible;
+  isolation: auto;
   padding-bottom: 200px;
 }
 

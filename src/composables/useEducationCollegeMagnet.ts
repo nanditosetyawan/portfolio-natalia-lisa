@@ -128,6 +128,10 @@ export function useEducationCollegeMagnet() {
 
   function handleVirtualScroll(data: VirtualScrollData) {
     if (!lenis) return true
+    if (typeof window !== 'undefined' && window.innerWidth <= 767 && !document.documentElement.classList.contains('is-touch-desktop-mode')) {
+      resistingDirection = null
+      return true
+    }
     if (data.event.type !== 'wheel') {
       if (data.event.type === 'touchstart') {
         resistingDirection = null

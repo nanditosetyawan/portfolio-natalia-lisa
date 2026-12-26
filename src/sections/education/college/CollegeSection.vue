@@ -213,8 +213,8 @@ const selectedFrameId = computed(() => {
   position: relative;
   background: #FFF0BE;
   min-height: var(--guest-vh, 100vh);
-  overflow: hidden;
-  isolation: isolate;
+  overflow: visible;
+  isolation: auto;
 }
 
 .college-container {

@@ -1,14 +1,15 @@
 import type Lenis from 'lenis'
 import type { VirtualScrollData } from 'lenis'
 
-const STEP_DURATION_S = 0.68
-const BOUNDARY_DURATION_S = 0.72
-const TAIL_COOLDOWN_MS = 220
-const BOUNDARY_SETTLE_MS = 480
-const GESTURE_IDLE_MS = 220
-const INERTIA_DECAY_WINDOW_MS = 500
-const WHEEL_MIN_DELTA_PX = 4
-const INERTIA_TAIL_MAX_DELTA_PX = 18
+const STEP_DURATION_S = 0.56
+const BOUNDARY_DURATION_S = 0.60
+const TAIL_COOLDOWN_MS = 140
+const BOUNDARY_SETTLE_MS = 280
+const TOUCHPAD_NEW_SWIPE_GAP_MS = 280
+const INERTIA_DECAY_WINDOW_MS = 2400
+const WHEEL_MIN_DELTA_PX = 3
+const INERTIA_TAIL_MAX_DELTA_PX = 36
+const REVERSE_CANCEL_MIN_DELTA_PX = 24
 const CARD_SETTLE_TOLERANCE_PX = 6
 
 const experienceStepEasing = (t: number) => (
@@ -25,11 +26,12 @@ export function useExperienceStepSnap() {
   let snapping = false
   let snapDirection: 1 | -1 | 0 = 0
   let lastCompletedDirection: 1 | -1 | 0 = 0
+  let lastCompletedAt = 0
   let cooldownUntil = 0
   let boundaryGuardUntil = 0
-  let streamLockedDirection: 1 | -1 | 0 = 0
-  let lastWheelAt = 0
+  let lastTailEventAt = 0
   let lastTailAbsDelta = 0
+  let tailUnlockedForGesture = false
   let activeSnapTimer: ReturnType<typeof setTimeout> | null = null
 
   function clearSnapTimer(): void {
@@ -48,8 +50,18 @@ export function useExperienceStepSnap() {
     lenis = instance
   }
 
+  function setStepDatasetFlag(active: boolean): void {
+    if (typeof document === 'undefined') return
+    if (active) {
+      document.documentElement.dataset.expStepActive = '1'
+    } else {
+      delete document.documentElement.dataset.expStepActive
+    }
+  }
+
   function cancelSnap(): void {
     clearSnapTimer()
+    setStepDatasetFlag(false)
     if (!lenis || !snapping) {
       snapping = false
       snapDirection = 0
@@ -85,15 +97,19 @@ export function useExperienceStepSnap() {
 
     snapping = true
     snapDirection = direction
-    streamLockedDirection = direction
+    tailUnlockedForGesture = false
+    lastTailEventAt = performance.now()
     lastTailAbsDelta = Math.abs(data.deltaY)
+    setStepDatasetFlag(true)
     clearSnapTimer()
 
     const finalizeStep = (cooldownMs: number) => {
       snapping = false
+      setStepDatasetFlag(false)
       lastCompletedDirection = direction
       snapDirection = 0
       const now = performance.now()
+      lastCompletedAt = now
       cooldownUntil = now + cooldownMs
       if (landsOnExitEdge) {
         boundaryGuardUntil = Math.max(boundaryGuardUntil, now + BOUNDARY_SETTLE_MS)
@@ -149,16 +165,12 @@ export function useExperienceStepSnap() {
     const now = performance.now()
     const absDelta = Math.abs(data.deltaY)
     const dir: 1 | -1 = data.deltaY > 0 ? 1 : -1
-    const gapSinceLastWheel = now - lastWheelAt
-    lastWheelAt = now
-
-    if (gapSinceLastWheel >= GESTURE_IDLE_MS || (streamLockedDirection !== 0 && dir !== streamLockedDirection)) {
-      streamLockedDirection = 0
-    }
 
     if (snapping) {
+      lastTailEventAt = now
       lastTailAbsDelta = absDelta
-      if (dir === snapDirection) {
+      // Ignore tiny reverse micro-jitter (touchpad springback) so active upward/downward snaps never cancel mid-glide
+      if (dir === snapDirection || absDelta < REVERSE_CANCEL_MIN_DELTA_PX) {
         if (data.event.cancelable) data.event.preventDefault()
         return false
       }
@@ -172,22 +184,36 @@ export function useExperienceStepSnap() {
     const lastStopOffset = (count - 1) * cardH
     const relY = currentY - expTopY
 
-    // Absorb continuous touchpad/wheel inertia tail from the same gesture so one swipe never double-triggers
+    const gapSinceLastTail = now - lastTailEventAt
+    const isRisingEdge = absDelta >= 12 && absDelta > lastTailAbsDelta + 2
+    if (
+      lastCompletedDirection !== dir
+      || gapSinceLastTail >= TOUCHPAD_NEW_SWIPE_GAP_MS
+      || isRisingEdge
+      || absDelta >= INERTIA_TAIL_MAX_DELTA_PX
+    ) {
+      tailUnlockedForGesture = true
+    }
+
+    // Only suppress continuous monotonically shrinking inertia tails right after a snap; never lock out paused or rising swipes
     const isDecayingTail =
-      lastCompletedDirection === dir
-      && gapSinceLastWheel < INERTIA_DECAY_WINDOW_MS
+      !tailUnlockedForGesture
+      && lastCompletedDirection === dir
+      && (now - lastCompletedAt) < INERTIA_DECAY_WINDOW_MS
       && absDelta < INERTIA_TAIL_MAX_DELTA_PX
-      && absDelta <= lastTailAbsDelta + 2
+      && absDelta <= lastTailAbsDelta + 1.5
     if (
       relY >= -CARD_SETTLE_TOLERANCE_PX
       && relY <= lastStopOffset + CARD_SETTLE_TOLERANCE_PX
     ) {
-      if (streamLockedDirection === dir || isDecayingTail) {
+      if (isDecayingTail) {
+        lastTailEventAt = now
         lastTailAbsDelta = absDelta
         if (data.event.cancelable) data.event.preventDefault()
         return false
       }
-      if (now < cooldownUntil && dir === lastCompletedDirection) {
+      if (!tailUnlockedForGesture && now < cooldownUntil && dir === lastCompletedDirection) {
+        lastTailEventAt = now
         lastTailAbsDelta = absDelta
         if (data.event.cancelable) data.event.preventDefault()
         return false
@@ -209,7 +235,7 @@ export function useExperienceStepSnap() {
     if (dir < 0 && relY > lastStopOffset + CARD_SETTLE_TOLERANCE_PX) {
       const cert = document.getElementById('certificate')
       const certRect = cert?.getBoundingClientRect()
-      if (certRect && certRect.top >= -vh * 0.45 && certRect.top <= vh * 0.92) {
+      if (certRect && certRect.top >= -vh * 0.35 && certRect.top <= vh * 0.92) {
         return glideToY(expTopY + lastStopOffset, -1, BOUNDARY_DURATION_S, data, true)
       }
       return true
@@ -229,7 +255,8 @@ export function useExperienceStepSnap() {
     const exitingBoundary =
       atRestStop
       && ((dir < 0 && nearestIndex === 0) || (dir > 0 && nearestIndex === count - 1))
-    if (exitingBoundary && (now < boundaryGuardUntil || (absDelta < INERTIA_TAIL_MAX_DELTA_PX && gapSinceLastWheel < 260 && absDelta <= lastTailAbsDelta + 2))) {
+    if (exitingBoundary && !tailUnlockedForGesture && now < boundaryGuardUntil) {
+      lastTailEventAt = now
       lastTailAbsDelta = absDelta
       if (data.event.cancelable) data.event.preventDefault()
       return false
@@ -244,7 +271,7 @@ export function useExperienceStepSnap() {
         // Last Experience card -> glide cleanly onto Certificate so bottom never hangs halfway
         const cert = document.getElementById('certificate')
         if (cert) {
-          const certTopY = Math.round(cert.getBoundingClientRect().top + currentY)
+          const certTopY = Math.floor(cert.getBoundingClientRect().top + currentY)
           return glideToY(certTopY, 1, BOUNDARY_DURATION_S, data)
         }
         return true
@@ -262,7 +289,7 @@ export function useExperienceStepSnap() {
       // First Experience card -> glide cleanly back up to SHS
       const shs = document.getElementById('shs-section')
       if (shs) {
-        const shsTopY = Math.round(shs.getBoundingClientRect().top + currentY)
+        const shsTopY = Math.floor(shs.getBoundingClientRect().top + currentY)
         return glideToY(shsTopY, -1, BOUNDARY_DURATION_S, data)
       }
       return true
@@ -275,11 +302,12 @@ export function useExperienceStepSnap() {
     cancelSnap()
     programmaticNavigationDepth = 0
     lastCompletedDirection = 0
-    streamLockedDirection = 0
+    lastCompletedAt = 0
     cooldownUntil = 0
     boundaryGuardUntil = 0
-    lastWheelAt = 0
+    lastTailEventAt = 0
     lastTailAbsDelta = 0
+    tailUnlockedForGesture = false
     lenis = null
   }
 

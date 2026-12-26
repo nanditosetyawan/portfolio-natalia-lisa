@@ -142,6 +142,7 @@ export const useEditorStore = defineStore('editor', {
     draftSnapshot: createEditorSnapshot(createDefaultSiteSnapshot()) as EditorSnapshot,
     savedContentSignature: '',
     draftRevisionNumber: null as number | null,
+    draftName: null as string | null,
     draftLockVersion: null as number | null,
     publishedRevisionNumber: null as number | null,
     baseRevisionNumber: null as number | null,
@@ -193,6 +194,7 @@ export const useEditorStore = defineStore('editor', {
     revisionState: (state): EditorRevisionState => ({
       draftRevisionId: state.draftRevisionId,
       draftRevisionNumber: state.draftRevisionNumber,
+      draftName: state.draftName,
       draftLockVersion: state.draftLockVersion,
       publishedRevisionNumber: state.publishedRevisionNumber,
       baseRevisionNumber: state.baseRevisionNumber
@@ -229,6 +231,7 @@ export const useEditorStore = defineStore('editor', {
       this.draftSnapshot.session.expandedLayers ??= []
       this.draftRevisionId = revision.draftRevisionId ?? null
       this.draftRevisionNumber = revision.draftRevisionNumber ?? null
+      this.draftName = revision.draftName ?? null
       this.draftLockVersion = revision.draftLockVersion ?? null
       this.publishedRevisionNumber = revision.publishedRevisionNumber ?? null
       this.baseRevisionNumber = revision.baseRevisionNumber ?? revision.publishedRevisionNumber ?? null
@@ -535,6 +538,7 @@ export const useEditorStore = defineStore('editor', {
       this.sessionDirty = false
       this.draftRevisionId = revision.draftRevisionId ?? this.draftRevisionId
       this.draftRevisionNumber = revision.draftRevisionNumber ?? this.draftRevisionNumber
+      if (revision.draftName !== undefined) this.draftName = revision.draftName
       this.draftLockVersion = revision.draftLockVersion ?? this.draftLockVersion
       this.baseRevisionNumber = revision.baseRevisionNumber ?? this.baseRevisionNumber
     }

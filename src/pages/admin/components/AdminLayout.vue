@@ -95,7 +95,7 @@
       <section class="publish-modal" role="dialog" aria-modal="true" aria-labelledby="publish-dialog-title" tabindex="-1" @keydown.esc="closePublishDialog">
         <p class="publish-modal-kicker">Published Runtime</p>
         <h2 id="publish-dialog-title">Publish this Draft?</h2>
-        <p>Draft #{{ editor.draftRevisionNumber ?? '-' }} remains in the Draft Library. Favorites and Editor history will not be removed.</p>
+        <p>{{ editor.draftName?.trim() ? `${editor.draftName.trim()} (Draft #${editor.draftRevisionNumber ?? '-'})` : `Draft #${editor.draftRevisionNumber ?? '-'}` }} remains in the Draft Library. Favorites and Editor history will not be removed.</p>
         <label for="publish-note">Publish note <span>(optional)</span></label>
         <textarea id="publish-note" v-model="publishNote" maxlength="500" rows="3" placeholder="What changed in this revision?"></textarea>
         <ul v-if="editorPublishErrors.length" class="publish-errors" aria-live="assertive">
@@ -196,7 +196,7 @@ const handleEditorSave = async () => {
   isSaving.value = true
   try {
     await saveEditor()
-    productFeedback.success('Draft saved', `Draft #${editor.draftRevisionNumber ?? 'new'} is safely stored.`)
+    productFeedback.success('Draft saved', `${editor.draftName?.trim() ? editor.draftName.trim() : `Draft #${editor.draftRevisionNumber ?? 'new'}`} is safely stored.`)
   } catch (error) {
     productFeedback.error('Draft save failed', error instanceof Error ? error.message : 'Your local changes were kept. Retry when ready.')
   } finally {

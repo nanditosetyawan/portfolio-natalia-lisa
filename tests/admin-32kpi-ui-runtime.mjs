@@ -171,12 +171,13 @@ try {
     const nowIso = '2026-11-25T07:30:00.000Z';
     const makeDraft = (id, num, title, snap) => ({
       revision: {
-        id, revision_number: num, lock_version: 1, status: 'draft', base_revision_number: 1,
+        id, revision_number: num, lock_version: 1, draft_name: null, status: 'draft', base_revision_number: 1,
         created_by: 'admin-1', created_at: nowIso, updated_at: nowIso, published_at: null,
         source_draft_revision_id: null, published_by: null, publish_note: null,
         publication_kind: null, rollback_source_revision_id: null,
         snapshot: { ...snap, content: { ...snap.content, navigation: { ...snap.content.navigation, brand: title } } }
       },
+      mediaReferences: [],
       summary: { total: 1 }
     });
     globalThis.__kpiDrafts = [
@@ -184,7 +185,24 @@ try {
       makeDraft('draft-rev-1', 1, 'heheheehe', snap1)
     ];
     rev.editorDraftRepository.listDrafts = async () => globalThis.__kpiDrafts;
+    rev.editorDraftRepository.loadDraft = async (id) => globalThis.__kpiDrafts.find((d) => !id || d.revision.id === id) ?? null;
     rev.editorDraftRepository.countDrafts = async () => globalThis.__kpiDrafts.length;
+    rev.editorDraftRepository.renameDraft = async ({ draftRevisionId, draftName }) => {
+      const idx = globalThis.__kpiDrafts.findIndex((d) => d.revision.id === draftRevisionId);
+      if (idx === -1) throw new Error('Draft not found');
+      const cur = globalThis.__kpiDrafts[idx];
+      const next = {
+        ...cur,
+        revision: {
+          ...cur.revision,
+          draft_name: draftName?.trim() || null,
+          lock_version: Number(cur.revision.lock_version ?? 1) + 1,
+          updated_at: new Date().toISOString()
+        }
+      };
+      globalThis.__kpiDrafts[idx] = next;
+      return next;
+    };
     rev.editorDraftRepository.discardDraft = async (id) => {
       globalThis.__kpiDrafts = globalThis.__kpiDrafts.filter((d) => d.revision.id !== id);
     };
@@ -298,29 +316,57 @@ try {
     const metaText = document.querySelector('.library-meta')?.textContent?.trim();
     const card = document.querySelector('.draft-library-card');
     const delBtn = card.querySelector('.draft-library-card__delete');
-    const openBtn = card.querySelector('.draft-library-card__open');
+    const renameBtn = card.querySelector('.draft-library-card__rename');
     const footerRect = card.querySelector('footer').getBoundingClientRect();
     const delRect = delBtn.getBoundingClientRect();
-    const openRect = openBtn.getBoundingClientRect();
+    const renameRect = renameBtn.getBoundingClientRect();
     return {
       headerTitle,
       metaText,
+      renameLabel: renameBtn.textContent.trim(),
       deleteText: delBtn.textContent.trim(),
       deleteAria: delBtn.getAttribute('aria-label'),
       deleteHasSvg: Boolean(delBtn.querySelector('svg')),
-      deleteRightAligned: delRect.left > openRect.right && Math.abs(footerRect.right - delRect.right) < 22
+      deleteRightAligned: delRect.left > renameRect.right && Math.abs(footerRect.right - delRect.right) < 22
     };
   })()`)
   assert(draftsAudit.headerTitle === 'Draft Library', `Header changed unexpectedly: ${JSON.stringify(draftsAudit)}`)
   assert(draftsAudit.metaText === '2 / 10 drafts', `2/10 counter changed: ${JSON.stringify(draftsAudit)}`)
+  assert(draftsAudit.renameLabel === 'Edit Nama', `Rename button label mismatch: ${JSON.stringify(draftsAudit)}`)
   assert(draftsAudit.deleteText === '' && draftsAudit.deleteHasSvg && draftsAudit.deleteAria === 'Delete draft' && draftsAudit.deleteRightAligned, `Draft delete icon button alignment/text failed: ${JSON.stringify(draftsAudit)}`)
   await screenshot('kpi-02-drafts-desktop')
+
+  await evaluate(`document.querySelector('.draft-library-card__rename').click()`)
+  await settle(120)
+  await screenshot('kpi-02c-drafts-rename-active')
+  const renameCheck = await evaluate(`(async () => {
+    const card = document.querySelector('.draft-library-card');
+    const surface = card.querySelector('.draft-library-card__surface');
+    const input = card.querySelector('.draft-library-card__rename-input');
+    const saveBtn = card.querySelector('.draft-library-card__rename-action.is-save');
+    const nestedInteractive = Boolean(surface.querySelector('input, button'));
+    input.value = 'Draft Satu Uji';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    saveBtn.click();
+    await new Promise((r) => setTimeout(r, 150));
+    return {
+      nestedInteractive,
+      stillOnDrafts: location.hash.includes('/admin/drafts'),
+      updatedTitle: card.querySelector('.draft-library-card__copy strong')?.textContent?.trim()
+    };
+  })()`)
+  assert(!renameCheck.nestedInteractive && renameCheck.stillOnDrafts && renameCheck.updatedTitle === 'Draft Satu Uji', `Inline draft rename check failed: ${JSON.stringify(renameCheck)}`)
 
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
   await settle(160)
   await screenshot('kpi-02b-drafts-mobile')
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
   await settle(160)
+
+  await evaluate(`document.querySelector('.draft-library-card__surface').click()`)
+  await waitFor(`location.hash.includes('/admin/edit?draft=')`)
+  const openedDraftCheck = await evaluate(`document.querySelector('.source-indicator')?.textContent?.trim()`)
+  assert(openedDraftCheck?.includes('Draft Satu Uji'), `Card surface click did not open renamed draft in Editor: ${openedDraftCheck}`)
 
   // 2. Certificates Main + Expanded + Edit Modal + Redirect (KPI-12..21)
   await navigate('/admin/certificates', '.cert-item')

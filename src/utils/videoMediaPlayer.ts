@@ -16,7 +16,7 @@ export function videoPosterSrc(source: string | null | undefined): string {
   const trimmed = source.trim()
   if (!trimmed) return ''
   if (trimmed.includes('#') || /^data:|^blob:/i.test(trimmed)) return trimmed
-  return `${trimmed}#t=0.1`
+  return `${trimmed}#t=0.01`
 }
 
 const THIN_PLAY_ICON =
