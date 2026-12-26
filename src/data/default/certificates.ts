@@ -5,6 +5,47 @@ export interface CertificatePhotoPlaceholder {
   opacity: number
 }
 
+export const CERT_SUMMARY_MAX_LENGTH = 80
+export const CERT_DETAIL_MAX_LENGTH = 210
+const CERT_DESCRIPTION_PREFIX = '__CERT_DESC_V1__:'
+
+export interface DecodedCertificateDescription {
+  summary: string
+  detail: string
+}
+
+export function encodeCertificateDescription(summary: string, detail = ''): string {
+  const normalizedSummary = summary.trim().slice(0, CERT_SUMMARY_MAX_LENGTH)
+  const normalizedDetail = detail.trim().slice(0, CERT_DETAIL_MAX_LENGTH)
+  if (!normalizedDetail && !normalizedSummary.startsWith(CERT_DESCRIPTION_PREFIX)) {
+    return normalizedSummary
+  }
+  return `${CERT_DESCRIPTION_PREFIX}${JSON.stringify({
+    summary: normalizedSummary,
+    detail: normalizedDetail
+  })}`
+}
+
+export function decodeCertificateDescription(raw: string | null | undefined): DecodedCertificateDescription {
+  const text = typeof raw === 'string' ? raw : ''
+  if (!text.startsWith(CERT_DESCRIPTION_PREFIX)) {
+    return { summary: text, detail: '' }
+  }
+  try {
+    const parsed = JSON.parse(text.slice(CERT_DESCRIPTION_PREFIX.length)) as unknown
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>
+      return {
+        summary: typeof record.summary === 'string' ? record.summary : '',
+        detail: typeof record.detail === 'string' ? record.detail : ''
+      }
+    }
+  } catch {
+    // Fallback safely on legacy/corrupted payloads
+  }
+  return { summary: text, detail: '' }
+}
+
 export interface CertificatePhotoArea {
   id: string
   source: string
@@ -37,7 +78,10 @@ export const defaultCertificates: DefaultCertificates = {
       id: 'cert-a',
       title: 'SERTIF A',
       date: '2025 - Now',
-      description: 'Lorem ipsum dolor sit amet Lorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit amet',
+      description: encodeCertificateDescription(
+        'Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do eiusmod.',
+        'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco.'
+      ),
       thumbnail: createCertificatePhotoArea('cert-a-thumbnail', 'Thumbnail sertif'),
       detailImages: [
         createCertificatePhotoArea('cert-a-detail-1', 'Foto Sertifikat 1'),
@@ -49,7 +93,10 @@ export const defaultCertificates: DefaultCertificates = {
       id: 'cert-b',
       title: 'SERTIF B',
       date: '2025 - Now',
-      description: 'Lorem ipsum dolor sit amet Lorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit ametLorem ipsum dolor sit amet',
+      description: encodeCertificateDescription(
+        'Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do eiusmod.',
+        'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco.'
+      ),
       thumbnail: createCertificatePhotoArea('cert-b-thumbnail', 'Thumbnail sertif'),
       detailImages: [
         createCertificatePhotoArea('cert-b-detail-1', 'Foto Sertifikat 1'),
@@ -65,7 +112,7 @@ export function createCertificatePhotoArea(id: string, label: string): Certifica
     source: '',
     placeholder: {
       label,
-      hint: 'Pilih gambar di Admin',
+      hint: '420 × 297 px',
       color: 'rgba(54, 45, 37, 0.45)',
       opacity: 1
     },

@@ -881,3 +881,282 @@
   - `node tests/admin-32kpi-ui-runtime.mjs` — **PASS**.
 - **Current Project Status**: Pembaruan ukuran card sertifikat & pengaman batas deskripsi Admin selesai dan lulus build + uji UI Admin.
 - **Next Required Step**: Pengguna refresh browser (`localhost:5173`) dan memeriksa tampilan card sertifikat.
+
+
+---
+
+## Request #370
+
+- **Date/Time**: 2026-12-26T22:32:00+07:00
+- **User Instruction**: Meminta saran layout untuk area gambar sertifikat saat card di-expand agar tidak terlalu besar.
+- **Execution Mode**: Read-only design consultation (`0` perubahan kode/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `src/sections/certificate/CertificateSection.vue` (`.slide-container`), screenshot `media_1798299031748_6c0ab8de.jpg`.
+- **Work Actually Completed**: Memberikan 3 opsi tata letak untuk `.slide-container` yang saat ini memakai `width: 100%; aspect-ratio: 297 / 210` (~594px tinggi).
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu pilihan user sebelum mengubah layout `.slide-container`.
+- **Next Required Step**: Pengguna memilih opsi layout yang diinginkan.
+
+
+---
+
+## Request #371
+
+- **Date/Time**: 2026-12-26T22:34:00+07:00
+- **User Instruction**: Meminta visualisasi (render) dari 3 opsi rancangan layout expand sertifikat pada Request #370.
+- **Execution Mode**: Read-only visual prototype artifact (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir).
+- **Work Actually Completed**: Membuat mockup HTML (`scratch/cert-layout-options.html`), merender screenshot PNG (`cert-layout-options.png`) via headless Chrome, dan menyajikan artifact `cert-layout-options.md`.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu pilihan user (Opsi 1, 2, atau 3) untuk diterapkan ke `CertificateSection.vue`.
+- **Next Required Step**: Pengguna memilih salah satu opsi dari preview visual.
+
+
+---
+
+## Request #372
+
+- **Date/Time**: 2026-12-26T22:48:00+07:00
+- **User Instruction**: Melaporkan gambar preview di artifact `cert-layout-options.md` bertuliskan "Preview unavailable" dan meminta rancangan desain ditampilkan sebelum diaplikasikan.
+- **Execution Mode**: Read-only visual prototype (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir).
+- **Work Actually Completed**: Memberikan tautan langsung ke file HTML interaktif (`scratch/cert-layout-options.html`) agar dapat dibuka langsung di browser tanpa kendala preview artifact.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu pilihan user sebelum mengubah `CertificateSection.vue`.
+- **Next Required Step**: Pengguna membuka `cert-layout-options.html` di browser dan memilih Opsi 1, 2, atau 3.
+
+
+---
+
+## Request #373
+
+- **Date/Time**: 2026-12-26T22:50:00+07:00
+- **User Instruction**: Memindahkan file preview `cert-layout-options.html` dan `cert-layout-options.png` ke folder `artifacts/` di dalam proyek.
+- **Execution Mode**: File copy & PNG render ke `artifacts/` proyek (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir).
+- **Work Actually Completed**: Menyalin `cert-layout-options.html` ke `artifacts/cert-layout-options.html` dan merender `artifacts/cert-layout-options.png` langsung di folder proyek.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md` (+ `artifacts/cert-layout-options.html`, `artifacts/cert-layout-options.png`).
+- **Current Project Status**: File preview sudah tersedia di folder `artifacts/` proyek.
+- **Next Required Step**: Pengguna membuka file di `artifacts/` dan memilih Opsi 1, 2, atau 3.
+
+
+---
+
+## Request #374
+
+- **Date/Time**: 2026-12-26T22:53:00+07:00
+- **User Instruction**: Mengembangkan Opsi 2 pada bagian kanan agar tidak kosong/redundan dengan header card, menaruh titik-titik penanda di dalam sisi bawah gambar sertifikat, dan merender ulang ke `artifacts/cert-layout-options.html` tanpa menerapkan ke kode aplikasi dulu.
+- **Execution Mode**: Read-only visual prototype update (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), screenshot `media_1798300260257_f5ada5ab.png`.
+- **Work Actually Completed**: Memperbarui `artifacts/cert-layout-options.html` dengan 3 varian pengembangan Opsi 2 (**2A**: Kontrol Navigasi + Perbesar + Unduh, **2B**: Pemilih Halaman Mini + Unduh, **2C**: Poin Materi/Kompetensi + Unduh) dengan titik penanda di dalam bagian bawah frame sertifikat.
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu pilihan user dari preview `artifacts/cert-layout-options.html`.
+- **Next Required Step**: Pengguna membuka/refresh `artifacts/cert-layout-options.html` dan memilih Varian 2A, 2B, atau 2C.
+
+
+---
+
+## Request #375
+
+- **Date/Time**: 2026-12-26T22:57:00+07:00
+- **User Instruction**: Fokus mengembangkan Varian 2B saja: mengecilkan strip `Hal 1, 2, 3` menjadi 70% rata atas, menghapus tombol Perbesar, mengganti tombol Unduh menjadi `Download` tanpa ikon panah dan rata bawah, serta merancang isi celah tengah (dengan pertimbangan perlu/tidaknya kolom DB baru).
+- **Execution Mode**: Read-only visual prototype update (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), screenshot `media_1798300548336_cb46d1cb.png`.
+- **Work Actually Completed**: Memperbarui `artifacts/cert-layout-options.html` untuk fokus pada **Varian 2B-1** (celah tengah: Deskripsi Lengkap — butuh 1 kolom DB baru jika terpisah dari ringkasan header 160 karakter) dan **Varian 2B-2** (celah tengah: Info Dokumen Ringkas — 0 kolom DB baru).
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu pilihan user antara 2B-1 dan 2B-2.
+- **Next Required Step**: Pengguna refresh `artifacts/cert-layout-options.html` dan memilih varian yang akan diterapkan ke kode.
+
+
+---
+
+## Request #376
+
+- **Date/Time**: 2026-12-26T23:02:00+07:00
+- **User Instruction**: Mengecilkan lagi strip `Hal 1/2/3`, menaikkan `DETAIL SERTIFIKAT` tepat di bawah strip, menyamakan posisi bawah tombol `Download` dengan batas bawah frame sertifikat, serta menanyakan apakah ringkasan + detail bisa memakai 2 field terpisah di Admin namun menumpang di 1 kolom DB `description` yang sama (0 migrasi DB baru).
+- **Execution Mode**: Read-only visual prototype update (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), screenshot `media_1798300800704_19add871.png`.
+- **Work Actually Completed**: Memperbarui `artifacts/cert-layout-options.html` (strip 48%, `DETAIL SERTIFIKAT` rata atas di bawah strip, `Download` rata bawah sejajar frame kiri) dan menjelaskan arsitektur 0-migrasi-DB dengan 2 field input di Admin yang disimpan terstruktur ke 1 kolom `description`.
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu persetujuan user untuk menerapkan desain Varian 2B ke `CertificateSection.vue` dan `AdminCertificates.vue`.
+- **Next Required Step**: Pengguna refresh `artifacts/cert-layout-options.html` dan konfirmasi untuk eksekusi.
+
+
+---
+
+## Request #377
+
+- **Date/Time**: 2026-12-26T23:15:00+07:00
+- **User Instruction**: Memastikan padding kiri dan kanan area bawah sertifikat (`.body`) sejajar persis dengan tepi kiri thumbnail dan tepi kanan tombol panah (sesuai garis hijau di screenshot).
+- **Execution Mode**: Read-only visual prototype alignment (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), screenshot `media_1798301669106_75736c28.png`.
+- **Work Actually Completed**: Memastikan `.body` di `artifacts/cert-layout-options.html` memakai `padding: 18px 0 0` di dalam `.cert-card` (`padding: 17px 29px`) sehingga batas kiri dan kanan area bawah sejajar persis dengan header card (tepi kiri thumbnail dan tepi kanan chevron), dan akan diterapkan sama pada `.card-body` di `CertificateSection.vue` saat eksekusi.
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Siap dieksekusi ke `CertificateSection.vue` dan `AdminCertificates.vue` setelah konfirmasi user.
+- **Next Required Step**: Pengguna konfirmasi untuk menerapkan Varian 2B ke kode aplikasi.
+
+
+---
+
+## Request #378
+
+- **Date/Time**: 2026-12-26T23:16:30+07:00
+- **User Instruction**: Menanyakan kenapa tampilan di `artifacts/cert-layout-options.html` terlihat belum berubah setelah Request #377.
+- **Execution Mode**: Read-only clarification (`0` perubahan kode/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `artifacts/cert-layout-options.html`.
+- **Work Actually Completed**: Menjelaskan bahwa di `artifacts/cert-layout-options.html`, `.body` sejak awal sudah memakai `0` padding kiri-kanan (`padding-top: 18px` saja) sehingga tepinya sudah sejajar dengan thumbnail kiri dan chevron kanan; penyesuaian `padding: 18px 0 0` di Request #377 hanya memperjelas rule CSS yang sama.
+- **Files Modified**: `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Tidak berubah; menunggu konfirmasi eksekusi dari user.
+- **Next Required Step**: Pengguna konfirmasi jika siap diterapkan ke `CertificateSection.vue` & `AdminCertificates.vue`.
+
+
+---
+
+## Request #379
+
+- **Date/Time**: 2026-12-26T23:22:30+07:00
+- **User Instruction**: Menaikkan padding kiri dan kanan area bawah sertifikat (`.body`) di `artifacts/cert-layout-options.html` agar lebih lega dibanding padding thumbnail header.
+- **Execution Mode**: Read-only visual prototype update (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `artifacts/cert-layout-options.html`.
+- **Work Actually Completed**: Mengubah `.body` pada `artifacts/cert-layout-options.html` menjadi `padding: 18px 20px 0;` sehingga sisi kiri dan kanan area expand memiliki ruang napas tambahan `20px` di dalam kartu.
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu review user pada preview `artifacts/cert-layout-options.html`.
+- **Next Required Step**: Pengguna refresh `artifacts/cert-layout-options.html` dan konfirmasi jika siap diterapkan ke kode aplikasi.
+
+
+---
+
+## Request #380
+
+- **Date/Time**: 2026-12-26T23:28:00+07:00
+- **User Instruction**: Menggeser tombol `Download` ke atas agar tepat di bawah teks detail sertifikat pada `artifacts/cert-layout-options.html`.
+- **Execution Mode**: Read-only visual prototype update (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `artifacts/cert-layout-options.html`.
+- **Work Actually Completed**: Mengubah `.btn-primary` di `artifacts/cert-layout-options.html` dari `margin-top: auto` menjadi `margin-top: 6px` sehingga tombol `Download` naik tepat di bawah `DETAIL SERTIFIKAT`.
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu review user pada preview `artifacts/cert-layout-options.html`.
+- **Next Required Step**: Pengguna refresh `artifacts/cert-layout-options.html` dan konfirmasi jika siap diterapkan ke kode aplikasi.
+
+
+---
+
+## Request #381
+
+- **Date/Time**: 2026-12-26T23:30:30+07:00
+- **User Instruction**: Menambah jarak antara blok teks detail (`DETAIL SERTIFIKAT`) dengan 3 kotak halaman mini di atasnya pada `artifacts/cert-layout-options.html`.
+- **Execution Mode**: Read-only visual prototype update (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `artifacts/cert-layout-options.html`.
+- **Work Actually Completed**: Menambahkan `margin-top: 12px` pada `.middle-slot` di `artifacts/cert-layout-options.html` sehingga jarak antara strip `Hal 1/2/3` dan `DETAIL SERTIFIKAT` lebih lega.
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu review user pada preview `artifacts/cert-layout-options.html`.
+- **Next Required Step**: Pengguna refresh `artifacts/cert-layout-options.html` dan konfirmasi jika siap diterapkan ke kode aplikasi.
+
+
+---
+
+## Request #382
+
+- **Date/Time**: 2026-12-26T23:31:30+07:00
+- **User Instruction**: Menggeser turun sedikit 3 kotak halaman mini (`Hal 1/2/3`) dengan menjaga posisi `DETAIL SERTIFIKAT` tetap pada `artifacts/cert-layout-options.html`.
+- **Execution Mode**: Read-only visual prototype update (`0` perubahan kode aplikasi/DB).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `artifacts/cert-layout-options.html`.
+- **Work Actually Completed**: Menambahkan `margin-top: 8px` pada `.mini-strip` dan menyesuaikan `.middle-slot` menjadi `margin-top: 6px` agar posisi `DETAIL SERTIFIKAT` tetap sedangkan 3 kotak halaman mini turun sedikit.
+- **Files Modified**: `artifacts/cert-layout-options.html`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Current Project Status**: Menunggu konfirmasi user untuk menerapkan desain final Varian 2B ke kode aplikasi.
+- **Next Required Step**: Pengguna refresh `artifacts/cert-layout-options.html` dan konfirmasi jika siap dieksekusi.
+
+
+---
+
+## Request #383
+
+- **Date/Time**: 2026-12-27T00:40:00+07:00
+- **User Instruction**: Menerapkan layout expand kartu sertifikat Varian 2B ke aplikasi (`CertificateSection.vue`, `AdminCertificates.vue`, `default/certificates.ts`, Editor registry) dengan placeholder `Foto Sertifikat` + ukuran piksel (`420 × 297 px`), sembunyikan dots & tab `Hal 2/3` saat `<= 1` gambar, batas `80` karakter ringkasan kartu atas & `210` karakter detail bawah menumpang 1 kolom DB `certificates.description` secara atomik (`0` migrasi DB), teks default Lorem Ipsum, kontrol tipografi bersama `certificate-card-description`, dan kontrol mandiri `certificate-download-btn` (tanpa shadow, tanpa drag/drop, warna tombol sinkron dengan warna dot aktif kiri).
+- **Execution Mode**: Multi-subagent architecture & audit (`a7bfd62a` As-Is/DB, `a383b1af` To-Be/Editor, `027a099f` Regression/Edge-case; final research subagent `a6a5a9b0` quota-limited 429 sehingga verifikasi visual/silang dilanjutkan langsung via headless Chrome & full test suite), `ponytail`, `agy-fast`, `gstack/review`.
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `artifacts/cert-layout-options.html` (Varian 2B), `src/data/default/certificates.ts`, `src/pages/admin/AdminCertificates.vue`, `src/sections/certificate/CertificateSection.vue`, `src/editor/editorSnapshot.ts`, `src/editor/objectRegistry.ts`, `src/editor/objectDomTarget.ts`, `src/composables/useAdminEntityRegistry.ts`, `src/pages/admin/AdminEdit.vue`.
+- **Work Actually Completed**:
+  - Menambahkan codec `encodeCertificateDescription` & `decodeCertificateDescription` (`__CERT_DESC_V1__:`, batas `CERT_SUMMARY_MAX_LENGTH = 80` dan `CERT_DETAIL_MAX_LENGTH = 210`, fallback aman string plain lama & payload rusak) serta default Lorem Ipsum + hint `420 × 297 px` di `src/data/default/certificates.ts` dan `src/stores/certificates.ts`.
+  - Memperbarui `src/pages/admin/AdminCertificates.vue` menjadi 2 field terpisah (`Ringkasan Kartu` maks. `80`, `Detail Sertifikat` maks. `210`, placeholder Lorem Ipsum), decode ringkasan di daftar kartu admin dan prefill modal edit tanpa pemotongan diam-diam untuk data lama `> 80` karakter, serta simpan atomik ke `certificates.description`.
+  - Mendaftarkan `certificate-download-btn` di `src/editor/editorSnapshot.ts`, `src/composables/useAdminEntityRegistry.ts`, `src/editor/objectRegistry.ts` (hanya `effects.background`, `font.color`, `font.family`, `font.size`, `runtime.fontWeight`, `font.style`; mengecualikan shadow, drag/posisi, rotasi, konten, efek, animasi, dan hapus), `src/editor/objectDomTarget.ts` (`SHARED_CERTIFICATE_STYLE_IDS`), serta switcher `Tombol Download` di `src/pages/admin/AdminEdit.vue`.
+  - Mengimplementasikan layout Varian 2B pada `.card-body` `src/sections/certificate/CertificateSection.vue` (upper `.card-header` tetap; `.cards-stack` `max-width: 880px`; placeholder `Foto Sertifikat N` + `420 × 297 px`; `.dots-inside` & `.mini-strip` `Hal 1..3` hanya saat `> 1` gambar; detail teks terhubung via `data-entity-id="certificate-card-description"`; tombol pill `Download` di kanan tanpa shadow dengan `box-shadow: none` & warna `--cert-download-accent` tersinkron ke `.slide-dot.is-active`; mobile stack `< 767px` dan guard klik di preview editor).
+  - Menyesuaikan assertion Varian 2B di `tests/req203-rotate-picker-cert-pov-runtime.mjs` dan menambahkan `tests/certificate-varian2b-runtime.mjs`.
+- **Files Created**: `tests/certificate-varian2b-runtime.mjs`.
+- **Files Modified**: `src/data/default/certificates.ts`, `src/stores/certificates.ts`, `src/pages/admin/AdminCertificates.vue`, `src/editor/editorSnapshot.ts`, `src/editor/objectRegistry.ts`, `src/editor/objectDomTarget.ts`, `src/composables/useAdminEntityRegistry.ts`, `src/pages/admin/AdminEdit.vue`, `src/sections/certificate/CertificateSection.vue`, `tests/req203-rotate-picker-cert-pov-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Files Protected**: `md/*`, `design/*`, `.env`, `supabase/migrations/*`, DB schema (`0` migrasi).
+- **Decisions Made**: Memakai envelope `'__CERT_DESC_V1__:' + JSON.stringify({ summary, detail })` pada `certificates.description` ketika `detail` non-kosong agar kompatibel penuh dengan data lama & backup ZIP tanpa kolom DB baru; `.slide-dot` menghilangkan transisi warna lambat (`0.25s`) agar warna dot aktif selalu sinkron instan dengan `Download` saat color-scrub & Undo/Redo.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: PASS (0 error).
+  - `npm run build`: PASS (`built in 2.47s`, 0 error).
+  - `node tests/certificate-varian2b-runtime.mjs`: PASS (codec round-trip, default Lorem Ipsum + `420 × 297 px`, Varian 2B `0/1/2/3` slides, `210` char detail flow, canvas click & inspector isolation `certificate-download-btn`, shared `certificate-card-description` typography, `Undo`/`Redo` sync dot+button, Guest publish + mobile `390x844` zero overflow, AdminCertificates CRUD decode/encode).
+  - `tests/admin-32kpi-ui-runtime.mjs`, `tests/guest-certificate-refresh-runtime.mjs`, `tests/button-panel-runtime.mjs`, `tests/default-guest-runtime.mjs`, `tests/backup-zip-media-portability-runtime.mjs`: semuanya PASS setelah edit terakhir.
+- **Visual Verification Results**: Terverifikasi melalui tangkapan layar headless Chrome untuk desktop 3-slide, 1-slide `210` karakter, Editor Inspector + preview sync, Mobile `390×844`, dan modal `AdminCertificates` (`Ringkasan Kartu 80` + `Detail Sertifikat 210`).
+- **Errors Encountered**: Tidak ada setelah perbaikan sinkronisasi transisi `.slide-dot` untuk skenario `Undo`.
+- **Current Project Status**: Implementasi layout expand sertifikat Varian 2B dan seluruh kontrol Admin/Editor selesai dan terverifikasi.
+- **Next Required Step**: Deploy / uji manual di browser oleh pemilik proyek atau commit perubahan bersih (`git diff -- src/ tests/`).
+
+
+---
+
+## Request #385
+
+- **Date/Time**: 2026-12-27T01:22:00+07:00
+- **User Instruction**: Mengukur ulang ukuran piksel aktual placeholder Foto Sertifikat & Thumbnail, mengganti teks `"sertif"` pada placeholder thumbnail dengan ukuran `px × px`, menghapus background pill putih pada dot indikator di bawah gambar sertifikat, serta merapatkan jarak antar dot (`media_1798308695847_47518959.jpg`).
+- **Execution Mode**: Pengukuran DOM langsung + edit CSS/markup terarah + verifikasi visual (`ponytail`, `agy-fast`).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `media_1798308695847_47518959.jpg`, `src/sections/certificate/CertificateSection.vue`, `tests/certificate-varian2b-runtime.mjs`.
+- **Work Actually Completed**:
+  - Mengukur dimensi terkomputasi & terender pada viewport `1440×900` Chrome: frame `.slide-container` tepat **`420 × 297 px`** CSS (`420px × 296.962px`, rasio A4 landscape `297:210`; ter-scale proporsional menjadi `414.75 × 293.25 px` di viewport ber-scrollbar `1422px`) dan kotak `.card-thumbnail` tepat **`92 × 92 px`** CSS (`91.9937px`; ter-scale menjadi `90.84px` pada `1422px`).
+  - Mengganti label bawah placeholder thumbnail dari `"sertif"` menjadi **`92 × 92 px`** (`.placeholder-sublabel` dengan `font-size: 0.7rem; white-space: nowrap`).
+  - Menghapus background putih & backdrop-blur pada `.dots-inside` (`background: transparent; padding: 0`), merapatkan jarak dot (`gap: 4px`), dan menaikkan sedikit kontras dot non-aktif (`34%` warna aksen).
+  - Memperbarui assertion dimensi & dot style pada `tests/certificate-varian2b-runtime.mjs`.
+- **Files Created**: Tidak ada baru.
+- **Files Modified**: `src/sections/certificate/CertificateSection.vue`, `tests/certificate-varian2b-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Files Protected**: `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Decisions Made**: Mempertahankan `420 × 297 px` dan `92 × 92 px` sebagai ukuran CSS kanonis panggung `1440px`; menanyakan konfirmasi user terkait lingkaran hijau pada tab `Hal 1 / Hal 2 / Hal 3` di gambar lampiran agar tidak mengubah elemen di luar instruksi teks.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: PASS (`0` error).
+  - `npm run build`: PASS (`built in 3.60s`).
+  - `node tests/certificate-varian2b-runtime.mjs`: PASS (`dotsBg === 'rgba(0, 0, 0, 0)'`, `dotsGap === '4px'`, `thumbSub === '92 × 92 px'`, `slideCssW === '420px'`, `slideCssH === '296.962px'`).
+  - `node tests/admin-32kpi-ui-runtime.mjs`: PASS.
+  - `git diff --check src/ tests/`: PASS.
+- **Visual Verification Results**: Tangkapan layar `varian2b-desktop-3slides.png`, `varian2b-editor-download-sync.png`, dan `varian2b-mobile-390.png` terkonfirmasi menampilkan thumbnail `92 × 92 px`, placeholder `420 × 297 px`, dan titik indikator rapat tanpa background putih.
+- **Errors Encountered**: Tidak ada setelah penyesuaian toleransi pembulatan sub-piksel `91.9937px -> 92` pada skrip verifikasi.
+- **Current Project Status**: Selesai dan terverifikasi; menunggu klarifikasi opsional jika user bermaksud mengubah area `Hal 1 / Hal 2 / Hal 3` yang ikut dilingkari hijau di screenshot.
+- **Next Required Step**: Konfirmasi user untuk `Hal 1 / Hal 2 / Hal 3` (jika ada) atau lanjut commit/deploy.
+
+
+---
+
+## Request #386
+
+- **Date/Time**: 2026-12-27T01:25:00+07:00
+- **User Instruction**: Menjelaskan penyebab popup IDE `"Failed to save 'certificate-varian2b-runtime.mjs': The content of the file is newer..."` (`media_1798308718579_04b8182a.png`).
+- **Execution Mode**: Read-only inspection (`0` perubahan kode/konfigurasi).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `tests/certificate-varian2b-runtime.mjs`.
+- **Work Actually Completed**: Memastikan [certificate-varian2b-runtime.mjs](file:///d:/DITO/portfolio_natalia/portfolio-project/tests/certificate-varian2b-runtime.mjs) utuh di disk (`33891` bytes, terakhir diperbarui oleh Request #385 saat tab IDE masih memegang salinan lama/dirty) sehingga memicu dialog proteksi bentrok penyimpanan IDE.
+- **Files Created / Modified / Protected**: Log diperbarui (`PROJECT-IMPLEMENTATION-LOG.md`); seluruh file proyek lainnya tidak diubah.
+- **Current Project Status**: File tes aman di disk; pengguna disarankan tidak menekan `Overwrite` melainkan memuat ulang (`Revert File`) atau menutup tab tanpa menyimpan salinan lama.
+- **Next Required Step**: Pengguna tutup notifikasi / `Revert File` di tab editor, lalu konfirmasi jika ada kelanjutan untuk tab `Hal 1 / Hal 2 / Hal 3`.
+
+
+---
+
+## Request #387
+
+- **Date/Time**: 2026-12-27T01:30:00+07:00
+- **User Instruction**: Memeriksa langsung kondisi file di disk dan menangani konflik file `tests/certificate-varian2b-runtime.mjs` tanpa mengubah bagian aplikasi secara sembarangan.
+- **Execution Mode**: Inspeksi disk + pemulihan bagian objek return yang terpotong + verifikasi ulang build & tes (`ponytail`, `agy-fast`).
+- **Specifications & Design References Consulted**: `PROJECT-IMPLEMENTATION-LOG.md` (50 baris terakhir), `src/sections/certificate/CertificateSection.vue`, `tests/certificate-varian2b-runtime.mjs`.
+- **Work Actually Completed**:
+  - Memeriksa langsung `src/sections/certificate/CertificateSection.vue` (utuh sesuai Request #385: `92 × 92 px`, `.placeholder-sublabel` `0.7rem; white-space: nowrap`, `.dots-inside` transparan `gap: 4px`) dan `tests/certificate-varian2b-runtime.mjs`.
+  - Menemukan ketidakkonsistenan di disk pada `tests/certificate-varian2b-runtime.mjs` (`01:18:35 AM`): blok `return { ... }` pada `certAAudit` sempat kehilangan field `dotsBg`, `dotsGap`, `thumbCssW`, `thumbCssH`, `thumbSub`, `slideCssW`, dan `slideCssH` sementara blok `assert(...)` di bawahnya masih memeriksa field tersebut.
+  - Memulihkan field `certAAudit` yang hilang di `tests/certificate-varian2b-runtime.mjs` tanpa mengubah kode sumber aplikasi.
+- **Files Created**: Tidak ada baru.
+- **Files Modified**: `tests/certificate-varian2b-runtime.mjs`, `PROJECT-IMPLEMENTATION-LOG.md`.
+- **Files Protected**: Seluruh file aplikasi (`src/*` tetap utuh 100%), `md/*`, `design/*`, `.env`, `supabase/migrations/*`.
+- **Validation Performed**:
+  - `npx vue-tsc --noEmit`: PASS (`0` error).
+  - `npm run build`: PASS (`built in 2.63s`).
+  - `node tests/certificate-varian2b-runtime.mjs`: PASS (`4/4` checks lulus penuh).
+  - `git diff --check src/ tests/`: PASS.
+- **Errors Encountered**: Tidak ada setelah pemulihan `return { ... }` pada `certAAudit`.
+- **Current Project Status**: File aplikasi dan file tes di disk konsisten dan lolos seluruh verifikasi; jika dialog VS Code masih terbuka di layar pengguna, cukup ditutup / `File: Revert File` karena agen tidak memiliki akses GUI untuk menekan tombol dialog tab IDE.
+- **Next Required Step**: Tutup/revert tab IDE jika popup tab lama masih terbuka (jangan Overwrite), lalu konfirmasi langkah selanjutnya.

@@ -47,6 +47,17 @@ const certificateCardTextUxPolicy: EditorObjectUxMetadata = {
   disableDelete: true
 }
 
+const certificateDownloadButtonUxPolicy: EditorObjectUxMetadata = {
+  excludedCapabilities: [
+    'content', 'position', 'rotate', 'media-insert', 'font-hover',
+    'button', 'button-border', 'button-radius',
+    'layout', 'effects',
+    'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'
+  ],
+  excludedProperties: ['font.spacing', 'font.shadow', 'effects.shadow', 'runtime.textAlign', 'runtime.lineHeight'],
+  disableDelete: true
+}
+
 const rotatableGroupedTextContainerUxPolicy: EditorObjectUxMetadata = {
   excludedCapabilities: ['container', 'background', 'media-insert', 'layout', 'effects', 'animation', 'hover-animation', 'click-animation', 'scroll-animation', 'text-animation', 'timeline-animation'],
   excludedProperties: ['position.width', 'position.height'],
@@ -131,6 +142,7 @@ export function resolveFixedUxPolicy(id: string, section?: string, objectType?: 
     if (objectType === 'Container') return rotatableGroupedTextContainerUxPolicy
   }
   if (id === 'certificate-card') return certificateCardUxPolicy
+  if (id === 'certificate-download-btn') return certificateDownloadButtonUxPolicy
   if (id === 'certificate-card-title' || id === 'certificate-card-date' || id === 'certificate-card-description') return certificateCardTextUxPolicy
   if (section === 'Certificate' && id !== 'certificate-section' && id !== 'certificate-behavior') {
     const certChildMatch = id.match(/^(.+)-(?:date|title|description)$/)

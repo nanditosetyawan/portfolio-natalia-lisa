@@ -34,7 +34,9 @@ function normalizePhotoArea(
     source: typeof record?.source === 'string' ? record.source : '',
     placeholder: {
       label: typeof placeholder?.label === 'string' ? placeholder.label : fallbackLabel,
-      hint: typeof placeholder?.hint === 'string' ? placeholder.hint : 'Pilih gambar di Admin',
+      hint: typeof placeholder?.hint === 'string' && placeholder.hint.trim() && placeholder.hint !== 'Pilih gambar di Admin'
+        ? placeholder.hint
+        : '420 × 297 px',
       color: typeof placeholder?.color === 'string' ? placeholder.color : 'rgba(54, 45, 37, 0.45)',
       opacity: typeof placeholder?.opacity === 'number' ? placeholder.opacity : 1
     },

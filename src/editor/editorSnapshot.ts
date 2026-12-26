@@ -551,7 +551,7 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'college-section-bg', 'college-deco-badge', 'college-frame-back', 'college-frame-front',
     'shs-section-bg', 'shs-deco-badge', 'shs-frame-back', 'shs-frame-front',
     'experience-section-bg', 'experience-timeline', 'experience-frame-klinik-1', 'experience-frame-klinik-2', 'experience-frame-klinik-3', 'experience-frame-klinik-4',
-    'certificate-section-bg', 'certificate-title-divider', 'certificate-card', 'certificate-card-title', 'certificate-card-date', 'certificate-card-description', 'contact-section-bg',
+    'certificate-section-bg', 'certificate-title-divider', 'certificate-card', 'certificate-card-title', 'certificate-card-date', 'certificate-card-description', 'certificate-download-btn', 'contact-section-bg',
     'contact-detail-section', 'contact-detail-photo-main', 'contact-detail-welcome-group',
     'contact-detail-title', 'contact-detail-subtitle', 'contact-detail-description',
     'contact-detail-wa', 'contact-detail-linkedin', 'contact-detail-cv',
@@ -590,6 +590,7 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     'certificate-card-title': { section: 'Certificate', kind: 'text', label: 'Certificate Title' },
     'certificate-card-date': { section: 'Certificate', kind: 'text', label: 'Certificate Date' },
     'certificate-card-description': { section: 'Certificate', kind: 'text', label: 'Certificate Description' },
+    'certificate-download-btn': { section: 'Certificate', kind: 'button', label: 'Certificate Download Button' },
     'contact-section-bg': { section: 'Contact', kind: 'background', label: 'Contact Background' },
     'contact-detail-section': { section: 'Contact Detail', kind: 'background', label: 'Contact Detail Section' },
     'contact-detail-photo-main': { section: 'Contact Detail', kind: 'media', label: 'Main Photo' },
@@ -691,6 +692,7 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     migrateLegacyCertTypo('certificate-card-title', 'title', { fontFamily: "'Inter', system-ui, sans-serif", color: '#362D25', fontWeight: 800, fontStyle: 'normal' })
     migrateLegacyCertTypo('certificate-card-date', 'date', { fontFamily: "'Inter', system-ui, sans-serif", color: '#99500F', fontWeight: 700, fontStyle: 'normal' })
     migrateLegacyCertTypo('certificate-card-description', 'description', { fontFamily: "'Inter', system-ui, sans-serif", color: '#362D25', fontWeight: 400, fontStyle: 'normal' })
+    setTypoDefault('certificate-download-btn', { fontFamily: "'Inter', system-ui, sans-serif", fontSize: '13px', color: '#ffffff', fontWeight: 700, fontStyle: 'normal' })
     setTypoDefault('contact-detail-title', { fontFamily: "'Impact', 'Arial Black', 'Franklin Gothic Heavy', sans-serif", color: '#ffffff', fontWeight: 400, fontStyle: 'normal' })
     setTypoDefault('contact-detail-subtitle', { fontFamily: "'Inter', system-ui, sans-serif", color: '#E8DED0', fontWeight: 500, fontStyle: 'normal' })
     setTypoDefault('contact-detail-description', { fontFamily: "'Inter', system-ui, sans-serif", color: '#F5EAE6', fontWeight: 400, fontStyle: 'normal' })
@@ -732,6 +734,9 @@ function normalizeContactDetailSnapshot(normalized: Record<string, unknown>): vo
     if (!isRecord(btns['contact-detail-submit-btn'])) btns['contact-detail-submit-btn'] = {}
     const btn = btns['contact-detail-submit-btn'] as Record<string, unknown>
     if (btn.backgroundColor === undefined) btn.backgroundColor = '#7B2329'
+    if (!isRecord(btns['certificate-download-btn'])) btns['certificate-download-btn'] = {}
+    const certDlBtn = btns['certificate-download-btn'] as Record<string, unknown>
+    if (certDlBtn.backgroundColor === undefined) certDlBtn.backgroundColor = '#8D363A'
   }
 
   // Ensure layout & animations entries exist (empty defaults)

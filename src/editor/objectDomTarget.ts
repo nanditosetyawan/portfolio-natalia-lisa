@@ -8,7 +8,8 @@ export const SHARED_CERTIFICATE_STYLE_IDS = new Set([
   'certificate-card',
   'certificate-card-title',
   'certificate-card-date',
-  'certificate-card-description'
+  'certificate-card-description',
+  'certificate-download-btn'
 ])
 
 const targetAttributes = [

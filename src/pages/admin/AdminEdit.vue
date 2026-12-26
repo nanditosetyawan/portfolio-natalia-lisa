@@ -626,7 +626,8 @@ const certificateStyleTargets = computed(() => {
     { id: 'certificate-card', label: 'Kartu' },
     { id: 'certificate-card-title', label: 'Judul' },
     { id: 'certificate-card-date', label: 'Tanggal' },
-    { id: 'certificate-card-description', label: 'Deskripsi' }
+    { id: 'certificate-card-description', label: 'Deskripsi' },
+    { id: 'certificate-download-btn', label: 'Tombol Download' }
   ].filter((item) => editorEntities.value.some((entity) => entity.id === item.id))
 })
 const isFontSelected = computed(() => {
@@ -6133,8 +6134,8 @@ function cancelLibrarySwitch(): void {
 .cert-guide-btn:focus-visible { outline: 3px solid rgba(141,54,58,.32); outline-offset: 2px; }
 .cert-style-switcher { display: grid; gap: .4rem; padding-top: .5rem; border-top: 1px solid rgba(141,54,58,.14); }
 .cert-style-label { color: #765f55; font-size: .64rem; font-weight: 800; }
-.cert-style-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
-.cert-style-pill { min-height: 30px; padding: .35rem .25rem; border: 1px solid #dfc9be; border-radius: 8px; background: #fffdf8; color: #5a3e35; font: 700 .64rem/1 system-ui; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.cert-style-pills { display: flex; flex-wrap: wrap; gap: .32rem; }
+.cert-style-pill { flex: 1 0 auto; min-height: 30px; padding: .35rem .58rem; white-space: nowrap; border: 1px solid #dfc9be; border-radius: 8px; background: #fffdf8; color: #5a3e35; font: 700 .64rem/1 system-ui; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
 .cert-style-pill:hover { border-color: #a44955; color: #8d363a; background: #fff3ee; }
 .cert-style-pill.active { border-color: #8d363a; background: #8d363a; color: #fffaf5; }
 .cert-style-pill:focus-visible { outline: 2px solid rgba(141,54,58,.35); outline-offset: 1px; }

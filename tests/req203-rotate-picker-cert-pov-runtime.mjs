@@ -348,26 +348,31 @@ try {
 
   const downloadPosAudit = await evaluate(`(()=>{
     const card=document.querySelector('[data-certificate-id="cert-a"]');
+    const body=card.querySelector('.card-body');
     const slide=card.querySelector('.slide-container');
+    const dots=card.querySelector('.dots-inside');
+    const side=card.querySelector('.side');
     const btn=card.querySelector('.cert-download-btn');
     const sr=slide.getBoundingClientRect();
+    const dr=dots.getBoundingClientRect();
     const br=btn.getBoundingClientRect();
     return {
-      isChildOfSlide: slide.contains(btn),
-      insetRight: Math.round(sr.right - br.right),
-      insetBottom: Math.round(sr.bottom - br.bottom),
-      insideLeft: br.left > sr.left,
-      insideTop: br.top > sr.top,
+      isDotsInsideSlide: slide.contains(dots),
+      dotsInsideBottom: dr.bottom <= sr.bottom && dr.top > sr.top,
+      isBtnInsideSide: Boolean(side && body && side.contains(btn)),
+      btnBelowDetailOrTabs: br.left > sr.right,
+      btnNoShadow: getComputedStyle(btn).boxShadow === 'none',
       expandedCount: document.querySelectorAll('.certificate-card.is-expanded').length
     };
   })()`)
   assert(
-    downloadPosAudit.isChildOfSlide
-    && downloadPosAudit.insetRight >= 10 && downloadPosAudit.insetRight <= 24
-    && downloadPosAudit.insetBottom >= 10 && downloadPosAudit.insetBottom <= 24
-    && downloadPosAudit.insideLeft && downloadPosAudit.insideTop
+    downloadPosAudit.isDotsInsideSlide
+    && downloadPosAudit.dotsInsideBottom
+    && downloadPosAudit.isBtnInsideSide
+    && downloadPosAudit.btnBelowDetailOrTabs
+    && downloadPosAudit.btnNoShadow
     && downloadPosAudit.expandedCount === 1,
-    `Download button not positioned cleanly inside photo box: ${JSON.stringify(downloadPosAudit)}`
+    `Varian 2B card body placement invalid: ${JSON.stringify(downloadPosAudit)}`
   )
   await evaluate(`document.querySelector('[data-certificate-id="cert-a"] .slide-container')?.scrollIntoView({block:'center'})`)
   await settle(200)

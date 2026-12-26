@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, reactive, onMounted, onBeforeUnmount, watch } from 'vue'
-import { Calendar, ChevronDown, Download, Image as ImageIcon } from 'lucide-vue-next'
-import type { CertificateCard } from '../../data/default/certificates'
+import { Calendar, ChevronDown, Image as ImageIcon } from 'lucide-vue-next'
+import {
+  decodeCertificateDescription,
+  type CertificateCard,
+  type CertificatePhotoArea
+} from '../../data/default/certificates'
 import PhotoArea from '../../components/PhotoArea.vue'
 import { useCertificatesStore } from '../../stores/certificates'
 import { useSiteStore } from '../../stores/site'
 import { useEditorStore } from '../../stores/editor'
 import { useSnapshotDomReapply } from '../../editor/propertyRuntime'
 import { isSupabaseConfigured } from '../../lib/supabaseRest'
-import { refreshPublishedCertificates } from '../../runtime/publishedRuntime'
+import { activeGuestEditorSnapshot, refreshPublishedCertificates } from '../../runtime/publishedRuntime'
 import { resolveGuestViewportUnits, useInjectedTouchDesktopMode } from '../../composables/useTouchDesktopMode'
 
 const props = defineProps<{ editorPreview?: boolean }>()
@@ -74,7 +78,33 @@ async function refreshCertificates() {
 }
 const cards = computed(() => certificatesStore.displayedCards)
 const isCardStyleSelected = computed(() => editorStore.selectedObjectId === 'certificate-card')
+const downloadBtnAccent = computed(() => {
+  const snapshot = props.editorPreview ? editorStore.draftSnapshot : activeGuestEditorSnapshot.value
+  const bg = snapshot?.buttons?.['certificate-download-btn']?.backgroundColor
+  return typeof bg === 'string' && bg.trim() ? bg.trim() : '#8D363A'
+})
 const photoSource = (image: CertificateCard['thumbnail']) => image.source
+const cardSummary = (card: CertificateCard) => decodeCertificateDescription(card.description).summary
+const cardDetail = (card: CertificateCard) => decodeCertificateDescription(card.description).detail
+const cardDetailSlides = (card: CertificateCard): CertificatePhotoArea[] => {
+  const list = card.detailImages.slice(0, 3)
+  if (list.length > 0) return list
+  return [{
+    id: `${card.id}-detail-empty`,
+    source: '',
+    placeholder: {
+      label: 'Foto Sertifikat 1',
+      hint: '420 × 297 px',
+      color: 'rgba(54, 45, 37, 0.45)',
+      opacity: 1
+    },
+    image: { objectPosition: 'center center' }
+  }]
+}
+const hasMultipleSlides = (card: CertificateCard) => card.detailImages.slice(0, 3).length > 1
+const placeholderDimensionHint = (hint: string | undefined) => (
+  hint && hint.trim() && hint !== 'Pilih gambar di Admin' ? hint : '420 × 297 px'
+)
 const certificateOrigin = (id: string) => (
   certificatesStore.databaseCertificates.some((card) => card.id === id) ? 'database' : 'default'
 )
@@ -179,10 +209,11 @@ function handleCardHeaderClick(id: string, event: MouseEvent) {
 function startAutoSlide(id: string) {
   if (!site.current.behavior.certificate.autoplay) return
   const card = cards.value.find(c => c.id === id)
-  if (!card || card.detailImages.length <= 1) return
+  const slideCount = card ? card.detailImages.slice(0, 3).length : 0
+  if (slideCount <= 1) return
   clearSlideTimer(id)
   slideTimers[id] = setInterval(() => {
-    currentSlides[id] = ((currentSlides[id] ?? 0) + 1) % card.detailImages.length
+    currentSlides[id] = ((currentSlides[id] ?? 0) + 1) % slideCount
   }, site.current.behavior.certificate.slideshowIntervalMs)
 }
 
@@ -194,16 +225,22 @@ function clearSlideTimer(id: string) {
 }
 
 function goToSlide(id: string, index: number) {
-  currentSlides[id] = index
   const card = cards.value.find(c => c.id === id)
-  if (card && card.detailImages.length > 1) {
+  const slideCount = card ? card.detailImages.slice(0, 3).length : 0
+  if (slideCount <= 0) return
+  currentSlides[id] = Math.max(0, Math.min(index, slideCount - 1))
+  if (slideCount > 1) {
     clearSlideTimer(id)
     startAutoSlide(id)
   }
 }
 
-function downloadCert(card: CertificateCard) {
-  const validImages = card.detailImages.map((image) => photoSource(image)).filter(Boolean)
+function downloadCert(card: CertificateCard, event?: MouseEvent) {
+  const target = event?.target as HTMLElement | null
+  if (props.editorPreview || target?.closest('[data-editor-mode="true"]')) {
+    return
+  }
+  const validImages = card.detailImages.slice(0, 3).map((image) => photoSource(image)).filter(Boolean)
   if (validImages.length === 0) {
     downloadMessage.value = `Gambar sertifikat "${card.title}" belum tersedia.`
     return
@@ -221,6 +258,15 @@ function downloadCert(card: CertificateCard) {
     document.body.removeChild(a)
   })
 }
+
+watch(() => editorStore.selectedObjectId, (nextId) => {
+  if (!props.editorPreview || nextId !== 'certificate-download-btn') return
+  if (expandedCards.value.size === 0 && cards.value.length > 0) {
+    const firstCard = cards.value[0]!
+    expandedCards.value = new Set([firstCard.id])
+    currentSlides[firstCard.id] = 0
+  }
+})
 
 watch(cards, (nextCards) => {
   const visibleIds = new Set(nextCards.map((card) => card.id))
@@ -252,7 +298,8 @@ onBeforeUnmount(() => {
       backgroundColor: vConfig.section.backgroundColor,
       minHeight: unit(vConfig.section.minHeight),
       padding: vConfig.section.padding,
-      overflow: vConfig.section.overflow
+      overflow: vConfig.section.overflow,
+      '--cert-download-accent': downloadBtnAccent
     }"
   >
     <!-- Background blobs -->
@@ -464,7 +511,7 @@ onBeforeUnmount(() => {
                  <div class="placeholder" :style="{ color: card.thumbnail.placeholder.color, opacity: card.thumbnail.placeholder.opacity }">
                    <div class="placeholder-icon"><ImageIcon :size="28" stroke-width="1.5" /></div>
                    <span class="placeholder-label">Thumbnail</span>
-                   <span class="placeholder-sublabel">sertif</span>
+                   <span class="placeholder-sublabel">92 × 92 px</span>
                  </div>
                  </PhotoArea>
                </div>
@@ -506,7 +553,7 @@ onBeforeUnmount(() => {
                    lineHeight: vConfig.infoDescription.lineHeight,
                    opacity: vConfig.infoDescription.opacity
                  }"
-               >{{ card.description }}</p>
+               >{{ cardSummary(card) }}</p>
              </div>
             <!-- Action button — ChevronDown, rotates 180° when expanded -->
             <div class="card-action">
@@ -525,62 +572,94 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Card Body — shows on expand, with slideshow + download -->
+          <!-- Card Body — Varian 2B expand layout (2 columns: slide frame left + tabs/detail/download right) -->
           <Transition name="cert-expand">
             <div class="card-body" v-if="isExpanded(card.id)">
-              <!-- Slideshow area -->
-              <div class="cert-slideshow">
-                <!-- Slide track (translateX for smooth sliding) -->
+              <div class="opsi2-grid">
                 <div class="slide-container">
                   <div
                     class="slide-track"
-                    :style="{ transform: `translateX(-${(currentSlides[card.id] ?? 0) * 100}%)` }"
+                    :style="{ transform: `translateX(-${Math.min(currentSlides[card.id] ?? 0, cardDetailSlides(card).length - 1) * 100}%)` }"
                   >
-                   <div
-                     class="slide-item"
-                     v-for="(image, idx) in card.detailImages"
-                     :key="image.id"
-                     :data-slide-id="image.id"
-                   >
-                     <PhotoArea
-                       class="cert-photo-area"
-                       style="pointer-events: none;"
-                       :omit-editor-id="true"
-                       :frame-id="image.id"
-                       :source="photoSource(image)"
-                       :alt="`${card.title} - foto ${idx + 1}`"
-                       :object-position="image.image.objectPosition"
-                     >
-                     <div class="cert-placeholder" :style="{ color: image.placeholder.color, opacity: image.placeholder.opacity }">
-                       <ImageIcon :size="52" stroke-width="1" />
-                       <span>{{ image.placeholder.label }}</span>
-                       <span class="cert-placeholder-hint">{{ image.placeholder.hint }}</span>
-                     </div>
-                     </PhotoArea>
-                   </div>
+                    <div
+                      class="slide-item"
+                      v-for="(image, idx) in cardDetailSlides(card)"
+                      :key="image.id"
+                      :data-slide-id="image.id"
+                    >
+                      <PhotoArea
+                        class="cert-photo-area"
+                        style="pointer-events: none;"
+                        :omit-editor-id="true"
+                        :frame-id="image.id"
+                        :source="photoSource(image)"
+                        :alt="`${card.title} - foto ${idx + 1}`"
+                        :object-position="image.image.objectPosition"
+                      >
+                        <div class="cert-placeholder" :style="{ color: image.placeholder.color, opacity: image.placeholder.opacity }">
+                          <ImageIcon :size="44" stroke-width="1.2" />
+                          <span>{{ image.placeholder.label || 'Foto Sertifikat' }}</span>
+                          <span class="cert-placeholder-hint">{{ placeholderDimensionHint(image.placeholder.hint) }}</span>
+                        </div>
+                      </PhotoArea>
+                    </div>
                   </div>
 
-                  <!-- Download button — inside bottom-right of photo box -->
-                  <button
-                    class="cert-download-btn"
-                    @click.stop="downloadCert(card)"
-                    title="Download sertifikat"
-                    aria-label="Download sertifikat"
-                  >
-                    <Download :size="18" stroke-width="2" />
-                  </button>
+                  <!-- Sliding dot indicators inside bottom of certificate image (only when 2-3 images) -->
+                  <div class="dots-inside" v-if="hasMultipleSlides(card)" aria-hidden="true">
+                    <button
+                      v-for="(_, i) in cardDetailSlides(card)"
+                      :key="i"
+                      type="button"
+                      class="slide-dot"
+                      :class="{ 'is-active': (currentSlides[card.id] ?? 0) === i }"
+                      @click.stop="goToSlide(card.id, i)"
+                      :aria-label="`Halaman ${i + 1}`"
+                    />
+                  </div>
                 </div>
 
-                <!-- Dot indicators (only if >1 image) -->
-                <div class="slide-dots" v-if="card.detailImages.length > 1" aria-hidden="true">
+                <div class="side">
+                  <!-- Mini page tabs (only when 2-3 images) -->
+                  <div class="mini-strip" v-if="hasMultipleSlides(card)">
+                    <button
+                      v-for="(_, i) in cardDetailSlides(card)"
+                      :key="i"
+                      type="button"
+                      class="mini-page"
+                      :class="{ 'is-active': (currentSlides[card.id] ?? 0) === i }"
+                      @click.stop="goToSlide(card.id, i)"
+                      :aria-label="`Pilih Halaman ${i + 1}`"
+                    >
+                      Hal {{ i + 1 }}
+                    </button>
+                  </div>
+
+                  <div class="middle-slot" v-if="cardDetail(card)">
+                    <div class="detail-eyebrow">Detail Sertifikat</div>
+                    <p
+                      class="detail-text"
+                      data-entity-id="certificate-card-description"
+                      :style="{
+                        fontFamily: vConfig.infoDescription.fontFamily,
+                        fontSize: vConfig.infoDescription.fontSize,
+                        fontWeight: vConfig.infoDescription.fontWeight,
+                        color: vConfig.infoDescription.color,
+                        margin: vConfig.infoDescription.margin,
+                        lineHeight: vConfig.infoDescription.lineHeight,
+                        opacity: vConfig.infoDescription.opacity
+                      }"
+                    >{{ cardDetail(card) }}</p>
+                  </div>
+
                   <button
-                    v-for="(_, i) in card.detailImages"
-                    :key="i"
-                    class="slide-dot"
-                    :class="{ 'is-active': (currentSlides[card.id] ?? 0) === i }"
-                    @click.stop="goToSlide(card.id, i)"
-                    :aria-label="`Slide ${i + 1}`"
-                  />
+                    type="button"
+                    class="cert-download-btn"
+                    data-entity-id="certificate-download-btn"
+                    @click.stop="downloadCert(card, $event)"
+                    title="Download sertifikat"
+                    aria-label="Download sertifikat"
+                  >Download</button>
                 </div>
               </div>
             </div>
@@ -814,7 +893,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2.2rem; /* Relatively large visually balanced gap */
   width: 100%;
-  max-width: 820px; /* Approx 60-70% of viewport width */
+  max-width: 880px;
 }
 .certificate-card {
   position: relative;
@@ -898,9 +977,10 @@ onBeforeUnmount(() => {
 .placeholder-sublabel {
   color: #362D25;
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: 0.75rem;
-  opacity: 1;
+  font-size: 0.7rem;
+  opacity: 0.85;
   line-height: 1.1;
+  white-space: nowrap;
 }
 /* --- Region 2: Text block in center --- */
 .card-info {
@@ -1087,30 +1167,31 @@ onBeforeUnmount(() => {
 }
 .cert-expand-enter-to,
 .cert-expand-leave-from {
-  max-height: 600px;
+  max-height: 1200px;
   opacity: 1;
 }
 
-/* ===== Card Body (expanded area) ===== */
+/* ===== Card Body (Varian 2B expanded area) ===== */
 .card-body {
   position: relative;
   align-self: stretch;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 0 1.8rem 1.8rem;
-  border-top: 1px solid rgba(242, 140, 56, 0.12);
+  margin-top: 0.95rem;
+  padding: 18px 20px 6px;
+  border-top: 1px solid rgba(242, 140, 56, 0.14);
 }
 
-/* ===== Slideshow ===== */
-.cert-slideshow {
-  width: 100%;
+.opsi2-grid {
+  display: grid;
+  grid-template-columns: minmax(0, min(420px, 55%)) minmax(0, 1fr);
+  gap: 26px;
+  align-items: stretch;
+}
+
+.opsi2-grid > * {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-  padding-top: 1.5rem;
 }
 
 /* Slide container: clips overflow so only 1 slide shows and enforces A4 landscape aspect ratio */
@@ -1121,7 +1202,6 @@ onBeforeUnmount(() => {
   aspect-ratio: 297 / 210; /* A4 Landscape ratio */
   overflow: hidden;
   border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(54, 45, 37, 0.10);
   background: #EEE2D6; /* Background fill for empty space */
 }
 
@@ -1151,6 +1231,7 @@ onBeforeUnmount(() => {
   height: 100%;
   border-radius: 14px;
 }
+
 /* Placeholder when no image URL provided */
 .cert-placeholder {
   position: absolute;
@@ -1158,74 +1239,146 @@ onBeforeUnmount(() => {
   left: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(135deg, #EEE2D6 0%, #E4D4C4 100%);
+  background: linear-gradient(135deg, #EEE2D6 0%, #E7D8C9 100%);
   border-radius: 14px;
-  border: 2px dashed rgba(242, 140, 56, 0.30);
+  border: 1.5px dashed rgba(141, 91, 52, 0.28);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  color: rgba(54, 45, 37, 0.45);
+  gap: 0.35rem;
+  color: #7C6A5B;
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: 0.95rem;
-  font-weight: 500;
+  font-size: 0.85rem;
+  font-weight: 600;
   pointer-events: none;
 }
+
 .cert-placeholder-hint {
   font-size: 0.78rem;
-  opacity: 0.6;
+  font-weight: 600;
+  opacity: 0.78;
 }
 
-/* ===== Dot indicators ===== */
-.slide-dots {
+/* ===== Sliding dot indicators inside bottom-center of frame (2-3 slides only) ===== */
+.dots-inside {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
   display: flex;
-  gap: 0.5rem;
   align-items: center;
-  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  background: transparent;
+  z-index: 2;
 }
+
 .slide-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: rgba(242, 140, 56, 0.28);
+  background: color-mix(in srgb, var(--cert-download-accent, #8D363A) 34%, transparent);
   border: none;
   cursor: pointer;
   padding: 0;
-  transition: background 0.25s ease, transform 0.25s ease;
-}
-.slide-dot.is-active {
-  background: #F28C38;
-  transform: scale(1.3);
-}
-.slide-dot:hover {
-  background: rgba(242, 140, 56, 0.55);
+  transition: width 0.25s ease, border-radius 0.25s ease, opacity 0.2s ease;
 }
 
-/* ===== Download button — bottom-right circle inside photo box ===== */
-.cert-download-btn {
-  position: absolute;
-  bottom: 14px;
-  right: 14px;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  border: none;
-  color: #F28C38;
+.slide-dot.is-active {
+  width: 16px;
+  border-radius: 999px;
+  background: var(--cert-download-accent, #8D363A);
+}
+
+.slide-dot:hover:not(.is-active) {
+  background: color-mix(in srgb, var(--cert-download-accent, #8D363A) 55%, transparent);
+}
+
+/* ===== Right Column: Mini Pages + Detail Text + Download Pill ===== */
+.side {
   display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  height: 100%;
+  gap: 12px;
+}
+
+.mini-strip {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+  width: min(198px, 60%);
+}
+
+.mini-page {
+  flex: 1;
+  aspect-ratio: 297 / 210;
+  border-radius: 6px;
+  background: #F5ECE2;
+  border: 1.5px solid transparent;
+  display: grid;
+  place-items: center;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  color: #7C6A5B;
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.mini-page.is-active {
+  border-color: #8D363A;
+  background: #FFF8F2;
+  color: #8D363A;
+}
+
+.middle-slot {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 5px;
+}
+
+.detail-eyebrow {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8D5B34;
+}
+
+.detail-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ===== Download pill button — bottom of right column, zero shadow, synced accent dot ===== */
+.cert-download-btn {
+  margin-top: 6px;
+  display: inline-flex;
+  width: fit-content;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(54, 45, 37, 0.12);
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
-  z-index: 2;
-}
-.cert-download-btn:hover {
-  background: #F28C38;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background-color: #8D363A;
   color: #FFFFFF;
-  transform: scale(1.08);
-  box-shadow: 0 6px 16px rgba(242, 140, 56, 0.30);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: filter 0.18s ease;
+}
+
+.cert-download-btn:hover {
+  filter: brightness(1.06);
 }
 /* ===== Responsive Breakpoints — Native Mobile ONLY (strictly off on laptop, MacBook, tablet, touch-desktop) ===== */
 @media (max-width: 767px), ((hover: none) and (pointer: coarse) and (max-height: 500px)) {
@@ -1369,7 +1522,7 @@ onBeforeUnmount(() => {
     rotate: none !important;
   }
 
-  /* Collapsed: clamp long descriptions cleanly to 2 lines with ellipsis (...); expands smoothly downward when card is opened */
+  /* Collapsed: clamp long descriptions cleanly to 2 lines with ellipsis (...); full detail renders in .card-body */
   .certificate-section:not(.is-touch-desktop) .info-description {
     font-size: clamp(0.8rem, 3.3vw, 0.88rem) !important;
     line-height: 1.45 !important;
@@ -1386,13 +1539,6 @@ onBeforeUnmount(() => {
     line-clamp: 2;
     overflow: hidden;
     max-height: 2.95em;
-    transition: max-height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .certificate-section:not(.is-touch-desktop) .certificate-card.is-expanded .info-description {
-    -webkit-line-clamp: unset;
-    line-clamp: unset;
-    max-height: 32rem;
   }
 
   .certificate-section:not(.is-touch-desktop) .card-action {
@@ -1410,25 +1556,24 @@ onBeforeUnmount(() => {
   }
 
   .certificate-section:not(.is-touch-desktop) .card-body {
-    padding: 0 0.95rem 1rem !important;
+    margin-top: 0.65rem;
+    padding: 0.9rem 0.7rem 0.35rem !important;
   }
 
-  .certificate-section:not(.is-touch-desktop) .cert-slideshow {
-    padding-top: 0.85rem;
-    gap: 0.7rem;
+  .certificate-section:not(.is-touch-desktop) .opsi2-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .certificate-section:not(.is-touch-desktop) .mini-strip {
+    margin-top: 0;
+    width: min(100%, 220px);
   }
 
   .certificate-section:not(.is-touch-desktop) .slide-container,
   .certificate-section:not(.is-touch-desktop) .cert-photo-area,
   .certificate-section:not(.is-touch-desktop) .cert-placeholder {
     border-radius: 10px;
-  }
-
-  .certificate-section:not(.is-touch-desktop) .cert-download-btn {
-    width: 40px;
-    height: 40px;
-    bottom: 10px;
-    right: 10px;
   }
 
   .certificate-section:not(.is-touch-desktop) .bottom-action {

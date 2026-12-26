@@ -203,6 +203,7 @@ export function useAdminEntityRegistry(): ComputedRef<RuntimeAdminEntity[]> {
     entities.push({ id: 'certificate-card-title', section: 'Certificate', label: 'Certificate Title', kind: 'text', objectType: 'Text', properties: [] })
     entities.push({ id: 'certificate-card-date', section: 'Certificate', label: 'Certificate Date', kind: 'text', objectType: 'Text', properties: [] })
     entities.push({ id: 'certificate-card-description', section: 'Certificate', label: 'Certificate Description', kind: 'text', objectType: 'Text', properties: [] })
+    entities.push({ id: 'certificate-download-btn', section: 'Certificate', label: 'Certificate Download Button', kind: 'button', objectType: 'Button', properties: [] })
 
     entities.push({ id: 'certificate-behavior', section: 'Certificate', label: 'Slideshow behavior', kind: 'content', properties: [
       property({ key: 'autoplay', label: 'Autoplay', group: 'Behavior', control: 'checkbox' }, current.behavior.certificate as unknown as Record<string, unknown>, 'autoplay'),

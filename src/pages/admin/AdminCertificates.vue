@@ -125,18 +125,34 @@
 
           <div class="form-group">
             <div class="field-label-row">
-              <label for="cert-desc-input">Deskripsi</label>
-              <span class="char-counter" :class="{ 'near-limit': formDescription.length >= 140 }">
-                {{ formDescription.length }} / 160
+              <label for="cert-desc-input">Ringkasan Kartu</label>
+              <span class="char-counter" :class="{ 'near-limit': formSummary.length >= 70 }">
+                {{ formSummary.length }} / {{ CERT_SUMMARY_MAX_LENGTH }}
               </span>
             </div>
             <textarea
               id="cert-desc-input"
-              v-model="formDescription"
+              v-model="formSummary"
               required
               rows="2"
-              maxlength="160"
-              placeholder="Ringkasan singkat penyelenggara atau pencapaian sertifikat..."
+              :maxlength="CERT_SUMMARY_MAX_LENGTH"
+              placeholder="Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do eiusmod."
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <div class="field-label-row">
+              <label for="cert-detail-desc-input">Detail Sertifikat</label>
+              <span class="char-counter" :class="{ 'near-limit': formDetail.length >= 185 }">
+                {{ formDetail.length }} / {{ CERT_DETAIL_MAX_LENGTH }}
+              </span>
+            </div>
+            <textarea
+              id="cert-detail-desc-input"
+              v-model="formDetail"
+              rows="3"
+              :maxlength="CERT_DETAIL_MAX_LENGTH"
+              placeholder="Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt..."
             ></textarea>
           </div>
 
@@ -348,7 +364,7 @@
               <Calendar :size="13" aria-hidden="true" />
               <span>{{ cert.date }}</span>
             </span>
-            <p class="cert-desc">{{ cert.description }}</p>
+            <p class="cert-desc">{{ decodeCertificateDescription(cert.description).summary }}</p>
           </div>
           <div class="cert-actions" @click.stop>
             <div class="cert-crud-group">
@@ -455,7 +471,14 @@ import {
   type SaveDraftResult
 } from '../../repositories/editorRevisionRepository'
 import { productFeedback } from '../../composables/useProductFeedback'
-import { cloneCertificateCard, type CertificateCard } from '../../data/default/certificates'
+import {
+  CERT_DETAIL_MAX_LENGTH,
+  CERT_SUMMARY_MAX_LENGTH,
+  cloneCertificateCard,
+  decodeCertificateDescription,
+  encodeCertificateDescription,
+  type CertificateCard
+} from '../../data/default/certificates'
 import type { MediaLibraryAsset } from '../../types/mediaLibrary'
 import AssetPickerModal from './components/AssetPickerModal.vue'
 
@@ -512,7 +535,8 @@ const formTitle = ref('')
 const formStartDate = ref('')
 const formEndDate = ref('')
 const formIsNow = ref(false)
-const formDescription = ref('')
+const formSummary = ref('')
+const formDetail = ref('')
 const selectedThumbAsset = ref<MediaLibraryAsset | null>(null)
 const selectedDetailAssets = ref<MediaLibraryAsset[]>([])
 const existingThumb = ref<CertImage | null>(null)
@@ -906,7 +930,8 @@ function openAddModal() {
   formStartDate.value = ''
   formEndDate.value = ''
   formIsNow.value = false
-  formDescription.value = ''
+  formSummary.value = ''
+  formDetail.value = ''
   selectedThumbAsset.value = null
   selectedDetailAssets.value = []
   existingThumb.value = null
@@ -925,7 +950,9 @@ function openEditModal(cert: Certificate) {
   formStartDate.value = parsedDate.startDate
   formEndDate.value = parsedDate.endDate
   formIsNow.value = parsedDate.isNow
-  formDescription.value = cert.description
+  const decodedDescription = decodeCertificateDescription(cert.description)
+  formSummary.value = decodedDescription.summary
+  formDetail.value = decodedDescription.detail
   existingThumb.value = cert.thumbnail || null
   existingDetails.value = [...cert.details]
   deletedDetails.value = []
@@ -1106,6 +1133,22 @@ async function submitCertificate() {
     uploadError.value = 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.'
     return
   }
+  const normalizedSummary = formSummary.value.trim()
+  if (!normalizedSummary) {
+    uploadError.value = 'Ringkasan kartu wajib diisi.'
+    return
+  }
+  if (normalizedSummary.length > CERT_SUMMARY_MAX_LENGTH) {
+    uploadError.value = `Ringkasan kartu maksimal ${CERT_SUMMARY_MAX_LENGTH} karakter (saat ini ${normalizedSummary.length}).`
+    return
+  }
+  const normalizedDetail = formDetail.value.trim()
+  if (normalizedDetail.length > CERT_DETAIL_MAX_LENGTH) {
+    uploadError.value = `Detail sertifikat maksimal ${CERT_DETAIL_MAX_LENGTH} karakter (saat ini ${normalizedDetail.length}).`
+    return
+  }
+  const encodedDescription = encodeCertificateDescription(normalizedSummary, normalizedDetail)
+
   if (!selectedThumbAsset.value && !existingThumb.value) {
     uploadError.value = 'Thumbnail wajib dipilih dari Galeri Dokumen.'
     return
@@ -1124,7 +1167,7 @@ async function submitCertificate() {
       const { error } = await supabaseClient.from('certificates').update({
         title: formTitle.value.trim(),
         date: formattedDate,
-        description: formDescription.value.trim().slice(0, 160),
+        description: encodedDescription,
         updated_at: now
       }).eq('id', certId).select().single()
       if (error) throw error
@@ -1133,7 +1176,7 @@ async function submitCertificate() {
         id: certId,
         title: formTitle.value.trim(),
         date: formattedDate,
-        description: formDescription.value.trim().slice(0, 160),
+        description: encodedDescription,
         order_index: 0,
         active: true,
         created_at: now,
